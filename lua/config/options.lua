@@ -8,16 +8,47 @@ o.swapfile = false
 -- Set here, before mini.basics loads: it only sets options not already set.
 o.signcolumn = 'yes:2'
 
--- Diagnostic signs in the gutter. The icons are Nerd Font glyphs.
+-- Appearance
+
+-- One border style for every floating window and for the completion menu.
+-- Plugins that open floats (pickers, key hints, oil, LSP hover) follow it.
+o.winborder = 'rounded'
+o.pumborder = 'rounded'
+o.pumheight = 12
+
+-- One statusline for the whole screen. Splits are divided by a thin line.
+o.laststatus = 3
+
+-- A closed fold shows its first line, highlighted as code, with no filler.
+o.foldtext = ''
+o.fillchars = { eob = ' ', fold = ' ', diff = '╱' }
+
+-- Diagnostics. The icons are Nerd Font glyphs.
 local sev = vim.diagnostic.severity
+local icons = {
+  [sev.ERROR] = '\u{f057}', -- circle with a cross
+  [sev.WARN] = '\u{f071}', -- warning triangle
+  [sev.INFO] = '\u{f05a}', -- info circle
+  [sev.HINT] = '\u{f0eb}', -- lightbulb
+}
+local icon_hl = {
+  [sev.ERROR] = 'DiagnosticError',
+  [sev.WARN] = 'DiagnosticWarn',
+  [sev.INFO] = 'DiagnosticInfo',
+  [sev.HINT] = 'DiagnosticHint',
+}
+
 vim.diagnostic.config({
   severity_sort = true, -- the worst severity wins when a line has several
-  signs = {
-    text = {
-      [sev.ERROR] = '\u{f057}', -- circle with a cross
-      [sev.WARN] = '\u{f071}', -- warning triangle
-      [sev.INFO] = '\u{f05a}', -- info circle
-      [sev.HINT] = '\u{f0eb}', -- lightbulb
-    },
+  signs = { text = icons },
+  -- The message is shown at the end of the line, only for the cursor's line.
+  virtual_text = { current_line = true, prefix = '●', spacing = 2, source = 'if_many' },
+  -- The float (<C-w>d) lists each diagnostic behind its severity icon.
+  float = {
+    header = '',
+    source = 'if_many',
+    prefix = function(diagnostic)
+      return icons[diagnostic.severity] .. ' ', icon_hl[diagnostic.severity]
+    end,
   },
 })

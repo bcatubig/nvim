@@ -25,7 +25,48 @@ vim.pack.add({
 
 -- Colorscheme
 
-require('onedarkpro').setup({})
+require('onedarkpro').setup({
+  styles = { comments = 'italic', virtual_text = 'italic' },
+  options = { cursorline = true },
+  -- '${name}' is a color from the theme's palette.
+  highlights = {
+    -- Floats sit on the editor background and are outlined by their border.
+    NormalFloat = { bg = '${bg}' },
+    FloatBorder = { fg = '${gray}', bg = '${bg}' },
+    FloatTitle = { fg = '${blue}', bg = '${bg}', bold = true },
+    Pmenu = { bg = '${bg}' },
+    PmenuSel = { bg = '${selection}' },
+    PmenuBorder = { link = 'FloatBorder' },
+
+    -- Picker
+    MiniPickPrompt = { fg = '${fg}', bg = '${bg}', bold = true },
+    MiniPickPromptPrefix = { fg = '${blue}', bg = '${bg}' },
+    MiniPickPromptCaret = { fg = '${blue}', bg = '${bg}' },
+    MiniPickMatchCurrent = { bg = '${selection}' },
+    MiniPickMatchMarked = { link = 'DiffAdd' },
+    MiniPickMatchRanges = { fg = '${yellow}', bold = true },
+
+    -- Key hints
+    MiniClueSeparator = { link = 'FloatBorder' },
+
+    -- Tabline: the current buffer is raised to the editor background.
+    MiniTablineFill = { bg = '${bg_statusline}' },
+    MiniTablineCurrent = { fg = '${fg}', bg = '${bg}', bold = true },
+    MiniTablineVisible = { fg = '${fg}', bg = '${bg_statusline}' },
+    MiniTablineHidden = { fg = '${comment}', bg = '${bg_statusline}' },
+    MiniTablineModifiedCurrent = { fg = '${yellow}', bg = '${bg}', bold = true },
+    MiniTablineModifiedVisible = { fg = '${yellow}', bg = '${bg_statusline}' },
+    MiniTablineModifiedHidden = { fg = '${git_change}', bg = '${bg_statusline}' },
+    MiniTablineTabpagesection = { fg = '${bg}', bg = '${blue}', bold = true },
+
+    -- Start screen
+    MiniStarterHeader = { fg = '${blue}' },
+    MiniStarterSection = { fg = '${purple}', bold = true },
+    MiniStarterItemBullet = { fg = '${gray}' },
+    MiniStarterCurrent = { fg = '${fg}', bold = true },
+    MiniStarterFooter = { fg = '${comment}', italic = true },
+  },
+})
 vim.cmd.colorscheme('onedark')
 
 -- Treesitter
@@ -75,7 +116,6 @@ local icons = require('mini.icons')
 icons.setup({})
 -- lualine looks up its icons through nvim-web-devicons.
 icons.mock_nvim_web_devicons()
-require('lualine').setup({})
 require('mini.notify').setup({})
 require('mini.trailspace').setup({})
 
@@ -96,10 +136,141 @@ hipatterns.setup({
   },
 })
 
+-- Statusline
+
+local sev = vim.diagnostic.severity
+-- The gutter icons from options.lua, reused for the diagnostic counts.
+local diagnostic_icons = vim.diagnostic.config().signs.text
+
+require('lualine').setup({
+  options = {
+    component_separators = '',
+    -- Rounded section ends, to match the float borders.
+    section_separators = { left = '\u{e0b4}', right = '\u{e0b6}' },
+  },
+  sections = {
+    lualine_a = { 'mode' },
+    lualine_b = {
+      { 'branch', icon = '\u{e725}' }, -- git branch
+      {
+        'diff',
+        -- The counts mini.diff already keeps for the gutter signs.
+        source = function()
+          local summary = vim.b.minidiff_summary
+          return summary
+            and { added = summary.add, modified = summary.change, removed = summary.delete }
+        end,
+      },
+    },
+    lualine_c = {
+      -- Path relative to the working directory; a padlock marks read-only files.
+      { 'filename', path = 1, symbols = { modified = '●', readonly = '\u{f023}' } },
+    },
+    lualine_x = {
+      {
+        'diagnostics',
+        symbols = {
+          error = diagnostic_icons[sev.ERROR] .. ' ',
+          warn = diagnostic_icons[sev.WARN] .. ' ',
+          info = diagnostic_icons[sev.INFO] .. ' ',
+          hint = diagnostic_icons[sev.HINT] .. ' ',
+        },
+      },
+      { 'lsp_status', symbols = { done = '' } },
+      -- Encoding and line endings are shown only when they are unusual.
+      {
+        'encoding',
+        cond = function()
+          return vim.bo.fileencoding ~= '' and vim.bo.fileencoding ~= 'utf-8'
+        end,
+      },
+      {
+        'fileformat',
+        cond = function()
+          return vim.bo.fileformat ~= 'unix'
+        end,
+      },
+      'filetype',
+    },
+    lualine_y = { 'progress' },
+    lualine_z = { 'location' },
+  },
+  extensions = {
+    'oil',
+    'quickfix',
+    -- The start screen and pickers show the mode only.
+    { filetypes = { 'ministarter', 'minipick' }, sections = { lualine_a = { 'mode' } } },
+  },
+})
+
+-- Tabline
+
+local tabline = require('mini.tabline')
+tabline.setup({
+  -- A dot marks buffers with unsaved changes.
+  format = function(buf_id, label)
+    local suffix = vim.bo[buf_id].modified and '● ' or ''
+    return tabline.default_format(buf_id, label) .. suffix
+  end,
+})
+
+-- Start screen
+
+local starter = require('mini.starter')
+starter.setup({
+  -- Typing enough of an item's name to single it out runs it straight away:
+  -- a number for a recent file, the first letter for an action.
+  evaluate_single = true,
+  header = table.concat({
+    '███╗   ██╗███████╗ ██████╗ ██╗   ██╗██╗███╗   ███╗',
+    '████╗  ██║██╔════╝██╔═══██╗██║   ██║██║████╗ ████║',
+    '██╔██╗ ██║█████╗  ██║   ██║██║   ██║██║██╔████╔██║',
+    '██║╚██╗██║██╔══╝  ██║   ██║╚██╗ ██╔╝██║██║╚██╔╝██║',
+    '██║ ╚████║███████╗╚██████╔╝ ╚████╔╝ ██║██║ ╚═╝ ██║',
+    '╚═╝  ╚═══╝╚══════╝ ╚═════╝   ╚═══╝  ╚═╝╚═╝     ╚═╝',
+  }, '\n'),
+  items = {
+    -- Recent files under the working directory, each followed by its folder.
+    starter.sections.recent_files(5, true, function(path)
+      local dir = vim.fn.fnamemodify(path, ':~:.:h')
+      return dir == '.' and '' or ('  ' .. dir)
+    end),
+    { name = 'Find files', action = 'Pick files', section = 'Actions' },
+    { name = 'Grep', action = 'Pick grep_live', section = 'Actions' },
+    { name = 'Explorer', action = 'Oil --float', section = 'Actions' },
+    { name = 'New file', action = 'enew', section = 'Actions' },
+    { name = 'Quit', action = 'qall', section = 'Actions' },
+  },
+  footer = 'Neovim v' .. tostring(vim.version()),
+  content_hooks = {
+    starter.gen_hook.adding_bullet('▏ '),
+    -- Recent files are picked by number, so a file name never shares its first
+    -- letter with an action and blocks that action's single key.
+    starter.gen_hook.indexing('all', { 'Actions' }),
+    starter.gen_hook.aligning('center', 'center'),
+  },
+})
+
 -- Find
 
 local pick = require('mini.pick')
-pick.setup()
+pick.setup({
+  window = {
+    -- Centered on the screen.
+    config = function()
+      local height = math.floor(0.618 * vim.o.lines)
+      local width = math.floor(0.618 * vim.o.columns)
+      return {
+        anchor = 'NW',
+        height = height,
+        width = width,
+        row = math.floor(0.5 * (vim.o.lines - height)),
+        col = math.floor(0.5 * (vim.o.columns - width)),
+      }
+    end,
+    prompt_prefix = '\u{f002} ', -- magnifying glass
+  },
+})
 local extra = require('mini.extra')
 extra.setup({})
 
@@ -122,6 +293,7 @@ map('n', '<leader>ft', extra.pickers.hipatterns, { desc = 'Find TODO/FIXME notes
 local oil = require('oil')
 oil.setup({
   view_options = { show_hidden = true },
+  float = { max_width = 0.7, max_height = 0.7 },
   keymaps = {
     -- Leave these to window navigation.
     ['<C-h>'] = false,
@@ -144,7 +316,11 @@ map('n', '-', oil.open_float, { desc = 'Open file explorer' })
 
 local diff = require('mini.diff')
 diff.setup({
-  view = { style = 'sign' },
+  view = {
+    style = 'sign',
+    -- A thin bar for added and changed lines, an arrow where lines were removed.
+    signs = { add = '▎', change = '▎', delete = '\u{f0da}' },
+  },
 })
 local git = require('mini.git')
 git.setup({})
