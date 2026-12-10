@@ -2,6 +2,7 @@
 local o = vim.opt
 
 o.foldlevelstart = 99
+o.swapfile = false
 
 -- Two sign slots, so a git sign and a diagnostic icon can share a line.
 -- Set here, before mini.basics loads: it only sets options not already set.
