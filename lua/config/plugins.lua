@@ -17,6 +17,7 @@ vim.api.nvim_create_autocmd('PackChanged', {
 vim.pack.add({
   { src = 'https://github.com/nvim-mini/mini.nvim' },
   { src = 'https://github.com/neovim/nvim-lspconfig' },
+  { src = 'https://github.com/nvim-lualine/lualine.nvim' },
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
   { src = 'https://github.com/stevearc/oil.nvim' },
@@ -70,8 +71,11 @@ map_multistep('i', '<BS>', { 'minipairs_bs' })
 
 -- UI
 
-require('mini.icons').setup({})
-require('mini.statusline').setup({})
+local icons = require('mini.icons')
+icons.setup({})
+-- lualine looks up its icons through nvim-web-devicons.
+icons.mock_nvim_web_devicons()
+require('lualine').setup({})
 require('mini.notify').setup({})
 require('mini.trailspace').setup({})
 
