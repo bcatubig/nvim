@@ -26,6 +26,28 @@ vim.api.nvim_create_autocmd('FileType', {
 
 vim.api.nvim_create_autocmd('BufWritePre', {
   group = group,
+  pattern = '*.go',
+  desc = 'Organize Go imports before saving',
+  callback = function(ev)
+    local client = vim.lsp.get_clients({ bufnr = ev.buf, name = 'gopls' })[1]
+    if not client then
+      return
+    end
+
+    local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
+    params.context = { only = { 'source.organizeImports' }, diagnostics = {} }
+
+    local resp = client:request_sync('textDocument/codeAction', params, 2000, ev.buf)
+    for _, action in ipairs(resp and resp.result or {}) do
+      if action.edit then
+        vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
+      end
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd('BufWritePre', {
+  group = group,
   desc = 'Format with LSP before saving',
   callback = function(ev)
     local clients = vim.lsp.get_clients({ bufnr = ev.buf, method = 'textDocument/formatting' })

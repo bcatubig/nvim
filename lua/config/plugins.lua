@@ -14,7 +14,11 @@ vim.pack.add({
   { src = 'https://github.com/nvim-mini/mini.nvim' },
   { src = 'https://github.com/neovim/nvim-lspconfig' },
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
+  { src = 'https://github.com/olimorris/onedarkpro.nvim' },
 })
+
+require('onedarkpro').setup({})
+vim.cmd.colorscheme('onedark')
 
 require('mini.basics').setup({
   mappings = {
@@ -29,6 +33,10 @@ require('nvim-treesitter').install({
   'terraform',
   'json',
   'yaml',
+  'go',
+  'gomod',
+  'gosum',
+  'gowork',
 })
 -- mini.nvim is a bundle of independent modules; only the ones set up here load.
 local pick = require('mini.pick')
@@ -56,7 +64,11 @@ require('mini.statusline').setup({})
 require('mini.pairs').setup({})
 require('mini.move').setup({})
 require('mini.snippets').setup({})
-require('mini.diff').setup({})
+-- Show git hunks as signs in the gutter. The default, with line numbers on,
+-- is to colour the line numbers instead.
+require('mini.diff').setup({
+  view = { style = 'sign' },
+})
 require('mini.git').setup({})
 require('mini.splitjoin').setup({})
 require('mini.extra').setup({})

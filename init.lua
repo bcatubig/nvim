@@ -15,4 +15,6 @@ vim.lsp.enable({
   'lua_ls',
   'stylua',
   'terraformls',
+  'gopls',
 })
+vim.lsp.codelens.enable()
