@@ -28,6 +28,17 @@ vim.pack.add({
 require('onedarkpro').setup({
   styles = { comments = 'italic', virtual_text = 'italic' },
   options = { cursorline = true },
+  colors = {
+    -- Backgrounds for the parts of a merge conflict: a palette color mixed
+    -- into the editor background, faintly for the lines of a part and more
+    -- strongly for its marker line.
+    conflict_current = "require('onedarkpro.helpers').blend('bg', 'green', 0.12)",
+    conflict_current_marker = "require('onedarkpro.helpers').blend('bg', 'green', 0.3)",
+    conflict_incoming = "require('onedarkpro.helpers').blend('bg', 'blue', 0.12)",
+    conflict_incoming_marker = "require('onedarkpro.helpers').blend('bg', 'blue', 0.3)",
+    conflict_ancestor = "require('onedarkpro.helpers').blend('bg', 'gray', 0.2)",
+    conflict_ancestor_marker = "require('onedarkpro.helpers').blend('bg', 'gray', 0.45)",
+  },
   -- '${name}' is a color from the theme's palette.
   highlights = {
     -- Floats sit on the editor background and are outlined by their border.
@@ -70,6 +81,15 @@ require('onedarkpro').setup({
     GitBlame = { fg = '${comment}', italic = true },
     GitBlameHash = { fg = '${yellow}' },
     GitBlameDate = { fg = '${comment}' },
+
+    -- Merge conflicts: current is green, incoming blue, the ancestor gray.
+    GitConflictCurrent = { bg = '${conflict_current}' },
+    GitConflictCurrentMarker = { bg = '${conflict_current_marker}' },
+    GitConflictIncoming = { bg = '${conflict_incoming}' },
+    GitConflictIncomingMarker = { bg = '${conflict_incoming_marker}' },
+    GitConflictAncestor = { bg = '${conflict_ancestor}' },
+    GitConflictAncestorMarker = { bg = '${conflict_ancestor_marker}' },
+    GitConflictLabel = { fg = '${comment}', italic = true },
   },
 })
 vim.cmd.colorscheme('onedark')

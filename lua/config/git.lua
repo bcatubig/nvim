@@ -18,6 +18,16 @@ map('n', '<leader>go', diff.toggle_overlay, { desc = 'Toggle diff overlay' })
 map({ 'n', 'x' }, '<leader>gs', git.show_at_cursor, { desc = 'Show git history at cursor' })
 map('n', '<leader>gh', require('mini.extra').pickers.git_hunks, { desc = 'Find git hunks' })
 
+-- The root of the repository that holds the current file or, failing that,
+-- the working directory. Outside a repository: nil, with a notification.
+local function repo_root()
+  local root = vim.fs.root(0, '.git') or vim.fs.root(vim.fn.getcwd(), '.git')
+  if not root then
+    vim.notify('Not in a git repository', vim.log.levels.WARN)
+  end
+  return root
+end
+
 -- Blame
 
 local blame_ns = vim.api.nvim_create_namespace('config.git.blame')
@@ -238,3 +248,162 @@ end
 
 map('n', '<leader>gb', blame_line, { desc = 'Blame line' })
 map('n', '<leader>gB', blame_file, { desc = 'Blame file' })
+
+-- Conflicts
+--
+-- A conflict is named by where its parts sit in the file, not by "ours" and
+-- "theirs", which swap meaning between a merge and a rebase. The part under
+-- <<<<<<< is current, the part above >>>>>>> is incoming, and the part under
+-- ||||||| (written with the diff3 and zdiff3 conflict styles) is the ancestor.
+
+-- The kind of conflict marker a line is: '<', '|', '=' or '>'. Git writes a
+-- marker as seven of the character, then a space and a label or nothing.
+local function marker(line)
+  local char = line:match('^[<|=>]')
+  if char and line:sub(1, 7) == char:rep(7) and (#line == 7 or line:sub(8, 8) == ' ') then
+    return char
+  end
+end
+
+-- Finds the conflicts in a list of lines. Each is a table of line numbers:
+-- { start, ancestor, middle, finish }, with `ancestor` only if it has one.
+local function find_conflicts(lines)
+  local conflicts, open = {}, nil
+  for number, line in ipairs(lines) do
+    local kind = marker(line)
+    if kind == '<' then
+      open = { start = number }
+    elseif open and kind == '|' and not open.middle then
+      open.ancestor = number
+    elseif open and kind == '=' and not open.middle then
+      open.middle = number
+    elseif open and kind == '>' and open.middle then
+      open.finish = number
+      conflicts[#conflicts + 1], open = open, nil
+    end
+  end
+  return conflicts
+end
+
+-- Replaces the conflict under the cursor with one of its parts: 'current',
+-- 'incoming', 'ancestor', or 'both' for current followed by incoming.
+local function resolve_conflict(keep)
+  local buf, cursor = vim.api.nvim_get_current_buf(), vim.fn.line('.')
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  for _, conflict in ipairs(find_conflicts(lines)) do
+    if conflict.start <= cursor and cursor <= conflict.finish then
+      local current_end = (conflict.ancestor or conflict.middle) - 1
+      local parts = {
+        current = vim.list_slice(lines, conflict.start + 1, current_end),
+        incoming = vim.list_slice(lines, conflict.middle + 1, conflict.finish - 1),
+        ancestor = conflict.ancestor
+          and vim.list_slice(lines, conflict.ancestor + 1, conflict.middle - 1),
+      }
+      parts.both = vim.list_extend(vim.list_slice(parts.current), parts.incoming)
+      if not parts[keep] then
+        return vim.notify('This conflict has no ancestor section', vim.log.levels.WARN)
+      end
+      vim.api.nvim_buf_set_lines(buf, conflict.start - 1, conflict.finish, false, parts[keep])
+      local first = math.min(conflict.start, vim.api.nvim_buf_line_count(buf))
+      return vim.api.nvim_win_set_cursor(0, { first, 0 })
+    end
+  end
+  vim.notify('No conflict under the cursor', vim.log.levels.WARN)
+end
+
+local conflict_keys = {
+  { '<leader>gcc', 'current', 'Conflict: keep current' },
+  { '<leader>gci', 'incoming', 'Conflict: keep incoming' },
+  { '<leader>gcb', 'both', 'Conflict: keep both' },
+  { '<leader>gca', 'ancestor', 'Conflict: keep ancestor' },
+}
+
+local conflict_ns = vim.api.nvim_create_namespace('config.git.conflict')
+
+-- Tints lines `first` to `last` as one part of a conflict ('Current',
+-- 'Ancestor' or 'Incoming') and labels that part's marker line.
+local function mark_part(buf, part, marker_line, first, last)
+  vim.api.nvim_buf_set_extmark(buf, conflict_ns, marker_line - 1, 0, {
+    line_hl_group = 'GitConflict' .. part .. 'Marker',
+    virt_text = { { ' (' .. part .. ')', 'GitConflictLabel' } },
+    virt_text_pos = 'eol',
+    -- The label keeps the marker line's background.
+    hl_mode = 'combine',
+  })
+  for line = first, last do
+    local opts = { line_hl_group = 'GitConflict' .. part }
+    vim.api.nvim_buf_set_extmark(buf, conflict_ns, line - 1, 0, opts)
+  end
+end
+
+-- Tints the conflicts of a buffer, and gives it the resolve keys for as long
+-- as it has any.
+local function refresh_conflicts(buf)
+  local conflicts = find_conflicts(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  vim.api.nvim_buf_clear_namespace(buf, conflict_ns, 0, -1)
+  for _, conflict in ipairs(conflicts) do
+    local current_end = (conflict.ancestor or conflict.middle) - 1
+    mark_part(buf, 'Current', conflict.start, conflict.start + 1, current_end)
+    if conflict.ancestor then
+      mark_part(buf, 'Ancestor', conflict.ancestor, conflict.ancestor + 1, conflict.middle - 1)
+    end
+    mark_part(buf, 'Incoming', conflict.finish, conflict.middle + 1, conflict.finish - 1)
+  end
+
+  local had, has = vim.b[buf].git_conflicts or false, #conflicts > 0
+  vim.b[buf].git_conflicts = has
+  if has == had then
+    return
+  end
+  for _, key in ipairs(conflict_keys) do
+    local lhs, keep, desc = unpack(key)
+    if has then
+      map('n', lhs, function()
+        resolve_conflict(keep)
+      end, { buffer = buf, desc = desc })
+    else
+      vim.keymap.del('n', lhs, { buffer = buf })
+    end
+  end
+end
+
+local conflict_events = { 'BufReadPost', 'TextChanged', 'TextChangedI', 'InsertLeave' }
+vim.api.nvim_create_autocmd(conflict_events, {
+  group = vim.api.nvim_create_augroup('config.git.conflict', { clear = true }),
+  desc = 'Tint merge conflicts and set their resolve keys',
+  callback = function(ev)
+    -- While typing, only a buffer known to have conflicts is searched again.
+    local typing = ev.event == 'TextChangedI' and not vim.b[ev.buf].git_conflicts
+    if not typing and vim.bo[ev.buf].buftype == '' then
+      refresh_conflicts(ev.buf)
+    end
+  end,
+})
+
+-- Lists the files that still have conflicts, to open one.
+local function pick_conflicted()
+  local root = repo_root()
+  if not root then
+    return
+  end
+  local cmd = { 'git', 'diff', '--name-only', '--diff-filter=U', '-z' }
+  local output = vim.system(cmd, { cwd = root, text = true }):wait().stdout
+  local files = vim.split(output or '', '\0', { trimempty = true })
+  if #files == 0 then
+    return vim.notify('No conflicted files')
+  end
+  local pick = require('mini.pick')
+  pick.start({
+    source = {
+      name = 'Conflicted files',
+      items = files,
+      -- Git lists the paths relative to the repository root.
+      cwd = root,
+      show = function(buf_id, items, query)
+        pick.default_show(buf_id, items, query, { show_icons = true })
+      end,
+    },
+  })
+end
+
+map('n', '<leader>gx', pick_conflicted, { desc = 'Find conflicted files' })
