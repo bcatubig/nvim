@@ -149,7 +149,16 @@ require('nvim-treesitter').install({
   'gomod',
   'gosum',
   'gowork',
+  -- Jinja takes both: `jinja` reads a template, and gets most of its
+  -- highlighting rules from `jinja_inline`.
+  'jinja',
+  'jinja_inline',
 })
+
+-- Ansible templates are Jinja files. Neovim knows only the `.jinja` ending,
+-- and takes a `.j2` file for a config file or a shell script when its first
+-- lines look like one.
+vim.filetype.add({ extension = { j2 = 'jinja', jinja2 = 'jinja' } })
 
 -- Editing
 
