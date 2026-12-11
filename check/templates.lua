@@ -42,15 +42,13 @@ local function can_highlight(lang)
   return found('parser/%s.*') and found('queries/%s/highlights.scm')
 end
 
--- Opens a template once Jinja can be highlighted.
+-- Opens a template once Jinja can be highlighted. The tool that builds the
+-- parsers is one that Mason installs, so there is always something to wait
+-- for.
 local function open_highlighted(name)
-  local function built()
+  t.wait('the Jinja parsers to be built', function()
     return can_highlight('jinja') and can_highlight('jinja_inline')
-  end
-  if not built() then
-    t.need('tree-sitter')
-    t.wait('the Jinja parsers to be built', built)
-  end
+  end)
   return t.open(templates .. name)
 end
 
