@@ -28,6 +28,97 @@ local function repo_root()
   return root
 end
 
+-- Lazygit, in a floating terminal
+
+local config_dir = vim.fn.stdpath('config')
+-- The float that is open: { win, buf, origin }, `origin` being the window
+-- that had the focus before it.
+local lazygit
+
+local function close_lazygit()
+  local float = lazygit
+  lazygit = nil
+  if not float then
+    return
+  end
+  if vim.api.nvim_win_is_valid(float.win) then
+    vim.api.nvim_win_close(float.win, true)
+  end
+  -- Deleting the terminal's buffer ends lazygit if it is still running.
+  if vim.api.nvim_buf_is_valid(float.buf) then
+    vim.api.nvim_buf_delete(float.buf, { force = true })
+  end
+  if vim.api.nvim_win_is_valid(float.origin) then
+    vim.api.nvim_set_current_win(float.origin)
+  end
+end
+
+-- Lazygit's config files: your own, then lazygit.yml of this config, whose
+-- settings win. Lazygit takes them as one comma-separated list.
+local function lazygit_configs()
+  local own = vim.env.LG_CONFIG_FILE
+  if not own then
+    local dir = vim.system({ 'lazygit', '--print-config-dir' }, { text = true }):wait().stdout
+    own = vim.trim(dir or '') .. '/config.yml'
+  end
+  local files = vim.uv.fs_stat(own) and { own } or {}
+  files[#files + 1] = config_dir .. '/lazygit.yml'
+  return table.concat(files, ',')
+end
+
+-- Nine tenths of the screen, centered, border included.
+local function lazygit_window()
+  local width, height = math.floor(0.9 * vim.o.columns), math.floor(0.9 * vim.o.lines)
+  return {
+    relative = 'editor',
+    width = width,
+    height = height,
+    row = math.floor((vim.o.lines - height - 2) / 2),
+    col = math.floor((vim.o.columns - width - 2) / 2),
+    style = 'minimal',
+  }
+end
+
+-- Opens lazygit for the current repository. It starts fresh each time, and
+-- the float closes when lazygit quits.
+local function open_lazygit()
+  if vim.fn.executable('lazygit') == 0 then
+    return vim.notify('lazygit is not installed', vim.log.levels.WARN)
+  end
+  local root = repo_root()
+  if not root then
+    return
+  end
+  local origin = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_create_buf(false, true)
+  local win = vim.api.nvim_open_win(buf, true, lazygit_window())
+  lazygit = { win = win, buf = buf, origin = origin }
+  vim.fn.jobstart({ 'lazygit', '--use-config-file', lazygit_configs() }, {
+    term = true,
+    cwd = root,
+    -- Read by lazygit.yml to find the script that hands a file to this Neovim.
+    env = { NVIM_LAZYGIT_EDIT = config_dir .. '/lazygit-edit.lua' },
+    on_exit = vim.schedule_wrap(function()
+      if lazygit and lazygit.buf == buf then
+        close_lazygit()
+      end
+    end),
+  })
+  vim.cmd.startinsert()
+end
+
+vim.api.nvim_create_autocmd('VimResized', {
+  group = vim.api.nvim_create_augroup('config.git.lazygit', { clear = true }),
+  desc = 'Keep the lazygit float at nine tenths of the screen',
+  callback = function()
+    if lazygit and vim.api.nvim_win_is_valid(lazygit.win) then
+      vim.api.nvim_win_set_config(lazygit.win, lazygit_window())
+    end
+  end,
+})
+
+map('n', '<leader>gg', open_lazygit, { desc = 'Open lazygit' })
+
 -- Blame
 
 local blame_ns = vim.api.nvim_create_namespace('config.git.blame')
@@ -407,3 +498,21 @@ local function pick_conflicted()
 end
 
 map('n', '<leader>gx', pick_conflicted, { desc = 'Find conflicted files' })
+
+local M = {}
+
+-- Called by lazygit-edit.lua when a file is edited from the lazygit float:
+-- closes the float and opens the file, at `line` if given, in the window that
+-- was under it.
+function M.edit_from_lazygit(path, line)
+  vim.schedule(function()
+    close_lazygit()
+    vim.cmd.edit(vim.fn.fnameescape(path))
+    if line then
+      local last = vim.api.nvim_buf_line_count(0)
+      vim.api.nvim_win_set_cursor(0, { math.min(line, last), 0 })
+    end
+  end)
+end
+
+return M
