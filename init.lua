@@ -8,6 +8,7 @@ require('config.options')
 require('config.keymaps')
 require('config.autocmds')
 require('config.plugins')
+require('config.git')
 
 -- Language servers. Each name matches a file in lsp/ that returns its config.
 -- To add one: create lsp/<name>.lua, then list <name> here.
