@@ -56,4 +56,27 @@ vim.filetype.add({
   filename = { ['.ansible-lint'] = 'yaml' },
 })
 
+-- Lets a treesitter query ask whether it is looking at an Ansible buffer,
+-- with `(#ansible-buffer?)`. queries/yaml/injections.scm uses it to highlight
+-- the Jinja in strings, which other YAML does not have.
+vim.treesitter.query.add_predicate('ansible-buffer?', function(_, _, source)
+  return type(source) == 'number' and vim.bo[source].filetype == 'yaml.ansible'
+end, { force = true })
+
+-- A buffer's parser asks that question when it reads the text, and not again
+-- until the text changes. So a filetype that is set later, for example with
+-- `:set filetype=yaml.ansible` in a playbook that was not recognised, has the
+-- parser read the buffer afresh.
+vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('config.ansible.jinja', { clear = true }),
+  pattern = 'yaml*',
+  desc = 'Look for Jinja again when a YAML buffer changes its filetype',
+  callback = function(ev)
+    local parser = vim.treesitter.get_parser(ev.buf, nil, { error = false })
+    if parser then
+      parser:invalidate(true)
+    end
+  end,
+})
+
 return M
