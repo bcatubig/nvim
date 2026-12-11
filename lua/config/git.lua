@@ -67,14 +67,10 @@ end
 -- Lazygit's config files: your own, then lazygit.yml of this config, whose
 -- settings win. Lazygit takes them as one comma-separated list.
 local function lazygit_configs()
-  local own = vim.env.LG_CONFIG_FILE
-  if not own then
-    local dir = vim.system({ 'lazygit', '--print-config-dir' }, { text = true }):wait().stdout
-    own = vim.trim(dir or '') .. '/config.yml'
-  end
-  local files = vim.uv.fs_stat(own) and { own } or {}
-  files[#files + 1] = config_dir .. '/lazygit.yml'
-  return table.concat(files, ',')
+  local dir = vim.system({ 'lazygit', '--print-config-dir' }, { text = true }):wait().stdout
+  local own = vim.trim(dir or '') .. '/config.yml'
+  local override = config_dir .. '/lazygit.yml'
+  return vim.uv.fs_stat(own) and (own .. ',' .. override) or override
 end
 
 -- Nine tenths of the screen, centered, border included.
@@ -93,6 +89,11 @@ end
 -- Opens lazygit for the current repository. It starts fresh each time, and
 -- the float closes when lazygit quits.
 local function open_lazygit()
+  if lazygit and vim.api.nvim_win_is_valid(lazygit.win) then
+    -- Already open: go back to it.
+    vim.api.nvim_set_current_win(lazygit.win)
+    return vim.cmd.startinsert()
+  end
   if vim.fn.executable('lazygit') == 0 then
     return vim.notify('lazygit is not installed', vim.log.levels.WARN)
   end
