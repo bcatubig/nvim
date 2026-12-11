@@ -159,6 +159,11 @@ local parsers = {
   'gomod',
   'gosum',
   'gowork',
+  -- For the trial in plugin/template_host.lua: languages that templates
+  -- generate and that nothing else here needs.
+  'properties',
+  'xml',
+  'ini',
   -- Jinja takes both: `jinja` reads a template, and gets most of its
   -- highlighting rules from `jinja_inline`.
   'jinja',
