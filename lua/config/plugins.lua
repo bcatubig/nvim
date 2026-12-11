@@ -25,19 +25,28 @@ vim.pack.add({
 
 -- Colorscheme
 
+local theme = 'onedark'
+local theme_helpers = require('onedarkpro.helpers')
+local palette = theme_helpers.get_preloaded_colors(theme)
+
+-- A color of the theme mixed into its background: a share of 0 is all
+-- background, 1 all color.
+local function tint(color, share)
+  return theme_helpers.blend(palette.bg, palette[color], share)
+end
+
 require('onedarkpro').setup({
   styles = { comments = 'italic', virtual_text = 'italic' },
   options = { cursorline = true },
   colors = {
-    -- Backgrounds for the parts of a merge conflict: a palette color mixed
-    -- into the editor background, faintly for the lines of a part and more
-    -- strongly for its marker line.
-    conflict_current = "require('onedarkpro.helpers').blend('bg', 'green', 0.12)",
-    conflict_current_marker = "require('onedarkpro.helpers').blend('bg', 'green', 0.3)",
-    conflict_incoming = "require('onedarkpro.helpers').blend('bg', 'blue', 0.12)",
-    conflict_incoming_marker = "require('onedarkpro.helpers').blend('bg', 'blue', 0.3)",
-    conflict_ancestor = "require('onedarkpro.helpers').blend('bg', 'gray', 0.2)",
-    conflict_ancestor_marker = "require('onedarkpro.helpers').blend('bg', 'gray', 0.45)",
+    -- Backgrounds for the parts of a merge conflict: faint for the lines of
+    -- a part, stronger for its marker line.
+    conflict_current = tint('green', 0.12),
+    conflict_current_marker = tint('green', 0.3),
+    conflict_incoming = tint('blue', 0.12),
+    conflict_incoming_marker = tint('blue', 0.3),
+    conflict_ancestor = tint('gray', 0.2),
+    conflict_ancestor_marker = tint('gray', 0.45),
   },
   -- '${name}' is a color from the theme's palette.
   highlights = {
@@ -92,7 +101,7 @@ require('onedarkpro').setup({
     GitConflictLabel = { fg = '${comment}', italic = true },
   },
 })
-vim.cmd.colorscheme('onedark')
+vim.cmd.colorscheme(theme)
 
 -- Treesitter
 
