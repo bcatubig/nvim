@@ -28,6 +28,17 @@ local function repo_root()
   return root
 end
 
+-- The path of a buffer's file. For a buffer that is not a file: nil, with a
+-- notification.
+local function buffer_file(buf)
+  local path = vim.api.nvim_buf_get_name(buf)
+  if path == '' or vim.bo[buf].buftype ~= '' then
+    vim.notify('This buffer is not a file', vim.log.levels.WARN)
+    return nil
+  end
+  return path
+end
+
 -- Lazygit, in a floating terminal
 
 local config_dir = vim.fn.stdpath('config')
@@ -177,9 +188,9 @@ end
 -- A file git does not know yet gives an empty result; any other failure is
 -- shown as a notification and `callback` is not called.
 local function blame(buf, first, last, callback)
-  local path = vim.api.nvim_buf_get_name(buf)
-  if path == '' or vim.bo[buf].buftype ~= '' then
-    return vim.notify('This buffer has no file to blame', vim.log.levels.WARN)
+  local path = buffer_file(buf)
+  if not path then
+    return
   end
   local range = ('%d,%d'):format(first, last)
   local cmd = { 'git', 'blame', '--porcelain', '--contents', '-', '-L', range }
@@ -446,6 +457,9 @@ local function refresh_conflicts(buf)
   if has == had then
     return
   end
+  -- The key hints name the group only in a buffer that has the keys.
+  local hint = { mode = 'n', keys = '<Leader>gc', desc = '+Conflict' }
+  vim.b[buf].miniclue_config = has and { clues = { hint } } or nil
   for _, key in ipairs(conflict_keys) do
     local lhs, keep, desc = unpack(key)
     if has then
@@ -498,6 +512,22 @@ local function pick_conflicted()
 end
 
 map('n', '<leader>gx', pick_conflicted, { desc = 'Find conflicted files' })
+
+-- History
+
+-- Lists the commits that changed the current file. Choosing one shows it.
+local function pick_file_history()
+  local path = buffer_file(0)
+  if not path then
+    return
+  end
+  if not vim.fs.root(path, '.git') then
+    return vim.notify('Not in a git repository', vim.log.levels.WARN)
+  end
+  require('mini.extra').pickers.git_commits({ path = path })
+end
+
+map('n', '<leader>gf', pick_file_history, { desc = 'Find commits of this file' })
 
 local M = {}
 
