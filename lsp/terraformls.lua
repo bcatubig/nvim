@@ -1,5 +1,5 @@
 -- Terraform language server: https://github.com/hashicorp/terraform-ls
--- Install with `brew install terraform-ls`.
+-- Mason installs it: see the install list in lua/config/plugins.lua.
 -- These settings are merged over the defaults that nvim-lspconfig ships.
 
 -- terraform-ls reads provider schemas (the resource and data source types it

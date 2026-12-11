@@ -17,6 +17,9 @@ vim.api.nvim_create_autocmd('PackChanged', {
 vim.pack.add({
   { src = 'https://github.com/nvim-mini/mini.nvim' },
   { src = 'https://github.com/neovim/nvim-lspconfig' },
+  { src = 'https://github.com/mason-org/mason.nvim' },
+  { src = 'https://github.com/mason-org/mason-lspconfig.nvim' },
+  { src = 'https://github.com/WhoIsSethDaniel/mason-tool-installer.nvim' },
   { src = 'https://github.com/nvim-lualine/lualine.nvim' },
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
@@ -102,6 +105,36 @@ require('onedarkpro').setup({
   },
 })
 vim.cmd.colorscheme(theme)
+
+-- Tools
+
+-- Mason installs language servers into Neovim's data directory, the same way
+-- on every system, and puts them first on Neovim's PATH. `:Mason` lists them.
+require('mason').setup()
+-- Turns on every language server Mason has installed, including one that
+-- finishes installing while Neovim is running. A server that is only
+-- installed on the system is not started.
+require('mason-lspconfig').setup()
+
+-- A condition for an entry of the install list that needs another tool to
+-- install: the entry is skipped where that tool is not on PATH.
+local function has(tool)
+  return function()
+    return vim.fn.executable(tool) == 1
+  end
+end
+
+-- The install list: what Mason keeps installed. A language server goes by its
+-- nvim-lspconfig name. Whatever is missing is installed when Neovim starts.
+-- Nothing is updated until `:MasonToolsUpdate` is run.
+require('mason-tool-installer').setup({
+  ensure_installed = {
+    'lua_ls',
+    'stylua',
+    'terraformls',
+    { 'gopls', condition = has('go') },
+  },
+})
 
 -- Treesitter
 
