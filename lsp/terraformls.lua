@@ -1,0 +1,63 @@
+-- Terraform language server: https://github.com/hashicorp/terraform-ls
+-- Install with `brew install terraform-ls`.
+-- These settings are merged over the defaults that nvim-lspconfig ships.
+
+-- terraform-ls reads provider schemas (the resource and data source types it
+-- completes) once, at startup, with `terraform providers schema -json`. That
+-- command fails while any saved file in the root does not parse, and the
+-- server never tries again, so completion stays empty until a restart.
+-- This asks for the schemas again on the first save that leaves the root
+-- loadable, then stops watching.
+---@param client vim.lsp.Client
+local function reload_schemas_after_save(client)
+  local root = client.root_dir
+  local lock = root and vim.fs.joinpath(root, '.terraform.lock.hcl')
+  if not lock or not vim.uv.fs_stat(lock) then
+    return -- not an initialized root, so there are no schemas to load
+  end
+
+  local checking = false
+  vim.api.nvim_create_autocmd('BufWritePost', {
+    group = vim.api.nvim_create_augroup('terraformls_schemas_' .. client.id, {}),
+    callback = function(ev)
+      if client:is_stopped() then
+        return true -- removes this autocmd
+      end
+      if checking or not client.attached_buffers[ev.buf] then
+        return
+      end
+      checking = true
+      -- Loads the configuration the same way the schema command does, without
+      -- starting the providers.
+      vim.system({ 'terraform', 'providers' }, { cwd = root }, function(out)
+        vim.schedule(function()
+          checking = false
+          if out.code ~= 0 or client:is_stopped() then
+            return
+          end
+          -- terraform-ls reloads schemas when told the lock file changed.
+          client:notify('workspace/didChangeWatchedFiles', {
+            changes = {
+              { uri = vim.uri_from_fname(lock), type = vim.lsp.protocol.FileChangeType.Changed },
+            },
+          })
+          pcall(vim.api.nvim_del_augroup_by_name, 'terraformls_schemas_' .. client.id)
+        end)
+      end)
+    end,
+  })
+end
+
+---@type vim.lsp.Config
+return {
+  -- terraform-ls reads its settings from the initialize call only.
+  init_options = {
+    indexing = {
+      -- Skip the downloaded module cache. Every git-sourced module call clones
+      -- its whole repository there, and with all of that indexed each code lens
+      -- request takes 10s or more and holds up formatting and completion.
+      ignorePaths = { '.terraform/modules' },
+    },
+  },
+  on_init = reload_schemas_after_save,
+}
