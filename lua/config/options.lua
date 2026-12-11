@@ -15,6 +15,9 @@ o.signcolumn = 'yes:2'
 o.winborder = 'rounded'
 o.pumborder = 'rounded'
 o.pumheight = 12
+-- The completion menu matches fuzzily: `fbr` finds `foo_bar`.
+-- Set here, before mini.completion loads: it only sets this if it is unset.
+o.completeopt = 'menuone,noselect,fuzzy'
 
 -- One statusline for the whole screen. Splits are divided by a thin line.
 o.laststatus = 3

@@ -1,0 +1,7 @@
+{
+  "Current date": {
+    "prefix": "date",
+    "body": "$CURRENT_YEAR-$CURRENT_MONTH-$CURRENT_DATE",
+    "description": "Today's date as YYYY-MM-DD"
+  }
+}

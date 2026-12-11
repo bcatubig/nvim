@@ -91,18 +91,46 @@ require('mini.basics').setup({
     windows = true,
   },
 })
-require('mini.ai').setup({})
+-- Extra textobjects, used after `a` or `i`: B buffer, D diagnostic, I indent,
+-- L line, N number.
+local gen_ai_spec = require('mini.extra').gen_ai_spec
+require('mini.ai').setup({
+  custom_textobjects = {
+    B = gen_ai_spec.buffer(),
+    D = gen_ai_spec.diagnostic(),
+    I = gen_ai_spec.indent(),
+    L = gen_ai_spec.line(),
+    N = gen_ai_spec.number(),
+  },
+})
+-- `gr` is the replace operator here, so this removes Neovim's own `gr*` LSP
+-- keys (grn, gra, grr...). Those actions are under <leader>c in keymaps.lua.
 require('mini.operators').setup({})
 require('mini.surround').setup({})
-require('mini.pairs').setup({})
+-- Brackets and quotes are closed on the command line too.
+require('mini.pairs').setup({ modes = { command = true } })
 require('mini.move').setup({})
 require('mini.splitjoin').setup({})
 require('mini.bracketed').setup({})
 
 -- Completion
 
-require('mini.completion').setup({})
-require('mini.snippets').setup({})
+local completion = require('mini.completion')
+completion.setup({})
+-- Tells every language server what the completion menu supports.
+vim.lsp.config('*', { capabilities = completion.get_lsp_capabilities() })
+
+local snippets = require('mini.snippets')
+snippets.setup({
+  snippets = {
+    -- Snippets for every filetype, then the ones for the buffer's language:
+    -- snippets/<language>.json or snippets/<language>/*.json.
+    snippets.gen_loader.from_file(vim.fn.stdpath('config') .. '/snippets/global.json'),
+    snippets.gen_loader.from_lang(),
+  },
+})
+-- Lists matching snippets in the completion menu.
+snippets.start_lsp_server()
 
 local map_multistep = require('mini.keymap').map_multistep
 map_multistep('i', '<Tab>', { 'minisnippets_next', 'pmenu_next' })
@@ -116,13 +144,25 @@ local icons = require('mini.icons')
 icons.setup({})
 -- lualine looks up its icons through nvim-web-devicons.
 icons.mock_nvim_web_devicons()
-require('mini.notify').setup({})
+-- An icon before each kind (function, variable...) in the completion menu.
+icons.tweak_lsp_kind()
+require('mini.notify').setup({
+  -- The statusline already shows language server progress.
+  lsp_progress = { enable = false },
+  -- Opaque, like the other floats.
+  window = { winblend = 0 },
+})
 require('mini.trailspace').setup({})
+-- Command line: completion as you type, typo correction, and a preview of the
+-- lines a range covers.
+require('mini.cmdline').setup({})
 
 local indentscope = require('mini.indentscope')
 indentscope.setup({
   symbol = '│',
   draw = { delay = 0, animation = indentscope.gen_animation.none() },
+  -- On a line that opens a block (a function header), show the block's scope.
+  options = { try_as_border = true },
 })
 
 local hipatterns = require('mini.hipatterns')
@@ -176,7 +216,8 @@ require('lualine').setup({
           hint = diagnostic_icons[sev.HINT] .. ' ',
         },
       },
-      { 'lsp_status', symbols = { done = '' } },
+      -- The snippet source runs as a language server in every buffer.
+      { 'lsp_status', symbols = { done = '' }, ignore_lsp = { 'mini.snippets' } },
       -- Encoding and line endings are shown only when they are unusual.
       {
         'encoding',
@@ -286,9 +327,22 @@ map('n', '<leader>fd', extra.pickers.diagnostic, { desc = 'Find diagnostics' })
 map('n', '<leader>fs', function()
   extra.pickers.lsp({ scope = 'document_symbol' })
 end, { desc = 'Find symbols in buffer' })
-map('n', '<leader>ft', extra.pickers.hipatterns, { desc = 'Find TODO/FIXME notes' })
+map('n', '<leader>fR', function()
+  extra.pickers.lsp({ scope = 'references' })
+end, { desc = 'Find references' })
+map('n', '<leader>ft', function()
+  -- Only the note keywords, not the hex colors.
+  extra.pickers.hipatterns({ highlighters = { 'fixme', 'hack', 'todo', 'note' } })
+end, { desc = 'Find TODO/FIXME notes' })
 
 -- Files
+
+local misc = require('mini.misc')
+misc.setup({})
+-- Reopening a file puts the cursor back where it was.
+misc.setup_restore_cursor()
+-- The working directory follows the git repository of the current file.
+misc.setup_auto_root({ '.git' })
 
 local oil = require('oil')
 oil.setup({
@@ -321,6 +375,8 @@ diff.setup({
     -- A thin bar for added and changed lines, an arrow where lines were removed.
     signs = { add = '▎', change = '▎', delete = '\u{f0da}' },
   },
+  -- ]h and [h wrap around the ends of the file.
+  options = { wrap_goto = true },
 })
 local git = require('mini.git')
 git.setup({})
@@ -351,10 +407,12 @@ clue.setup({
     { mode = { 'n', 'x' }, keys = '"' },
     { mode = { 'i', 'c' }, keys = '<C-r>' },
     { mode = 'i', keys = '<C-x>' },
+    { mode = 'n', keys = '\\' }, -- option toggles from mini.basics
+    { mode = { 'n', 'x' }, keys = 's' }, -- mini.surround
   },
   clues = {
     { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
-    { mode = 'n', keys = '<Leader>c', desc = '+Code' },
+    { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
     { mode = 'n', keys = '<Leader>f', desc = '+Find' },
     { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
     clue.gen_clues.square_brackets(),
