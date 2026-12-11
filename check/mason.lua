@@ -6,6 +6,8 @@ t.files({
   ['lua/stylua.toml'] = 'indent_type = "Spaces"\nindent_width = 2\n',
   ['lua/tidy.lua'] = 'local answer = 42\n\nreturn answer\n',
   ['terraform/main.tf'] = 'locals {\n  name = "check"\n}\n',
+  ['ansible/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
+  ['ansible/requirements.yml'] = '---\ncollections:\n  - name: ansible.posix\n',
 })
 
 -- A language server is started by the name of its program. Mason links the
@@ -19,6 +21,14 @@ local servers = {
   -- Mason builds this one with `go`, and it is started only after asking `go`
   -- where its module cache is.
   { 'The Go language server', 'gopls', 'gopls', 'go/main.go', needs = 'go' },
+  -- Mason installs this one with `npm`.
+  {
+    'The Ansible language server',
+    'ansiblels',
+    'ansible-language-server',
+    'ansible/requirements.yml',
+    needs = 'npm',
+  },
 }
 
 for _, server in ipairs(servers) do

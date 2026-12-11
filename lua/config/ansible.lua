@@ -42,6 +42,72 @@ function M.is_ansible_file(path)
   return vim.fs.root(path, 'ansible.cfg') ~= nil or within(path, conventional)
 end
 
+-- The root of the project an Ansible file belongs to: the nearest directory
+-- above it that holds ansible.cfg; without one, the nearest that holds the
+-- lint configuration; without that, the git repository. Programs that work
+-- on the file are run there, where Ansible finds ansible.cfg by itself.
+---@param file integer|string a buffer or a path
+---@return string? root nil when the file is in no project
+function M.root(file)
+  return vim.fs.root(file, { 'ansible.cfg', '.ansible-lint', '.git' })
+end
+
+-- Whether a program of a virtual environment can be started. Its first line
+-- names the environment's Python by the path the environment was made at, so
+-- in a project that was moved or renamed since, that Python is not there.
+---@param program string an absolute path
+---@return boolean
+local function starts(program)
+  if vim.fn.executable(program) == 0 then
+    return false
+  end
+  local file = io.open(program)
+  local first = file and file:read('l') or ''
+  if file then
+    file:close()
+  end
+  local python = first:match('^#!%s*(%S+)')
+  return python == nil or vim.fn.executable(python) == 1
+end
+
+-- The `bin` folder of a project's virtual environment: of the first `.venv`
+-- that holds an Ansible that can be started, in the project's root or in a
+-- directory above it. `.venv` is the name `uv` gives the environment it makes.
+---@param root? string
+---@return string?
+local function venv_bin(root)
+  local dir = root
+  while dir do
+    local bin = vim.fs.joinpath(dir, '.venv', 'bin')
+    if starts(vim.fs.joinpath(bin, 'ansible')) then
+      return bin
+    end
+    local parent = vim.fs.dirname(dir)
+    dir = parent ~= dir and parent or nil
+  end
+end
+
+-- The environment for a program that works on a project: the language
+-- server, the linter. The project's virtual environment comes first on PATH,
+-- so that `ansible`, `ansible-lint` and `python3` are the project's own
+-- however Neovim was started. A project without one gets Neovim's PATH.
+---@param root? string the project's root
+---@return table<string, string>? env what to change in Neovim's environment
+function M.env(root)
+  local bin = venv_bin(root)
+  return bin and { PATH = bin .. ':' .. vim.env.PATH } or nil
+end
+
+-- Whether a program is found in that environment.
+---@param program string
+---@param root? string the project's root
+---@return boolean
+function M.has(program, root)
+  local bin = venv_bin(root)
+  local in_venv = bin and vim.fn.executable(vim.fs.joinpath(bin, program)) == 1
+  return in_venv or vim.fn.executable(program) == 1
+end
+
 -- An Ansible file gets the filetype `yaml.ansible`. Neovim treats that as
 -- YAML (parser, indentation, comments, folds), and Ansible tooling attaches
 -- to it without attaching to other YAML. A file that is not Ansible is left

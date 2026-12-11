@@ -141,6 +141,7 @@ require('mason-tool-installer').setup({
     'stylua',
     'terraformls',
     { 'gopls', condition = has('go') },
+    { 'ansiblels', condition = has('npm') },
     -- Builds the treesitter parsers.
     'tree-sitter-cli',
   },
