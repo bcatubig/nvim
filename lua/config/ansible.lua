@@ -98,14 +98,116 @@ function M.env(root)
   return bin and { PATH = bin .. ':' .. vim.env.PATH } or nil
 end
 
+-- The path of a program in that environment: the project's own where its
+-- virtual environment has one, otherwise the one on Neovim's PATH.
+---@param program string
+---@param root? string the project's root
+---@return string?
+local function find(program, root)
+  local bin = venv_bin(root)
+  local own = bin and vim.fs.joinpath(bin, program)
+  if own and vim.fn.executable(own) == 1 then
+    return own
+  end
+  local found = vim.fn.exepath(program)
+  return found ~= '' and found or nil
+end
+
 -- Whether a program is found in that environment.
 ---@param program string
 ---@param root? string the project's root
 ---@return boolean
 function M.has(program, root)
-  local bin = venv_bin(root)
-  local in_venv = bin and vim.fn.executable(vim.fs.joinpath(bin, program)) == 1
-  return in_venv or vim.fn.executable(program) == 1
+  return find(program, root) ~= nil
+end
+
+-- The buffers whose file the linter is fixing at the moment.
+local fixing = {} ---@type table<integer, true>
+
+-- Has ansible-lint fix the file of the buffer that is shown.
+function M.fix()
+  local buf = vim.api.nvim_get_current_buf()
+  -- One run at a time. A second one would write the file again after the
+  -- buffer shows what the first one did, and it would then take two undos
+  -- to get back the text from before.
+  if fixing[buf] then
+    return vim.notify('ansible-lint is still fixing this file')
+  end
+  -- Given no file, the linter takes the whole project for what to fix.
+  local file = vim.api.nvim_buf_get_name(buf)
+  if file == '' or vim.bo[buf].buftype ~= '' then
+    return vim.notify('This buffer has no file for ansible-lint to fix', vim.log.levels.WARN)
+  end
+  local root = M.root(buf)
+  local linter = find('ansible-lint', root)
+  if not linter then
+    local message = "ansible-lint is not installed: not in the project's .venv and not on PATH"
+    return vim.notify(message, vim.log.levels.WARN)
+  end
+  -- The linter fixes the file, so the file has to hold what the buffer shows.
+  vim.cmd('silent update')
+  fixing[buf] = true
+  -- The linter is run by its path. Run by its name, one that cannot be
+  -- started is passed over for the next one on PATH, which is not the
+  -- project's and would fix the file by other rules.
+  local command = { linter, '--fix', '--offline', file }
+  -- A file in no project is fixed in its own folder, which is where the
+  -- language server has it linted.
+  local started, why_not = pcall(
+    vim.system,
+    command,
+    { cwd = root or vim.fs.dirname(file), env = M.env(root), text = true },
+    vim.schedule_wrap(function(result)
+      fixing[buf] = nil
+      -- With `--fix` the linter ends with 8 when it fixed the file and has
+      -- nothing left to say, and with 2 when it leaves findings, which it
+      -- then lists. It also ends with 2 when it is given an option it does
+      -- not know, as an old one is with `--fix`, and then lists nothing.
+      local findings = result.code == 2 and vim.trim(result.stdout) ~= ''
+      if not (result.code == 0 or result.code == 8 or findings) then
+        -- The linter's last word on what went wrong, without the colours it
+        -- writes some of its errors in.
+        local why = vim.trim(result.stderr):match('[^\n]*$'):gsub('\27%[[%d;]*m', '')
+        local message = 'ansible-lint failed with exit status %d: %s'
+        vim.notify(message:format(result.code, why), vim.log.levels.ERROR)
+      end
+      -- A buffer that was closed while the linter ran has nothing to show.
+      if not vim.api.nvim_buf_is_loaded(buf) then
+        return
+      end
+      -- What was typed while the linter ran is not in the file it fixed, and
+      -- is not thrown away to show that file.
+      if vim.bo[buf].modified then
+        local message = 'ansible-lint has fixed the file, but the buffer was changed meanwhile and '
+          .. 'still shows its own text. :edit! shows the fixed file, :write! keeps the buffer.'
+        return vim.notify(message, vim.log.levels.WARN)
+      end
+      -- The buffer shows the file as the linter left it. Neovim reads a file
+      -- again by itself only with 'autoread', and asks otherwise: here the
+      -- answer is known. It keeps the text the buffer had for undo only up
+      -- to the number of lines 'undoreload' says, and this reload is one to
+      -- be undone whatever the file's size.
+      local answer = vim.api.nvim_create_autocmd('FileChangedShell', {
+        buffer = buf,
+        callback = function()
+          vim.v.fcs_choice = 'reload'
+        end,
+      })
+      local kept = vim.o.undoreload
+      vim.o.undoreload = -1
+      local ok, err = pcall(vim.cmd.checktime, buf)
+      vim.o.undoreload = kept
+      vim.api.nvim_del_autocmd(answer)
+      if not ok then
+        error(err, 0)
+      end
+    end)
+  )
+  if not started then
+    fixing[buf] = nil
+    local message = 'ansible-lint could not be started (%s): %s'
+    vim.notify(message:format(linter, why_not), vim.log.levels.ERROR)
+  end
 end
 
 -- An Ansible file gets the filetype `yaml.ansible`. Neovim treats that as
