@@ -65,6 +65,11 @@ require('onedarkpro').setup({
     MiniStarterItemBullet = { fg = '${gray}' },
     MiniStarterCurrent = { fg = '${fg}', bold = true },
     MiniStarterFooter = { fg = '${comment}', italic = true },
+
+    -- Git blame: as dim as a comment, with the commit hash picked out.
+    GitBlame = { fg = '${comment}', italic = true },
+    GitBlameHash = { fg = '${yellow}' },
+    GitBlameDate = { fg = '${comment}' },
   },
 })
 vim.cmd.colorscheme('onedark')
