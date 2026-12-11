@@ -9,6 +9,14 @@ map('n', '<C-u>', '<C-u>zz', { desc = 'Scroll up half a page and center' })
 map({ 'n', 'x' }, '<leader>ca', vim.lsp.buf.code_action, { desc = 'Code action' })
 map('n', '<leader>cr', vim.lsp.buf.rename, { desc = 'Rename symbol' })
 map('n', '<leader>cl', vim.lsp.codelens.run, { desc = 'Run code lens' })
+map('n', '<leader>ci', vim.lsp.buf.implementation, { desc = 'Go to implementation' })
+map('n', '<leader>ct', vim.lsp.buf.type_definition, { desc = 'Go to type definition' })
+-- With a language server, gd asks it for the definition. Without one it stays
+-- Vim's own gd, which looks for a local declaration.
+map('n', 'gd', function()
+  local servers = vim.lsp.get_clients({ bufnr = 0, method = 'textDocument/definition' })
+  return #servers > 0 and '<Cmd>lua vim.lsp.buf.definition()<CR>' or 'gd'
+end, { expr = true, desc = 'Go to definition' })
 map('n', '<leader>cf', function()
   vim.lsp.buf.format({ timeout_ms = 2000 })
 end, { desc = 'Format buffer with LSP' })

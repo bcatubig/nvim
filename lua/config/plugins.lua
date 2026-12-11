@@ -152,7 +152,11 @@ require('mini.notify').setup({
   -- Opaque, like the other floats.
   window = { winblend = 0 },
 })
-require('mini.trailspace').setup({})
+map('n', '<leader>n', require('mini.notify').show_history, { desc = 'Notification history' })
+
+local trailspace = require('mini.trailspace')
+trailspace.setup({})
+map('n', '<leader>cw', trailspace.trim, { desc = 'Trim trailing whitespace' })
 -- Command line: completion as you type, typo correction, and a preview of the
 -- lines a range covers.
 require('mini.cmdline').setup({})
@@ -315,6 +319,74 @@ pick.setup({
 local extra = require('mini.extra')
 extra.setup({})
 
+-- One list for switching files, like the "smart" picker of snacks.nvim: the
+-- other open buffers (latest first), then recent files of this project, then
+-- every file in it. Each file is listed once.
+local function pick_smart()
+  if vim.fn.executable('rg') == 0 then
+    return pick.builtin.files()
+  end
+
+  local cwd = vim.fs.normalize(vim.fn.getcwd()) .. '/'
+  local current = vim.fs.normalize(vim.api.nvim_buf_get_name(0))
+  local items, seen = {}, {}
+  local function add(path)
+    path = vim.fs.normalize(path)
+    -- The current file is not promoted: it keeps its place among all files.
+    if path == current then
+      return
+    end
+    -- Inside the project a path is shown relative to it, as `rg` prints it.
+    local item = vim.startswith(path, cwd) and path:sub(#cwd + 1) or vim.fn.fnamemodify(path, ':~')
+    if not seen[item] then
+      seen[item] = true
+      items[#items + 1] = item
+    end
+  end
+
+  local buffers = vim.fn.getbufinfo({ buflisted = 1 })
+  table.sort(buffers, function(a, b)
+    return a.lastused > b.lastused
+  end)
+  for _, buf in ipairs(buffers) do
+    if buf.name ~= '' and vim.bo[buf.bufnr].buftype == '' then
+      add(buf.name)
+    end
+  end
+  for _, path in ipairs(vim.v.oldfiles) do
+    path = vim.fs.normalize(path)
+    -- Git's own files (HEAD, COMMIT_EDITMSG) are not worth listing.
+    local in_project = vim.startswith(path, cwd) and not path:find('/.git/', 1, true)
+    if in_project and vim.fn.filereadable(path) == 1 then
+      add(path)
+    end
+  end
+
+  pick.builtin.cli({
+    command = { 'rg', '--files', '--color=never' },
+    -- The files of the project follow the buffers and recent files.
+    postprocess = function(files)
+      for _, file in ipairs(files) do
+        if file ~= '' and not seen[file] then
+          items[#items + 1] = file
+        end
+      end
+      return items
+    end,
+  }, {
+    source = {
+      name = 'Files (smart)',
+      show = function(buf_id, shown, query)
+        pick.default_show(buf_id, shown, query, { show_icons = true })
+      end,
+    },
+  })
+end
+
+map('n', '<leader><leader>', pick_smart, { desc = 'Find files (smart)' })
+map('n', '<leader>/', function()
+  extra.pickers.buf_lines({ scope = 'current' })
+end, { desc = 'Search lines in buffer' })
 map('n', '<leader>ff', pick.builtin.files, { desc = 'Find files' })
 map('n', '<leader>fg', pick.builtin.grep_live, { desc = 'Live grep' })
 map('n', '<leader>fb', pick.builtin.buffers, { desc = 'Find buffers' })
@@ -323,10 +395,18 @@ map('n', '<leader>f.', pick.builtin.resume, { desc = 'Resume last picker' })
 map('n', '<leader>fr', function()
   extra.pickers.oldfiles({ current_dir = true })
 end, { desc = 'Find recent files' })
+map('n', '<leader>fw', function()
+  pick.builtin.grep({ pattern = vim.fn.expand('<cword>') })
+end, { desc = 'Grep word under cursor' })
+map('n', '<leader>fk', extra.pickers.keymaps, { desc = 'Find keymaps' })
 map('n', '<leader>fd', extra.pickers.diagnostic, { desc = 'Find diagnostics' })
 map('n', '<leader>fs', function()
   extra.pickers.lsp({ scope = 'document_symbol' })
 end, { desc = 'Find symbols in buffer' })
+map('n', '<leader>fS', function()
+  -- The language server searches as you type.
+  extra.pickers.lsp({ scope = 'workspace_symbol_live' })
+end, { desc = 'Find symbols in workspace' })
 map('n', '<leader>fR', function()
   extra.pickers.lsp({ scope = 'references' })
 end, { desc = 'Find references' })
@@ -390,6 +470,9 @@ map('n', '<leader>gh', extra.pickers.git_hunks, { desc = 'Find git hunks' })
 local bufremove = require('mini.bufremove')
 bufremove.setup({})
 map('n', '<leader>bd', bufremove.delete, { desc = 'Delete buffer' })
+map('n', '<leader>bD', function()
+  bufremove.delete(0, true)
+end, { desc = 'Delete buffer, discarding changes' })
 
 -- Key hints
 
