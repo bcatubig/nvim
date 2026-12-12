@@ -305,10 +305,11 @@ local function blame_file()
   end
 
   local count = vim.api.nvim_buf_line_count(buf)
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
   blame(buf, 1, count, function(lines)
-    -- Git took a while, and the window has moved on or the key was used twice.
+    -- Git answered for the old text, another buffer or an already open split.
     local stale = not vim.api.nvim_win_is_valid(source) or vim.api.nvim_win_get_buf(source) ~= buf
-    if stale or blame_split(source) then
+    if stale or blame_split(source) or vim.api.nvim_buf_get_changedtick(buf) ~= tick then
       return
     end
     local width = vim.fn.strdisplaywidth
@@ -355,21 +356,53 @@ local function blame_file()
     vim.api.nvim_win_call(blame_win, function()
       vim.fn.winrestview({ topline = vim.fn.line('w0', source), lnum = vim.fn.line('.', source) })
     end)
+    local scrollbind, cursorbind = vim.wo[source][0].scrollbind, vim.wo[source][0].cursorbind
     for _, win in ipairs({ source, blame_win }) do
       vim.wo[win][0].scrollbind, vim.wo[win][0].cursorbind = true, true
     end
 
     local group = vim.api.nvim_create_augroup('config.git.blame.' .. blame_win, { clear = true })
+    local function set_bindings(scroll, cursor)
+      if
+        vim.api.nvim_win_is_valid(source)
+        and vim.api.nvim_win_get_buf(source) == buf
+        and vim.w[source].git_blame_win == blame_win
+      then
+        vim.wo[source][0].scrollbind, vim.wo[source][0].cursorbind = scroll, cursor
+      end
+    end
     local function close()
       pcall(vim.api.nvim_del_augroup_by_id, group)
+      set_bindings(scrollbind, cursorbind)
       -- Neovim keeps its last window, which the split is once the file window
       -- has been closed from under it. It then stays until it is quit.
       pcall(vim.api.nvim_win_close, blame_win, true)
-      if vim.api.nvim_win_is_valid(source) then
-        vim.wo[source][0].scrollbind, vim.wo[source][0].cursorbind = false, false
+      if vim.api.nvim_win_is_valid(source) and vim.w[source].git_blame_win == blame_win then
         vim.w[source].git_blame_win = nil
       end
     end
+    -- Neovim saves window options for each buffer before entering the next.
+    vim.api.nvim_create_autocmd('BufLeave', {
+      group = group,
+      buffer = buf,
+      desc = 'Restore the file window bindings before switching buffers',
+      callback = function()
+        if vim.api.nvim_get_current_win() == source then
+          set_bindings(scrollbind, cursorbind)
+        end
+      end,
+    })
+    -- Each row describes one line of the snapshot sent to Git.
+    vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'TextChangedP', 'BufReadPost' }, {
+      group = group,
+      buffer = buf,
+      desc = 'Close the blame split when its snapshot becomes stale',
+      callback = function()
+        if vim.api.nvim_buf_get_changedtick(buf) ~= tick then
+          close()
+        end
+      end,
+    })
     -- The split goes when either window closes or the file window shows
     -- another buffer. Scheduled, so a closing window is gone by then.
     vim.api.nvim_create_autocmd('WinClosed', {
@@ -384,6 +417,9 @@ local function blame_file()
       callback = vim.schedule_wrap(function()
         if not vim.api.nvim_win_is_valid(source) or vim.api.nvim_win_get_buf(source) ~= buf then
           close()
+        elseif vim.api.nvim_win_is_valid(blame_win) then
+          -- Only the focus moved. The two windows are still paired.
+          set_bindings(true, true)
         end
       end),
     })
@@ -502,6 +538,15 @@ end
 -- Tints the conflicts of a buffer, and gives it the resolve keys for as long
 -- as it has any.
 local function refresh_conflicts(buf)
+  -- Let Neovim search in place before copying a whole file into Lua.
+  if not vim.b[buf].git_conflicts then
+    local first = vim.api.nvim_buf_call(buf, function()
+      return vim.fn.search('^<<<<<<<', 'cnw')
+    end)
+    if first == 0 then
+      return
+    end
+  end
   local conflicts = find_conflicts(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
   vim.api.nvim_buf_clear_namespace(buf, conflict_ns, 0, -1)
   for _, conflict in ipairs(conflicts) do
@@ -532,16 +577,36 @@ local function refresh_conflicts(buf)
   end
 end
 
+local pending = {}
 local conflict_events = { 'BufReadPost', 'TextChanged', 'TextChangedI', 'InsertLeave' }
 vim.api.nvim_create_autocmd(conflict_events, {
   group = vim.api.nvim_create_augroup('config.git.conflict', { clear = true }),
   desc = 'Tint merge conflicts and set their resolve keys',
   callback = function(ev)
-    -- While typing, only a buffer known to have conflicts is searched again.
-    local typing = ev.event == 'TextChangedI'
-    if vim.bo[ev.buf].buftype == '' and (not typing or vim.b[ev.buf].git_conflicts) then
-      refresh_conflicts(ev.buf)
+    local buf = ev.buf
+    if vim.bo[buf].buftype ~= '' then
+      return
     end
+    if ev.event == 'BufReadPost' then
+      pending[buf] = nil
+      return refresh_conflicts(buf)
+    end
+    -- A burst of edits needs one search. In a clean buffer wait until the
+    -- user leaves Insert mode before looking for newly pasted markers.
+    if ev.event == 'TextChangedI' and not vim.b[buf].git_conflicts then
+      return
+    end
+    local timer
+    timer = vim.defer_fn(function()
+      if pending[buf] ~= timer then
+        return
+      end
+      pending[buf] = nil
+      if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == '' then
+        refresh_conflicts(buf)
+      end
+    end, 100)
+    pending[buf] = timer
   end,
 })
 

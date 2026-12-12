@@ -25,13 +25,13 @@ local function reload_schemas_after_save(client)
       if client:is_stopped() then
         return true -- removes this autocmd
       end
-      if checking or not client.attached_buffers[ev.buf] then
+      if checking or not client.attached_buffers[ev.buf] or vim.fn.executable('terraform') == 0 then
         return
       end
-      checking = true
       -- Loads the configuration the same way the schema command does, without
-      -- starting the providers.
-      vim.system({ 'terraform', 'providers' }, { cwd = root }, function(out)
+      -- starting the providers. A broken shim can be executable but fail to
+      -- start. Keep the next save eligible to retry in that case.
+      local started = pcall(vim.system, { 'terraform', 'providers' }, { cwd = root }, function(out)
         vim.schedule(function()
           checking = false
           if out.code ~= 0 or client:is_stopped() then
@@ -46,6 +46,7 @@ local function reload_schemas_after_save(client)
           pcall(vim.api.nvim_del_augroup_by_name, 'terraformls_schemas_' .. client.id)
         end)
       end)
+      checking = started
     end,
   })
 end

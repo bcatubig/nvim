@@ -122,6 +122,7 @@ for _, name in ipairs({
   'run',
   'waiting',
   'typing',
+  'writing',
   'closed',
   'twice',
   'saved',
@@ -360,15 +361,23 @@ end)
 t.check('One undo after the format key brings back the text from before the key', function()
   local buf = open('undone')
   type_valkey(buf)
+  -- Prettier would collapse these spaces on an ordinary save.
+  vim.api.nvim_buf_set_lines(buf, 2, 3, false, { '  hosts:     cache' })
   local before = lines(buf)
   press_format_key()
-  must_show(buf, fixed_valkey)
+  local expected = vim.deepcopy(fixed_valkey)
+  expected[3] = before[3]
+  must_show(buf, expected)
 
   vim.cmd('silent undo')
   -- With what was typed before the key and not saved then: the undo takes
   -- back the linter's changes and no more.
   t.eq('the text of the buffer after one undo', before, lines(buf))
   t.eq('whether the buffer has unsaved changes after it', true, vim.bo[buf].modified)
+  if vim.fn.executable('prettier') == 1 then
+    vim.cmd('silent write')
+    t.eq('spacing after an ordinary save', '  hosts: cache', lines(buf)[3])
+  end
 end)
 
 t.check('The undo works whatever Neovim is set to keep when a file is read again', function()
@@ -451,6 +460,35 @@ t.check('What is typed while ansible-lint runs is kept', function()
   -- The buffer and its file now differ, which Neovim would ask about when it
   -- next looks at the file. The checks that follow are spared that.
   vim.cmd.bwipeout({ buf, bang = true })
+end)
+
+t.check('A save during an Ansible fix keeps the new edits for a later write', function()
+  local buf = open('writing')
+  local file = t.path(playbook('writing'))
+  local hold = file .. '.hold.1'
+  vim.fn.writefile({}, hold)
+  t.cleanup(function()
+    vim.fn.delete(hold)
+  end)
+  local said = t.notified()
+  press_format_key()
+  t.wait('the linter to read the old text', function()
+    return vim.uv.fs_stat(file .. '.run.1')
+  end)
+  type_valkey(buf)
+  local typed = lines(buf)
+  local ok, err = pcall(vim.cmd, 'silent write')
+  vim.fn.delete(hold)
+  t.eq('whether the second save succeeded', false, ok)
+  t.eq('whether the error explains why', true, err:find('still fixing', 1, true) ~= nil)
+  t.wait('the linter to finish', function()
+    return #said() > 0
+  end)
+  t.eq('the unsaved text', typed, lines(buf))
+  t.eq('whether the buffer is still modified', true, vim.bo[buf].modified)
+  t.eq('the file the linter fixed', fixed, vim.fn.readfile(file))
+  vim.cmd('silent write!')
+  t.eq('the saved edits', typed, vim.fn.readfile(file))
 end)
 
 t.check('A file that is closed while ansible-lint runs is fixed without a message', function()

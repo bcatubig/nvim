@@ -7,10 +7,11 @@ vim.g.maplocalleader = '\\'
 require('config.options')
 require('config.keymaps')
 require('config.autocmds')
+-- Check for a pending Ansible fix before the format-on-save hook runs.
+require('config.ansible')
 require('config.plugins')
 require('config.git')
 require('config.quiz')
-require('config.ansible')
 require('config.debug')
 
 -- Language servers are installed and turned on by Mason, from the install list
