@@ -13,11 +13,9 @@ diff.setup({
 })
 local git = require('mini.git')
 git.setup({})
-local pick, extra = require('mini.pick'), require('mini.extra')
 
 map('n', '<leader>go', diff.toggle_overlay, { desc = 'Toggle diff overlay' })
 map({ 'n', 'x' }, '<leader>gs', git.show_at_cursor, { desc = 'Show git history at cursor' })
-map('n', '<leader>gh', extra.pickers.git_hunks, { desc = 'Find git hunks' })
 
 local function warn(message)
   vim.notify(message, vim.log.levels.WARN)
@@ -546,49 +544,6 @@ vim.api.nvim_create_autocmd(conflict_events, {
     end
   end,
 })
-
--- Lists the files that still have conflicts, to open one.
-local function pick_conflicted()
-  local root = repo_root()
-  if not root then
-    return
-  end
-  local cmd = { 'git', 'diff', '--name-only', '--diff-filter=U', '-z' }
-  local output = vim.system(cmd, { cwd = root, text = true }):wait().stdout
-  local files = vim.split(output or '', '\0', { trimempty = true })
-  if #files == 0 then
-    return vim.notify('No conflicted files')
-  end
-  pick.start({
-    source = {
-      name = 'Conflicted files',
-      items = files,
-      -- Git lists the paths relative to the repository root.
-      cwd = root,
-      show = function(buf_id, items, query)
-        pick.default_show(buf_id, items, query, { show_icons = true })
-      end,
-    },
-  })
-end
-
-map('n', '<leader>gx', pick_conflicted, { desc = 'Find conflicted files' })
-
--- History
-
--- Lists the commits that changed the current file. Choosing one shows it.
-local function pick_file_history()
-  local path = buffer_file(0)
-  if not path then
-    return
-  end
-  if not vim.fs.root(path, '.git') then
-    return warn(no_repo)
-  end
-  extra.pickers.git_commits({ path = path })
-end
-
-map('n', '<leader>gf', pick_file_history, { desc = 'Find commits of this file' })
 
 local M = {}
 

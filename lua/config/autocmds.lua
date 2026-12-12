@@ -24,6 +24,34 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
+vim.api.nvim_create_autocmd('LspAttach', {
+  group = group,
+  desc = 'Map the symbol lists in a buffer that has a language server',
+  callback = function(ev)
+    -- Only for a server that has symbols to list. The snippet server, which
+    -- attaches to every buffer, has none.
+    local server = assert(vim.lsp.get_client_by_id(ev.data.client_id))
+    local map = vim.keymap.set
+    if server:supports_method('textDocument/documentSymbol', ev.buf) then
+      map(
+        'n',
+        'gO',
+        '<Cmd>Telescope lsp_document_symbols<CR>',
+        { buffer = ev.buf, desc = 'Symbols in buffer' }
+      )
+    end
+    if server:supports_method('workspace/symbol', ev.buf) then
+      -- The language server searches as you type.
+      map(
+        'n',
+        'gW',
+        '<Cmd>Telescope lsp_dynamic_workspace_symbols<CR>',
+        { buffer = ev.buf, desc = 'Symbols in workspace' }
+      )
+    end
+  end,
+})
+
 vim.api.nvim_create_autocmd('BufWritePre', {
   group = group,
   pattern = '*.go',
