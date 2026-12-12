@@ -424,6 +424,18 @@ t.check('In the project, hovering over a module shows its documentation', functi
   t.eq('whether the hover has text', true, #table.concat(lines) > 0)
 end)
 
+-- Every piece of documentation has a full stop, and the server writes each
+-- one with a backslash before it.
+t.check("In the project, a module's documentation arrives as plain Markdown", function()
+  local use = explore().builtin
+  local buf, server = open_use(use, 'no task of the project uses a module of ansible.builtin')
+  local answer = ask(server, buf, 'textDocument/hover', use.row, use.col)
+  local text = answer and answer.contents and answer.contents.value or ''
+  t.eq('whether the documentation has a full stop', true, text:find('.', 1, true) ~= nil)
+  t.eq('the first HTML tag in the documentation', nil, text:match('</?%a+>'))
+  t.eq('the first full stop or comma with a backslash', nil, text:match('\\[.,]'))
+end)
+
 t.check('In the project, go to definition on a module of its own opens the source', function()
   local project = explore()
   local use = project.own
