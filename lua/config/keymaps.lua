@@ -20,3 +20,12 @@ end, { expr = true, desc = 'Go to definition' })
 map('n', '<leader>cf', function()
   vim.lsp.buf.format({ timeout_ms = 2000 })
 end, { desc = 'Format buffer with LSP' })
+
+-- Inlay hints (inferred types, argument names) are off until this key turns
+-- them on, in every buffer. It sits with the option toggles of mini.basics
+-- and says what it did the way they do.
+map('n', '\\t', function()
+  local on = not vim.lsp.inlay_hint.is_enabled()
+  vim.lsp.inlay_hint.enable(on)
+  print(on and '  inlayhint' or 'noinlayhint')
+end, { desc = 'Toggle inlay hints' })

@@ -46,6 +46,34 @@ vim.api.nvim_create_autocmd('BufWritePre', {
   end,
 })
 
+-- No file pattern: ruff is attached to every Python file, and a script with
+-- no `.py` in its name is one.
+vim.api.nvim_create_autocmd('BufWritePre', {
+  group = group,
+  desc = 'Organize Python imports before saving',
+  callback = function(ev)
+    local client = vim.lsp.get_clients({ bufnr = ev.buf, name = 'ruff' })[1]
+    if not client then
+      return
+    end
+
+    local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
+    params.context = { only = { 'source.organizeImports' }, diagnostics = {} }
+
+    local resp = client:request_sync('textDocument/codeAction', params, 2000, ev.buf)
+    for _, action in ipairs(resp and resp.result or {}) do
+      -- ruff leaves the edit out of the action, to be asked for separately.
+      if not action.edit then
+        local resolved = client:request_sync('codeAction/resolve', action, 2000, ev.buf)
+        action = resolved and resolved.result or action
+      end
+      if action.edit then
+        vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
+      end
+    end
+  end,
+})
+
 vim.api.nvim_create_autocmd('BufWritePre', {
   group = group,
   desc = 'Format with LSP before saving',
