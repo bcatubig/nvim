@@ -11,6 +11,18 @@ vim.api.nvim_create_autocmd('PackChanged', {
       end
       vim.cmd('TSUpdate')
     end
+
+    -- Telescope's compiled sorter is built where it was put. Neovim waits for
+    -- the build, so that Telescope can load the sorter in the same session.
+    local changed = ev.data.kind == 'install' or ev.data.kind == 'update'
+    local buildable = changed and vim.fn.executable('make') == 1
+    if ev.data.spec.name == 'telescope-fzf-native.nvim' and buildable then
+      local build = vim.system({ 'make' }, { cwd = ev.data.path, text = true }):wait()
+      if build.code ~= 0 then
+        local message = 'Building telescope-fzf-native.nvim failed:\n'
+        vim.notify(message .. build.stderr, vim.log.levels.ERROR)
+      end
+    end
   end,
 })
 
@@ -28,6 +40,13 @@ vim.pack.add({
   { src = 'https://github.com/nvim-lua/plenary.nvim' },
   { src = 'https://github.com/nvim-telescope/telescope.nvim' },
 })
+
+-- A compiled sorter for Telescope, which keeps large projects responsive. It
+-- is built with `make` (see the handler above), so it is added only where
+-- there is one. Elsewhere Telescope sorts with its own sorter.
+if vim.fn.executable('make') == 1 then
+  vim.pack.add({ { src = 'https://github.com/nvim-telescope/telescope-fzf-native.nvim' } })
+end
 
 -- Colorscheme
 
@@ -561,6 +580,10 @@ end, { desc = 'Find TODO/FIXME notes' })
 local telescope = require('telescope.builtin')
 map('n', '<leader>sf', telescope.find_files, { desc = 'Search files' })
 map('n', '<leader>sg', telescope.live_grep, { desc = 'Search by grep' })
+
+-- The lists are sorted by the compiled sorter where it was added and built.
+-- Where it was not, loading it fails, and Telescope keeps its own sorter.
+pcall(require('telescope').load_extension, 'fzf')
 
 -- Files
 
