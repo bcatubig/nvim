@@ -16,6 +16,7 @@ t.files({
   [templates .. 'broker.yaml.j2'] = 'max_clients: {{ broker_max_clients }}\n',
   [templates .. 'broker.yml.j2'] = 'max_clients: {{ broker_max_clients }}\n',
   [templates .. 'broker.xml.j2'] = '<broker port="{{ broker_port }}"/>\n',
+  [templates .. 'broker.html.j2'] = '<p class="broker">{{ broker_port }}</p>\n',
   [templates .. 'broker.sh.j2'] = '#!/bin/sh\nexec {{ broker_command }}\n',
   [templates .. 'broker.service.j2'] = '[Service]\nExecStart={{ broker_command }}\n',
   [templates .. 'broker.conf.j2'] = '[broker]\nport={{ broker_port }}\n',
@@ -114,6 +115,7 @@ t.check('The text of a template is highlighted as the language its name gives', 
     { 'broker.yaml.j2', 'max_clients', 'yaml' },
     { 'broker.yml.j2', 'max_clients', 'yaml' },
     { 'broker.xml.j2', 'broker', 'xml' },
+    { 'broker.html.j2', 'class', 'html' },
     { 'broker.sh.j2', 'exec', 'bash' },
     { 'broker.service.j2', 'ExecStart', 'ini' },
     { 'broker.conf.j2', 'port', 'ini' },
@@ -165,7 +167,7 @@ end)
 
 -- Ansible files. The strings of an Ansible file are read as Jinja as well,
 -- since the Jinja in them is highlighted (queries/yaml/injections.scm). So the
--- rule of the trial is also asked about the text between their Jinja parts.
+-- rule for templates is also asked about the text between their Jinja parts.
 -- They are not templates: whatever such a file is called, that text stays a
 -- string. These task files all have the same text, with that of the
 -- properties template above in a string. One has a plain name. The others
@@ -192,6 +194,7 @@ local endings = {
   { 'yaml', 'yaml' },
   { 'yml', 'yaml' },
   { 'xml', 'xml' },
+  { 'html', 'html' },
   { 'sh', 'bash' },
   { 'service', 'ini' },
   { 'conf', 'ini' },
@@ -281,29 +284,29 @@ t.check('The strings of an Ansible file are not highlighted as another language'
   end
 end)
 
-t.check('An Ansible file is highlighted where the trial is not loaded', function()
-  -- `nvim --noplugin` does not load plugin/, so nothing answers the rule of
-  -- the trial there, and asking it is an error. A template has that error.
+t.check('An Ansible file is highlighted where plugin/template_host.lua is not loaded', function()
+  -- `nvim --noplugin` does not load plugin/, so nothing answers the rule for
+  -- templates there, and asking it is an error. A template has that error.
   -- An Ansible file must not: the rule first asks whether it is looking at
   -- one, and then goes no further. This puts Neovim in that state.
   local directive = 'set-lang-from-template-name!'
-  local with_trial = all_highlights(open_task('broker.properties.yml', 'properties'))
+  local with_rule = all_highlights(open_task('broker.properties.yml', 'properties'))
   vim.treesitter.query.add_directive(directive, function()
     error('No handler for ' .. directive, 0)
   end, { force = true })
   local ok, err = pcall(function()
     local buf = open_task('broker.properties.yml', 'properties')
-    local what = 'the highlights of broker.properties.yml, which are those it has with the trial'
-    t.eq(what, with_trial, all_highlights(buf))
-    t.eq(what .. ', read from end to end', with_trial, all_highlights(buf, true))
+    local what = 'the highlights of broker.properties.yml, which are those it has with the rule'
+    t.eq(what, with_rule, all_highlights(buf))
+    t.eq(what .. ', read from end to end', with_rule, all_highlights(buf, true))
   end)
-  -- Loads the trial again, whatever came of that.
+  -- Loads the file again, whatever came of that.
   vim.cmd.runtime('plugin/template_host.lua')
   if not ok then
     error(err, 0)
   end
 
-  -- The trial is back: the properties template, read again, is as it was.
+  -- The rule is back: the properties template, read again, is as it was.
   local template = open('broker.properties.j2', 'properties')
   vim.treesitter.get_parser(template):invalidate(true)
   t.eq('the languages that highlight a key', { 'properties' }, languages(template, 'listen.port'))

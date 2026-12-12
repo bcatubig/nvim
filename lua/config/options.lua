@@ -56,3 +56,12 @@ vim.diagnostic.config({
     end,
   },
 })
+
+-- Filetypes
+
+-- Go templates. Neovim knows none of these endings as one: it takes `.tmpl`
+-- for a template of no particular kind, which gets no highlighting. gopls is
+-- told of the same endings in lsp/gopls.lua.
+vim.filetype.add({
+  extension = { tmpl = 'gotmpl', gotmpl = 'gotmpl', gohtml = 'gotmpl' },
+})

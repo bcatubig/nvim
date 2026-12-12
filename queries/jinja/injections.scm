@@ -1,6 +1,6 @@
 ; extends
 
-; A trial: the text between the Jinja parts of a template is read as the
+; The text between the Jinja parts of a template is read as the
 ; language the template generates. The directive names that language, from
 ; the template's file name; it is in plugin/template_host.lua. A template of
 ; another kind gets no language, and its text stays plain.
