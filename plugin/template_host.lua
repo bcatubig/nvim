@@ -37,8 +37,7 @@ vim.treesitter.query.add_directive(
       return
     end
     local file = vim.api.nvim_buf_get_name(source)
-    local ft = require('config.web').template_type(file)
-    local ending = file:match('%.([^./]+)%.[^./]+$')
+    local ft, ending = require('config.web').template_type(file)
     metadata['injection.language'] = ft and vim.treesitter.language.get_lang(ft)
       or languages[ending]
   end,

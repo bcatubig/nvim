@@ -1,5 +1,6 @@
 local t = ...
 local api = vim.api
+local inline = '<body><script>const end = "</body>";</script><!-- </body> --></body>'
 local page = table.concat({
   '<style>.box { color: red; }</style>',
   '<main>Hello</main>',
@@ -9,6 +10,7 @@ local page = table.concat({
 
 t.files({
   ['web/index.html'] = page,
+  ['web/inline.html'] = inline,
   ['web/pages/about us.html'] = '<p>About</p>\n',
   ['web/.env'] = 'private\n',
   ['web/layout.html.j2'] = page .. '<p>{{ title }}</p>\n',
@@ -19,6 +21,10 @@ t.files({
   ['web/script.ts'] = 'enum Answer { Yes = 42 }\nconsole.log(Answer.Yes)\n',
   ['web/component.jsx'] = '\n',
   ['web/component.tsx'] = 'const C = () => <button>OK</button>\n',
+  ['web/nested.tsx'] = 'const V = () => <main>Before<Button />After</main>\n',
+  ['web/object.ts'] = 'function f() { type Person = { name: string }; return 1 }\n',
+  ['web/list.html'] = '<ul><li>First<li>Second</ul>\n',
+  ['web/void.html'] = '<p>Before<img src="test.png">After</p>\n',
   ['web/style.css'] = 'a { color: red; background: #ff00ff; }\n',
   ['web/style.scss'] = '$color: red;\n',
   ['web/style.less'] = '@color: red;\n',
@@ -26,8 +32,22 @@ t.files({
   ['web/plain.js'] = '/** @type {number} */\nconst size = "wrong";\n',
   ['web/local/node_modules/.bin/tsx'] = '#!/bin/sh\necho "local tsx"\n',
   ['web/local/example.ts'] = 'console.log("wrong runtime")\n',
+  ['web/lint/package.json'] = '{"eslintConfig":{},"stylelint":{"rules":{"block-no-empty":true}}}\n',
+  ['web/lint/checked.css'] = '.test {}\n',
+  ['web/no-lint/plain.css'] = '.test {}\n',
+  ['web/config/stylelint.config.js'] = 'module.exports = { rules: {} }\n',
+  ['web/config/style.css'] = '.test {}\n',
+  ['web/lint/checked.js'] = 'let x = 1\n',
+  ['web/no-lint/package.json'] = '{}\n',
+  ['web/no-lint/plain.js'] = 'let y = 1\n',
+  ['web/config/eslint.config.mjs'] = 'export default []\n',
+  ['web/config/main.js'] = 'let z = 1\n',
   ['web/tw/package.json'] = '{"devDependencies":{"tailwindcss":"4"}}\n',
   ['web/tw/style.css'] = '@theme { --color-test: #fff; }\n.box { @apply flex; }\n@bad {}\n',
+  ['web/site/package.json'] = '{}\n',
+  ['web/site/plain.css'] = '.box { @apply flex; }\n',
+  ['web/site/nested/tailwind.config.js'] = 'module.exports = {}\n',
+  ['web/site/nested/style.css'] = '.box { @apply flex; }\n@bad {}\n',
 })
 
 local function keys(text)
@@ -81,6 +101,43 @@ t.check('Closing, renaming and void HTML tags work together', function()
   api.nvim_set_current_line('<article>')
   keys('A</<Esc>')
   t.eq('closing on slash', '<article></article>', vim.trim(api.nvim_get_current_line()))
+end)
+
+t.check('Block edits leave the surrounding element or function intact', function()
+  t.parsers('tsx', 'typescript', 'html')
+  edit('nested.tsx')
+  vim.fn.search('Button')
+  keys('dix')
+  t.eq(
+    'no content to delete',
+    'const V = () => <main>Before<Button />After</main>',
+    api.nvim_get_current_line()
+  )
+  keys('dax')
+  t.eq(
+    'only the component',
+    'const V = () => <main>BeforeAfter</main>',
+    api.nvim_get_current_line()
+  )
+  vim.cmd('edit!')
+  edit('object.ts')
+  vim.fn.search('name')
+  keys('dix')
+  t.eq(
+    'only the type members',
+    'function f() { type Person = {}; return 1 }',
+    api.nvim_get_current_line()
+  )
+  vim.cmd('edit!')
+  edit('list.html')
+  vim.fn.search('First')
+  keys('dix')
+  t.eq('implicit end tag', '<ul><li><li>Second</ul>', api.nvim_get_current_line())
+  vim.cmd('edit!')
+  edit('void.html')
+  vim.fn.search('img')
+  keys('dax')
+  t.eq('only the void element', '<p>BeforeAfter</p>', api.nvim_get_current_line())
 end)
 
 local function need_helper(name)
@@ -159,6 +216,34 @@ t.check('Standalone web files get language servers and Prettier without project 
   )
 end)
 
+t.check('ESLint activation stays local to configured projects', function()
+  t.need('vscode-eslint-language-server')
+  t.need('tsc')
+  t.attached(t.open('web/lint/checked.js'), 'eslint')
+  local plain = t.open('web/no-lint/plain.js')
+  t.attached(t.open('web/config/main.js'), 'eslint')
+  t.attached(plain, 'tsc')
+  t.eq(
+    'ESLint in the unrelated package',
+    0,
+    #vim.lsp.get_clients({ bufnr = plain, name = 'eslint' })
+  )
+end)
+
+t.check('Stylelint activation respects package settings and standalone configs', function()
+  t.need('stylelint-language-server')
+  t.need('vscode-css-language-server')
+  t.attached(t.open('web/lint/checked.css'), 'stylelint_lsp')
+  local plain = t.open('web/no-lint/plain.css')
+  t.attached(t.open('web/config/style.css'), 'stylelint_lsp')
+  t.attached(plain, 'cssls')
+  t.eq(
+    'Stylelint in the unrelated package',
+    0,
+    #vim.lsp.get_clients({ bufnr = plain, name = 'stylelint_lsp' })
+  )
+end)
+
 t.check('JavaScript type checking is opt-in', function()
   t.need('tsc')
   local plain = t.open('web/plain.js')
@@ -179,25 +264,30 @@ t.check('JavaScript type checking is opt-in', function()
   t.eq('mismatch without @ts-check', false, mismatch(plain))
 end)
 
-t.check(
-  'Only Tailwind projects recognize Tailwind directives and unrelated typos still warn',
-  function()
-    t.need('tailwindcss-language-server')
-    t.need('vscode-css-language-server')
-    local buf = t.open('web/tw/style.css')
+local function check_directives(path, expected, tailwind)
+  local buf = t.open(path)
+  if tailwind then
     t.attached(buf, 'tailwindcss')
-    t.attached(buf, 'cssls')
-    t.eq('unknown directives', { '@bad' }, function()
-      local names = {}
-      for _, d in ipairs(vim.diagnostic.get(buf)) do
-        if d.code == 'unknownAtRules' then
-          table.insert(names, d.message:match('@%w+'))
-        end
-      end
-      return names
-    end)
   end
-)
+  t.attached(buf, 'cssls')
+  t.eq('unknown directives in ' .. path, { expected }, function()
+    local names = {}
+    for _, d in ipairs(vim.diagnostic.get(buf)) do
+      if d.code == 'unknownAtRules' then
+        table.insert(names, d.message:match('@%w+'))
+      end
+    end
+    return names
+  end)
+end
+
+t.check('Tailwind directives are recognized only in the configured project', function()
+  t.need('tailwindcss-language-server')
+  t.need('vscode-css-language-server')
+  check_directives('web/tw/style.css', '@bad', true)
+  check_directives('web/site/plain.css', '@apply', false)
+  check_directives('web/site/nested/style.css', '@bad', true)
+end)
 
 t.check('Running scripts reuses one split and prefers the local tsx', function()
   need_helper('tsx')
@@ -251,6 +341,9 @@ t.check(
     local body = fetch(url).stdout
     t.eq('page', true, body:find('<p>About</p>', 1, true) ~= nil)
     t.eq('reload script', true, body:find('EventSource', 1, true) ~= nil)
+    local served = fetch(origin .. '/inline.html').stdout
+    t.eq('intact inline script and comment', true, served:find(inline, 1, true) ~= nil)
+    t.eq('reload after the page', true, served:find('EventSource', #inline + 1, true) ~= nil)
     for _, path in ipairs({ '/.env', '/layout.html.j2' }) do
       t.eq('private file ' .. path, 22, fetch(origin .. path).code)
     end

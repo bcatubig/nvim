@@ -67,6 +67,6 @@ local live = vim.tbl_extend('force', chrome, {
 })
 
 dap.configurations.html = { live, chrome }
-for _, ft in ipairs({ 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' }) do
+for _, ft in ipairs(require('config.web').scripts) do
   dap.configurations[ft] = { launch, attach, live, chrome }
 end
