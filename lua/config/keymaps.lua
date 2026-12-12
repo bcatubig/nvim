@@ -28,9 +28,10 @@ map('n', 'gd', function()
   local servers = vim.lsp.get_clients({ bufnr = 0, method = 'textDocument/definition' })
   return #servers > 0 and '<Cmd>Telescope lsp_definitions<CR>' or 'gd'
 end, { expr = true, desc = 'Go to definition' })
+-- Formats as saving does: see "Formatting" in plugins.lua.
 map('n', '<leader>cf', function()
-  vim.lsp.buf.format({ timeout_ms = 2000 })
-end, { desc = 'Format buffer with LSP' })
+  require('conform').format()
+end, { desc = 'Format buffer' })
 
 -- Inlay hints (inferred types, argument names) are off until this key turns
 -- them on, in every buffer. It sits with the option toggles of mini.basics
@@ -40,3 +41,11 @@ map('n', '\\t', function()
   vim.lsp.inlay_hint.enable(on)
   print(on and '  inlayhint' or 'noinlayhint')
 end, { desc = 'Toggle inlay hints' })
+-- Saving a file formats it, and sorts the imports of a Go or Python file,
+-- until this key turns that off: in every buffer, and until Neovim is closed.
+-- <leader>cf still formats. The statusline shows `noautoformat` meanwhile.
+map('n', '\\f', function()
+  vim.g.disable_autoformat = not vim.g.disable_autoformat
+  print(vim.g.disable_autoformat and 'noautoformat' or '  autoformat')
+  vim.cmd.redrawstatus({ bang = true })
+end, { desc = 'Toggle format on save' })

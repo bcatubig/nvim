@@ -172,7 +172,8 @@ do
   -- Nothing is updated until `:MasonToolsUpdate` is run.
   --
   -- The system still has to provide:
-  -- - Node 24 or newer, with npm, for the Ansible language server;
+  -- - Node 24 or newer, with npm, for the Ansible language server and
+  --   prettier;
   -- - Go, to build gopls;
   -- - a C compiler, to build the treesitter parsers;
   -- - `python3`, with its virtual environment module, for ty and debugpy;
@@ -191,7 +192,49 @@ do
       'tree-sitter-cli',
       -- The debug adapter for Python.
       { 'debugpy', condition = when_on_path('python3') },
+      -- Formatters: see "Formatting" below.
+      'shfmt',
+      'taplo',
+      { 'prettier', condition = when_on_path('npm') },
     },
+  })
+end
+
+-- ============================================================
+-- Formatting
+-- ============================================================
+do
+  vim.pack.add({ gh('stevearc/conform.nvim') })
+
+  -- conform formats a buffer when it is saved and on <leader>cf, which is
+  -- mapped in keymaps.lua. A filetype that is listed here is formatted by the
+  -- program named for it. Any other filetype is formatted by its language
+  -- server, where it has one that formats: Lua, Python and Go have.
+  --
+  -- Mason installs prettier, shfmt and taplo. A project that has a prettier
+  -- of its own in node_modules gets that one. `terraform` is the system's, so
+  -- that a file is formatted by the version its project is run with. Where a
+  -- program is missing, conform says so once and the file is saved as it is.
+  require('conform').setup({
+    formatters_by_ft = {
+      -- Ansible files too: their filetype is `yaml.ansible`.
+      yaml = { 'prettier' },
+      markdown = { 'prettier' },
+      json = { 'prettier' },
+      jsonc = { 'prettier' },
+      sh = { 'shfmt' },
+      bash = { 'shfmt' },
+      toml = { 'taplo' },
+      terraform = { 'terraform_fmt' },
+      ['terraform-vars'] = { 'terraform_fmt' },
+      -- Packer, Terragrunt and Terraform's own test and lock files.
+      hcl = { 'terraform_fmt' },
+    },
+    default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
+    -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
+    format_on_save = function()
+      return not vim.g.disable_autoformat and {} or nil
+    end,
   })
 end
 
@@ -437,6 +480,15 @@ do
           'fileformat',
           cond = function()
             return vim.bo.fileformat ~= 'unix'
+          end,
+        },
+        -- Shown only while `\f` has turned formatting on save off.
+        {
+          function()
+            return 'noautoformat'
+          end,
+          cond = function()
+            return vim.g.disable_autoformat == true
           end,
         },
         'filetype',

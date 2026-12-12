@@ -52,13 +52,17 @@ vim.api.nvim_create_autocmd('LspAttach', {
   end,
 })
 
+-- Saving a file sorts its imports here, and then formats it: conform does
+-- that, and is set up in plugins.lua after these, so that it runs after them.
+-- `\f` turns both off: see keymaps.lua.
+
 vim.api.nvim_create_autocmd('BufWritePre', {
   group = group,
   pattern = '*.go',
   desc = 'Organize Go imports before saving',
   callback = function(ev)
     local client = vim.lsp.get_clients({ bufnr = ev.buf, name = 'gopls' })[1]
-    if not client then
+    if not client or vim.g.disable_autoformat then
       return
     end
 
@@ -81,7 +85,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
   desc = 'Organize Python imports before saving',
   callback = function(ev)
     local client = vim.lsp.get_clients({ bufnr = ev.buf, name = 'ruff' })[1]
-    if not client then
+    if not client or vim.g.disable_autoformat then
       return
     end
 
@@ -98,17 +102,6 @@ vim.api.nvim_create_autocmd('BufWritePre', {
       if action.edit then
         vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
       end
-    end
-  end,
-})
-
-vim.api.nvim_create_autocmd('BufWritePre', {
-  group = group,
-  desc = 'Format with LSP before saving',
-  callback = function(ev)
-    local clients = vim.lsp.get_clients({ bufnr = ev.buf, method = 'textDocument/formatting' })
-    if #clients > 0 then
-      vim.lsp.buf.format({ bufnr = ev.buf, timeout_ms = 2000 })
     end
   end,
 })
