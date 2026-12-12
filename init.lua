@@ -14,6 +14,7 @@ require('config.messages')
 require('config.git')
 require('config.quiz')
 require('config.debug')
+require('config.test')
 
 -- Language servers are installed and turned on by Mason, from the install list
 -- under "Tools" in lua/config/plugins.lua. To add one, add its name to that
