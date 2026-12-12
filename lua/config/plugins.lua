@@ -39,6 +39,7 @@ vim.pack.add({
   -- Telescope needs plenary.
   { src = 'https://github.com/nvim-lua/plenary.nvim' },
   { src = 'https://github.com/nvim-telescope/telescope.nvim' },
+  { src = 'https://github.com/nvim-telescope/telescope-ui-select.nvim' },
 })
 
 -- A compiled sorter for Telescope, which keeps large projects responsive. It
@@ -574,6 +575,14 @@ map('n', '<leader>ft', function()
 end, { desc = 'Find TODO/FIXME notes' })
 
 -- Search
+
+-- A menu that asks to choose one thing, such as the code actions, opens as a
+-- small Telescope dropdown. Setting up mini.pick claims these menus too, so
+-- this comes after it.
+require('telescope').setup({
+  extensions = { ['ui-select'] = { require('telescope.themes').get_dropdown() } },
+})
+require('telescope').load_extension('ui-select')
 
 -- Telescope lists: results on the left, a preview on the right, the prompt at
 -- the bottom.
