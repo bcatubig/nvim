@@ -11,6 +11,18 @@ vim.api.nvim_create_autocmd('PackChanged', {
       end
       vim.cmd('TSUpdate')
     end
+
+    -- Telescope's compiled sorter is built where it was put. Neovim waits for
+    -- the build, so that Telescope can load the sorter in the same session.
+    local changed = ev.data.kind == 'install' or ev.data.kind == 'update'
+    local buildable = changed and vim.fn.executable('make') == 1
+    if ev.data.spec.name == 'telescope-fzf-native.nvim' and buildable then
+      local build = vim.system({ 'make' }, { cwd = ev.data.path, text = true }):wait()
+      if build.code ~= 0 then
+        local message = 'Building telescope-fzf-native.nvim failed:\n'
+        vim.notify(message .. build.stderr, vim.log.levels.ERROR)
+      end
+    end
   end,
 })
 
@@ -24,7 +36,19 @@ vim.pack.add({
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
   { src = 'https://github.com/stevearc/oil.nvim' },
+  -- Telescope and todo-comments need plenary.
+  { src = 'https://github.com/nvim-lua/plenary.nvim' },
+  { src = 'https://github.com/nvim-telescope/telescope.nvim' },
+  { src = 'https://github.com/nvim-telescope/telescope-ui-select.nvim' },
+  { src = 'https://github.com/folke/todo-comments.nvim' },
 })
+
+-- A compiled sorter for Telescope, which keeps large projects responsive. It
+-- is built with `make` (see the handler above), so it is added only where
+-- there is one. Elsewhere Telescope sorts with its own sorter.
+if vim.fn.executable('make') == 1 then
+  vim.pack.add({ { src = 'https://github.com/nvim-telescope/telescope-fzf-native.nvim' } })
+end
 
 -- Colorscheme
 
@@ -61,13 +85,17 @@ require('onedarkpro').setup({
     PmenuSel = { bg = '${selection}' },
     PmenuBorder = { link = 'FloatBorder' },
 
-    -- Picker
-    MiniPickPrompt = { fg = '${fg}', bg = '${bg}', bold = true },
-    MiniPickPromptPrefix = { fg = '${blue}', bg = '${bg}' },
-    MiniPickPromptCaret = { fg = '${blue}', bg = '${bg}' },
-    MiniPickMatchCurrent = { bg = '${selection}' },
-    MiniPickMatchMarked = { link = 'DiffAdd' },
-    MiniPickMatchRanges = { fg = '${yellow}', bold = true },
+    -- Telescope: its windows look like the other floats, and the selected
+    -- row like the one in the completion menu.
+    TelescopeNormal = { link = 'NormalFloat' },
+    TelescopeBorder = { link = 'FloatBorder' },
+    TelescopeTitle = { link = 'FloatTitle' },
+    TelescopeSelection = { link = 'PmenuSel' },
+    -- The mark on the selected row is part of that row, as Telescope has it.
+    -- The theme colors the mark alone, which leaves a gap in the row.
+    TelescopeSelectionCaret = { link = 'TelescopeSelection' },
+    TelescopeMatching = { fg = '${yellow}', bold = true },
+    TelescopePromptPrefix = { fg = '${blue}' },
 
     -- Key hints
     MiniClueSeparator = { link = 'FloatBorder' },
@@ -214,7 +242,9 @@ require('mini.basics').setup({
 })
 -- Extra textobjects, used after `a` or `i`: B buffer, D diagnostic, I indent,
 -- L line, N number.
-local gen_ai_spec = require('mini.extra').gen_ai_spec
+local extra = require('mini.extra')
+extra.setup({})
+local gen_ai_spec = extra.gen_ai_spec
 require('mini.ai').setup({
   custom_textobjects = {
     B = gen_ai_spec.buffer(),
@@ -263,7 +293,7 @@ map_multistep('i', '<BS>', { 'minipairs_bs' })
 
 local icons = require('mini.icons')
 icons.setup({})
--- lualine looks up its icons through nvim-web-devicons.
+-- lualine and Telescope look up their icons through nvim-web-devicons.
 icons.mock_nvim_web_devicons()
 -- An icon before each kind (function, variable...) in the completion menu.
 icons.tweak_lsp_kind()
@@ -293,12 +323,27 @@ indentscope.setup({
 local hipatterns = require('mini.hipatterns')
 hipatterns.setup({
   highlighters = {
-    fixme = { pattern = '%f[%w]()FIXME()%f[%W]', group = 'MiniHipatternsFixme' },
-    hack = { pattern = '%f[%w]()HACK()%f[%W]', group = 'MiniHipatternsHack' },
-    todo = { pattern = '%f[%w]()TODO()%f[%W]', group = 'MiniHipatternsTodo' },
-    note = { pattern = '%f[%w]()NOTE()%f[%W]', group = 'MiniHipatternsNote' },
     hex_color = hipatterns.gen_highlighter.hex_color(),
   },
+})
+
+-- Notes: TODO:, FIXME:, HACK:, NOTE: and the like in comments, with no signs
+-- in the gutter.
+require('todo-comments').setup({ signs = false })
+
+-- A file's notes are looked for when its window is new, scrolls, or the text
+-- or its syntax tree changes. A file opened in a window that showed another
+-- one does none of those: the tree is already there, built for the folds
+-- before todo-comments starts to listen. So it is told to look.
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  group = vim.api.nvim_create_augroup('config.notes', { clear = true }),
+  desc = 'Look for the notes of a file when a window shows it',
+  callback = function()
+    -- Its setup waits until startup has finished.
+    if require('todo-comments.config').loaded then
+      require('todo-comments.highlight').update()
+    end
+  end,
 })
 
 -- Statusline
@@ -364,8 +409,11 @@ require('lualine').setup({
   extensions = {
     'oil',
     'quickfix',
-    -- The start screen and pickers show the mode only.
-    { filetypes = { 'ministarter', 'minipick' }, sections = { lualine_a = { 'mode' } } },
+    -- The start screen and the prompt of a Telescope list show the mode only.
+    {
+      filetypes = { 'ministarter', 'TelescopePrompt' },
+      sections = { lualine_a = { 'mode' } },
+    },
   },
 })
 
@@ -401,8 +449,8 @@ starter.setup({
       local dir = vim.fn.fnamemodify(path, ':~:.:h')
       return dir == '.' and '' or ('  ' .. dir)
     end),
-    { name = 'Find files', action = 'Pick files', section = 'Actions' },
-    { name = 'Grep', action = 'Pick grep_live', section = 'Actions' },
+    { name = 'Find files', action = 'Telescope find_files', section = 'Actions' },
+    { name = 'Grep', action = 'Telescope live_grep', section = 'Actions' },
     { name = 'Explorer', action = 'Oil --float', section = 'Actions' },
     { name = 'New file', action = 'enew', section = 'Actions' },
     { name = 'Quit', action = 'qall', section = 'Actions' },
@@ -417,124 +465,45 @@ starter.setup({
   },
 })
 
--- Find
+-- Search
 
-local pick = require('mini.pick')
-pick.setup({
-  window = {
-    -- Centered on the screen.
-    config = function()
-      local height = math.floor(0.618 * vim.o.lines)
-      local width = math.floor(0.618 * vim.o.columns)
-      return {
-        anchor = 'NW',
-        height = height,
-        width = width,
-        row = math.floor(0.5 * (vim.o.lines - height)),
-        col = math.floor(0.5 * (vim.o.columns - width)),
-      }
-    end,
-    prompt_prefix = '\u{f002} ', -- magnifying glass
-  },
+-- A menu that asks to choose one thing, such as the code actions, opens as a
+-- small Telescope dropdown.
+require('telescope').setup({
+  extensions = { ['ui-select'] = { require('telescope.themes').get_dropdown() } },
 })
-local extra = require('mini.extra')
-extra.setup({})
+require('telescope').load_extension('ui-select')
 
--- One list for switching files, like the "smart" picker of snacks.nvim: the
--- other open buffers (latest first), then recent files of this project, then
--- every file in it. Each file is listed once.
-local function pick_smart()
-  if vim.fn.executable('rg') == 0 then
-    return pick.builtin.files()
-  end
-
-  local cwd = vim.fs.normalize(vim.fn.getcwd()) .. '/'
-  local current = vim.fs.normalize(vim.api.nvim_buf_get_name(0))
-  local items, seen = {}, {}
-  local function add(path)
-    path = vim.fs.normalize(path)
-    -- The current file is not promoted: it keeps its place among all files.
-    if path == current then
-      return
-    end
-    -- Inside the project a path is shown relative to it, as `rg` prints it.
-    local item = vim.startswith(path, cwd) and path:sub(#cwd + 1) or vim.fn.fnamemodify(path, ':~')
-    if not seen[item] then
-      seen[item] = true
-      items[#items + 1] = item
-    end
-  end
-
-  local buffers = vim.fn.getbufinfo({ buflisted = 1 })
-  table.sort(buffers, function(a, b)
-    return a.lastused > b.lastused
-  end)
-  for _, buf in ipairs(buffers) do
-    if buf.name ~= '' and vim.bo[buf.bufnr].buftype == '' then
-      add(buf.name)
-    end
-  end
-  for _, path in ipairs(vim.v.oldfiles) do
-    path = vim.fs.normalize(path)
-    -- Git's own files (HEAD, COMMIT_EDITMSG) are not worth listing.
-    local in_project = vim.startswith(path, cwd) and not path:find('/.git/', 1, true)
-    if in_project and vim.fn.filereadable(path) == 1 then
-      add(path)
-    end
-  end
-
-  pick.builtin.cli({
-    command = { 'rg', '--files', '--color=never' },
-    -- The files of the project follow the buffers and recent files.
-    postprocess = function(files)
-      for _, file in ipairs(files) do
-        if file ~= '' and not seen[file] then
-          items[#items + 1] = file
-        end
-      end
-      return items
-    end,
-  }, {
-    source = {
-      name = 'Files (smart)',
-      show = function(buf_id, shown, query)
-        pick.default_show(buf_id, shown, query, { show_icons = true })
-      end,
-    },
-  })
-end
-
-map('n', '<leader><leader>', pick_smart, { desc = 'Find files (smart)' })
+-- Telescope lists: results on the left, a preview on the right, the prompt at
+-- the bottom.
+local builtin = require('telescope.builtin')
+map('n', '<leader>sf', builtin.find_files, { desc = 'Search files' })
+map('n', '<leader>sg', builtin.live_grep, { desc = 'Search by grep' })
+map('n', '<leader><leader>', builtin.buffers, { desc = 'Search open buffers' })
 map('n', '<leader>/', function()
-  extra.pickers.buf_lines({ scope = 'current' })
+  -- A small list under its prompt, with no preview, that the file shows through.
+  local dropdown = require('telescope.themes').get_dropdown({ winblend = 10, previewer = false })
+  builtin.current_buffer_fuzzy_find(dropdown)
 end, { desc = 'Search lines in buffer' })
-map('n', '<leader>ff', pick.builtin.files, { desc = 'Find files' })
-map('n', '<leader>fg', pick.builtin.grep_live, { desc = 'Live grep' })
-map('n', '<leader>fb', pick.builtin.buffers, { desc = 'Find buffers' })
-map('n', '<leader>fh', pick.builtin.help, { desc = 'Find help' })
-map('n', '<leader>f.', pick.builtin.resume, { desc = 'Resume last picker' })
-map('n', '<leader>fr', function()
-  extra.pickers.oldfiles({ current_dir = true })
-end, { desc = 'Find recent files' })
-map('n', '<leader>fw', function()
-  pick.builtin.grep({ pattern = vim.fn.expand('<cword>') })
-end, { desc = 'Grep word under cursor' })
-map('n', '<leader>fk', extra.pickers.keymaps, { desc = 'Find keymaps' })
-map('n', '<leader>fd', extra.pickers.diagnostic, { desc = 'Find diagnostics' })
-map('n', '<leader>fs', function()
-  extra.pickers.lsp({ scope = 'document_symbol' })
-end, { desc = 'Find symbols in buffer' })
-map('n', '<leader>fS', function()
-  -- The language server searches as you type.
-  extra.pickers.lsp({ scope = 'workspace_symbol_live' })
-end, { desc = 'Find symbols in workspace' })
-map('n', '<leader>fR', function()
-  extra.pickers.lsp({ scope = 'references' })
-end, { desc = 'Find references' })
-map('n', '<leader>ft', function()
-  -- Only the note keywords, not the hex colors.
-  extra.pickers.hipatterns({ highlighters = { 'fixme', 'hack', 'todo', 'note' } })
-end, { desc = 'Find TODO/FIXME notes' })
+map({ 'n', 'x' }, '<leader>sw', builtin.grep_string, { desc = 'Search word or selection' })
+map('n', '<leader>sh', builtin.help_tags, { desc = 'Search help' })
+map('n', '<leader>sk', builtin.keymaps, { desc = 'Search keymaps' })
+map('n', '<leader>sc', builtin.commands, { desc = 'Search commands' })
+map('n', '<leader>sd', builtin.diagnostics, { desc = 'Search diagnostics' })
+map('n', '<leader>sr', builtin.resume, { desc = 'Resume last search' })
+map('n', '<leader>s.', builtin.oldfiles, { desc = 'Search recent files' })
+map('n', '<leader>ss', builtin.builtin, { desc = 'Search Telescope lists' })
+map('n', '<leader>s/', function()
+  builtin.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
+end, { desc = 'Search by grep in open files' })
+map('n', '<leader>sn', function()
+  builtin.find_files({ cwd = vim.fn.stdpath('config'), follow = true })
+end, { desc = 'Search Neovim config files' })
+map('n', '<leader>st', '<Cmd>TodoTelescope<CR>', { desc = 'Search notes' })
+
+-- The lists are sorted by the compiled sorter where it was added and built.
+-- Where it was not, loading it fails, and Telescope keeps its own sorter.
+pcall(require('telescope').load_extension, 'fzf')
 
 -- Files
 
@@ -598,8 +567,8 @@ clue.setup({
   clues = {
     { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
     { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
-    { mode = 'n', keys = '<Leader>f', desc = '+Find' },
     { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
+    { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
     clue.gen_clues.square_brackets(),
     clue.gen_clues.builtin_completion(),
     clue.gen_clues.g(),
