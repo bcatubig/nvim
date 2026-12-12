@@ -10,13 +10,15 @@ require('config.autocmds')
 require('config.plugins')
 require('config.git')
 require('config.quiz')
+require('config.ansible')
 
--- Language servers. Each name matches a file in lsp/ that returns its config.
--- To add one: create lsp/<name>.lua, then list <name> here.
-vim.lsp.enable({
-  'lua_ls',
-  'stylua',
-  'terraformls',
-  'gopls',
-})
+-- Language servers are installed and turned on by Mason, from the install list
+-- under "Tools" in lua/config/plugins.lua. To add one, add its name to that
+-- list.
+--
+-- nvim-lspconfig ships a config for each server. A file here adds settings to
+-- it, as lsp/<name>.lua, or changes what it sets, as after/lsp/<name>.lua.
+-- For one server Neovim reads this config's lsp/ first, nvim-lspconfig's file
+-- next and after/lsp/ last, and a later file wins wherever two set the same
+-- thing. So a file in lsp/ cannot change what nvim-lspconfig sets.
 vim.lsp.codelens.enable()

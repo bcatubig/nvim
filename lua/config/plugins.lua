@@ -17,6 +17,9 @@ vim.api.nvim_create_autocmd('PackChanged', {
 vim.pack.add({
   { src = 'https://github.com/nvim-mini/mini.nvim' },
   { src = 'https://github.com/neovim/nvim-lspconfig' },
+  { src = 'https://github.com/mason-org/mason.nvim' },
+  { src = 'https://github.com/mason-org/mason-lspconfig.nvim' },
+  { src = 'https://github.com/WhoIsSethDaniel/mason-tool-installer.nvim' },
   { src = 'https://github.com/nvim-lualine/lualine.nvim' },
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
@@ -103,9 +106,52 @@ require('onedarkpro').setup({
 })
 vim.cmd.colorscheme(theme)
 
+-- Tools
+
+-- Mason installs language servers and other tools into Neovim's data
+-- directory, the same way on every system, and puts them first on Neovim's
+-- PATH. `:Mason` lists them.
+require('mason').setup()
+-- Turns on every language server Mason has installed, including one that
+-- finishes installing while Neovim is running. A server that is only
+-- installed on the system is not started.
+require('mason-lspconfig').setup()
+
+-- A condition for an entry of the install list that needs another tool to
+-- install: the entry is skipped where that tool is not on PATH.
+---@param tool string
+---@return fun(): boolean
+local function when_on_path(tool)
+  return function()
+    return vim.fn.executable(tool) == 1
+  end
+end
+
+-- The install list: what Mason keeps installed. A language server goes by its
+-- nvim-lspconfig name. Whatever is missing is installed when Neovim starts.
+-- Nothing is updated until `:MasonToolsUpdate` is run.
+--
+-- The system still has to provide:
+-- - Node 24 or newer, with npm, for the Ansible language server;
+-- - Go, to build gopls;
+-- - a C compiler, to build the treesitter parsers;
+-- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
+--   tools on this list and the parsers.
+require('mason-tool-installer').setup({
+  ensure_installed = {
+    'lua_ls',
+    'stylua',
+    'terraformls',
+    { 'gopls', condition = when_on_path('go') },
+    { 'ansiblels', condition = when_on_path('npm') },
+    -- Builds the treesitter parsers.
+    'tree-sitter-cli',
+  },
+})
+
 -- Treesitter
 
-require('nvim-treesitter').install({
+local parsers = {
   'bash',
   'python',
   'toml',
@@ -116,7 +162,48 @@ require('nvim-treesitter').install({
   'gomod',
   'gosum',
   'gowork',
-})
+  -- For the trial in plugin/template_host.lua: languages that templates
+  -- generate and that nothing else here needs.
+  'properties',
+  'xml',
+  'ini',
+  -- Jinja takes both: `jinja` reads a template, and gets most of its
+  -- highlighting rules from `jinja_inline`.
+  'jinja',
+  'jinja_inline',
+}
+
+-- Parsers are kept in the `site` folder of Neovim's data directory. On a new
+-- machine that folder did not exist when Neovim started: installing the
+-- plugins created it. Neovim searches only the runtime folders it found when
+-- it last read 'runtimepath', so parsers built in that first session would
+-- not be used until the next one. Setting the option makes it look again.
+local site = vim.fs.joinpath(vim.fn.stdpath('data'), 'site')
+if not vim.list_contains(vim.api.nvim_list_runtime_paths(), site) then
+  vim.o.runtimepath = vim.o.runtimepath
+end
+
+-- Builds the parsers above that are missing, in the background.
+local function install_parsers()
+  require('nvim-treesitter').install(parsers)
+end
+
+-- The parsers are built with the `tree-sitter` from Mason's install list: a
+-- copy that the system provides can be too old, as Debian's is. On a new
+-- machine Mason is still installing it when Neovim starts. Asking for the
+-- parsers then would fetch the source of each one and fail to build it, so
+-- they are asked for when the installer has finished.
+if require('mason-registry').is_installed('tree-sitter-cli') then
+  install_parsers()
+else
+  vim.api.nvim_create_autocmd('User', {
+    group = vim.api.nvim_create_augroup('config.parsers', { clear = true }),
+    pattern = 'MasonToolsUpdateCompleted',
+    once = true,
+    desc = 'Build the treesitter parsers once Mason has installed what builds them',
+    callback = install_parsers,
+  })
+end
 
 -- Editing
 

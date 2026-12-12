@@ -1,5 +1,5 @@
 -- Lua language server: https://github.com/LuaLS/lua-language-server
--- Install with `brew install lua-language-server`.
+-- Mason installs it: see the install list in lua/config/plugins.lua.
 
 ---@type vim.lsp.Config
 return {
