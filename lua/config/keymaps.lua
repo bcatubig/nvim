@@ -20,7 +20,7 @@ map(
   '<Cmd>Telescope lsp_type_definitions<CR>',
   { desc = 'Go to type definition' }
 )
-map('n', '<leader>cR', '<Cmd>Telescope lsp_references<CR>', { desc = 'Find references' })
+map('n', '<leader>cR', '<Cmd>Telescope lsp_references<CR>', { desc = 'List references' })
 -- With a language server, gd asks it for the definition, through Telescope
 -- like the keys above. Without one it stays Vim's own gd, which looks for a
 -- local declaration.

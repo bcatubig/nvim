@@ -293,7 +293,7 @@ map_multistep('i', '<BS>', { 'minipairs_bs' })
 
 local icons = require('mini.icons')
 icons.setup({})
--- lualine looks up its icons through nvim-web-devicons.
+-- lualine and Telescope look up their icons through nvim-web-devicons.
 icons.mock_nvim_web_devicons()
 -- An icon before each kind (function, variable...) in the completion menu.
 icons.tweak_lsp_kind()
@@ -337,6 +337,7 @@ require('todo-comments').setup({ signs = false })
 -- before todo-comments starts to listen. So it is told to look.
 vim.api.nvim_create_autocmd('BufWinEnter', {
   group = vim.api.nvim_create_augroup('config.notes', { clear = true }),
+  desc = 'Look for the notes of a file when a window shows it',
   callback = function()
     -- Its setup waits until startup has finished.
     if require('todo-comments.config').loaded then
@@ -475,28 +476,28 @@ require('telescope').load_extension('ui-select')
 
 -- Telescope lists: results on the left, a preview on the right, the prompt at
 -- the bottom.
-local telescope = require('telescope.builtin')
-map('n', '<leader>sf', telescope.find_files, { desc = 'Search files' })
-map('n', '<leader>sg', telescope.live_grep, { desc = 'Search by grep' })
-map('n', '<leader><leader>', telescope.buffers, { desc = 'Search open buffers' })
+local builtin = require('telescope.builtin')
+map('n', '<leader>sf', builtin.find_files, { desc = 'Search files' })
+map('n', '<leader>sg', builtin.live_grep, { desc = 'Search by grep' })
+map('n', '<leader><leader>', builtin.buffers, { desc = 'Search open buffers' })
 map('n', '<leader>/', function()
   -- A small list under its prompt, with no preview, that the file shows through.
   local dropdown = require('telescope.themes').get_dropdown({ winblend = 10, previewer = false })
-  telescope.current_buffer_fuzzy_find(dropdown)
+  builtin.current_buffer_fuzzy_find(dropdown)
 end, { desc = 'Search lines in buffer' })
-map({ 'n', 'x' }, '<leader>sw', telescope.grep_string, { desc = 'Search word or selection' })
-map('n', '<leader>sh', telescope.help_tags, { desc = 'Search help' })
-map('n', '<leader>sk', telescope.keymaps, { desc = 'Search keymaps' })
-map('n', '<leader>sc', telescope.commands, { desc = 'Search commands' })
-map('n', '<leader>sd', telescope.diagnostics, { desc = 'Search diagnostics' })
-map('n', '<leader>sr', telescope.resume, { desc = 'Resume last search' })
-map('n', '<leader>s.', telescope.oldfiles, { desc = 'Search recent files' })
-map('n', '<leader>ss', telescope.builtin, { desc = 'Search Telescope lists' })
+map({ 'n', 'x' }, '<leader>sw', builtin.grep_string, { desc = 'Search word or selection' })
+map('n', '<leader>sh', builtin.help_tags, { desc = 'Search help' })
+map('n', '<leader>sk', builtin.keymaps, { desc = 'Search keymaps' })
+map('n', '<leader>sc', builtin.commands, { desc = 'Search commands' })
+map('n', '<leader>sd', builtin.diagnostics, { desc = 'Search diagnostics' })
+map('n', '<leader>sr', builtin.resume, { desc = 'Resume last search' })
+map('n', '<leader>s.', builtin.oldfiles, { desc = 'Search recent files' })
+map('n', '<leader>ss', builtin.builtin, { desc = 'Search Telescope lists' })
 map('n', '<leader>s/', function()
-  telescope.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
+  builtin.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
 end, { desc = 'Search by grep in open files' })
 map('n', '<leader>sn', function()
-  telescope.find_files({ cwd = vim.fn.stdpath('config'), follow = true })
+  builtin.find_files({ cwd = vim.fn.stdpath('config'), follow = true })
 end, { desc = 'Search Neovim config files' })
 map('n', '<leader>st', '<Cmd>TodoTelescope<CR>', { desc = 'Search notes' })
 
