@@ -174,7 +174,7 @@ do
   -- The system still has to provide:
   -- - Node 24 or newer, with npm, for the Ansible language server and
   --   prettier;
-  -- - Go, to build gopls;
+  -- - Go, to build gopls and delve;
   -- - a C compiler, to build the treesitter parsers;
   -- - `python3`, with its virtual environment module, for ty and debugpy;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
@@ -190,8 +190,9 @@ do
       { 'ty', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
-      -- The debug adapter for Python.
+      -- The debug adapters: for Python, and for Go.
       { 'debugpy', condition = when_on_path('python3') },
+      { 'delve', condition = when_on_path('go') },
       -- Formatters: see "Formatting" below.
       'shfmt',
       'taplo',
@@ -745,6 +746,7 @@ do
   vim.pack.add({
     gh('mfussenegger/nvim-dap'),
     gh('mfussenegger/nvim-dap-python'),
+    gh('leoluz/nvim-dap-go'),
     gh('nvim-neotest/nvim-nio'),
     gh('rcarriga/nvim-dap-ui'),
   })
