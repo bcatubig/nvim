@@ -230,10 +230,21 @@ do
       -- Packer, Terragrunt and Terraform's own test and lock files.
       hcl = { 'terraform_fmt' },
     },
+    formatters = {
+      prettier = {
+        -- Prettier cannot infer a parser from this extensionless YAML file.
+        -- Keep --stdin-filepath so project overrides still apply.
+        prepend_args = function(_, ctx)
+          return vim.fs.basename(ctx.filename) == '.ansible-lint' and { '--parser', 'yaml' } or {}
+        end,
+      },
+    },
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
     -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
-    format_on_save = function()
-      return not vim.g.disable_autoformat and {} or nil
+    format_on_save = function(buf)
+      if not vim.g.disable_autoformat and not vim.b[buf].disable_autoformat then
+        return {}
+      end
     end,
   })
 end

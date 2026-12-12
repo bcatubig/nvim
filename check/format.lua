@@ -38,6 +38,14 @@ local tidy_yaml = { 'name: check', 'items:', '  - one', '  - two' }
 local formatted = {
   { 'a YAML', 'prettier', 'format/untidy.yaml', 'yaml', untidy_yaml, tidy_yaml },
   {
+    'an extensionless Ansible lint configuration',
+    'prettier',
+    'format/.ansible-lint',
+    'yaml',
+    { 'profile:   production' },
+    { 'profile: production' },
+  },
+  {
     'a Markdown',
     'prettier',
     'format/untidy.md',

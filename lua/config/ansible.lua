@@ -334,15 +334,29 @@ local function reload(buf)
   end
 end
 
--- The buffers whose file the linter is fixing at the moment.
-local fixing = {} ---@type table<integer, true>
+-- The linter reads and rewrites the original file. A second save in between
+-- would be overwritten, and it would clear 'modified' before show_fixed().
+-- Guard the destination even if the original buffer is wiped and reopened.
+local fixing = {} ---@type table<string, true>
+local function file_key(path)
+  return vim.uv.fs_realpath(path) or path
+end
+
+vim.api.nvim_create_autocmd({ 'BufWritePre', 'FileWritePre', 'FileAppendPre' }, {
+  group = vim.api.nvim_create_augroup('config.ansible.fix', { clear = true }),
+  desc = 'Protect edits while ansible-lint rewrites a file',
+  callback = function(ev)
+    if next(fixing) and fixing[file_key(ev.match)] then
+      error('ansible-lint is still fixing this file. Wait for it to finish, then save again.', 0)
+    end
+  end,
+})
 
 -- Says what came of the linter's run on a buffer's file, and has the buffer
 -- show the file.
 ---@param buf integer
 ---@param result vim.SystemCompleted
 local function show_fixed(buf, result)
-  fixing[buf] = nil
   -- With `--fix` the linter ends with 8 when it fixed the file and has
   -- nothing left to say, and with 2 when it leaves findings, which it then
   -- lists. It also ends with 2 when it is given an option it does not know,
@@ -372,16 +386,14 @@ end
 -- Has ansible-lint fix the file of the buffer that is shown.
 function M.fix()
   local buf = vim.api.nvim_get_current_buf()
-  -- One run at a time. A second one would write the file again after the
-  -- buffer shows what the first one did, and it would then take two undos
-  -- to get back the text from before.
-  if fixing[buf] then
-    return vim.notify('ansible-lint is still fixing this file')
-  end
   -- Given no file, the linter takes the whole project for what to fix.
   local file = vim.api.nvim_buf_get_name(buf)
   if file == '' or vim.bo[buf].buftype ~= '' then
     return vim.notify('This buffer has no file for ansible-lint to fix', vim.log.levels.WARN)
+  end
+  local key = file_key(file)
+  if fixing[key] then
+    return vim.notify('ansible-lint is still fixing this file')
   end
   local project = M.project(M.root(buf))
   local linter = M.program_path(project, 'ansible-lint')
@@ -389,9 +401,17 @@ function M.fix()
     local message = "ansible-lint is not installed: not in the project's .venv and not on PATH"
     return vim.notify(message, vim.log.levels.WARN)
   end
-  -- The linter fixes the file, so the file has to hold what the buffer shows.
-  vim.cmd('silent update')
-  fixing[buf] = true
+  -- Save exactly what the user typed. Running Prettier here would make a
+  -- second undo step before the linter's changes.
+  local disabled = vim.b[buf].disable_autoformat
+  vim.b[buf].disable_autoformat = true
+  local saved, err = pcall(vim.cmd, 'silent update')
+  vim.b[buf].disable_autoformat = disabled
+  if not saved then
+    return vim.notify(err, vim.log.levels.ERROR)
+  end
+  key = file_key(file)
+  fixing[key] = true
   local started, why_not = pcall(M.start, project, function(env)
     -- The linter is run by its path. Run by its name, one that cannot be
     -- started is passed over for the next one on PATH, which is not the
@@ -402,12 +422,13 @@ function M.fix()
       { linter, '--fix', '--offline', file },
       { cwd = project.root or vim.fs.dirname(file), env = env, text = true },
       vim.schedule_wrap(function(result)
+        fixing[key] = nil
         show_fixed(buf, result)
       end)
     )
   end)
   if not started then
-    fixing[buf] = nil
+    fixing[key] = nil
     local message = 'ansible-lint could not be started (%s): %s'
     vim.notify(message:format(linter, why_not), vim.log.levels.ERROR)
   end
