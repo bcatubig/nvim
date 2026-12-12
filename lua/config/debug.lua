@@ -10,11 +10,6 @@ local dapui = require('dapui')
 -- interpreter nvim-dap-python finds: that of an active virtual environment,
 -- or else of a `.venv` in the working directory.
 require('dap-python').setup('debugpy-adapter')
--- The nearest test is found and started by nvim-dap-python, always with
--- pytest. Left alone, it picks the runner by what it finds in the project,
--- and falls back on unittest.
-require('dap-python').test_runner = 'pytest'
-map('n', '<leader>dt', require('dap-python').test_method, { desc = 'Debug the nearest test' })
 
 -- The panels: variables, breakpoints, the call stack and watches at the left,
 -- a REPL and the program's output at the bottom. They open when a session
