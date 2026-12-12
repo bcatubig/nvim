@@ -178,6 +178,139 @@ function M.start(project, start)
   return result
 end
 
+-- What Neovim's Markdown highlighting shows in place of an HTML tag. A link
+-- is left as its text.
+local markup = { b = '**', strong = '**', em = '*', i = '*', hr = '\n\n---\n\n', a = '' }
+
+-- Punctuation that is not markup wherever it is in a line, so that it reads
+-- the same without its backslash. What is not listed keeps the backslash:
+-- brackets would be read as a link and lose themselves, `*` would start
+-- emphasis. queries/markdown_inline/highlights.scm hides those backslashes.
+local plain = '[.,\'"():;?/=+#>!%%@^{}-]'
+
+-- A code span of Markdown for the text between <code> and </code>. In a code
+-- span a backslash is itself, so every escape goes. The name of an option is
+-- bold as well, which is how the server tells it from a value.
+---@param inner string
+---@return string
+local function code_span(inner)
+  local bold = inner:find('<strong>', 1, true) and '**' or ''
+  local text = inner:gsub('<[^>]*>', ''):gsub('\\(%p)', '%1')
+  -- The span is fenced by more backticks than its text has in a row, and
+  -- kept apart from a backtick at either end of the text by a space.
+  local fence = '`'
+  for run in text:gmatch('`+') do
+    if #run >= #fence then
+      fence = run .. '`'
+    end
+  end
+  local pad = (text:find('^`') or text:find('`$')) and ' ' or ''
+  return bold .. fence .. pad .. text .. pad .. fence .. bold
+end
+
+-- The Ansible language server's documentation as Markdown that Neovim can
+-- show. The server marks code, option names and emphasis with HTML tags and
+-- puts a backslash before every punctuation mark. That is Markdown too, but
+-- Neovim's highlighting knows neither, and shows the tags and backslashes as
+-- they are: `<code>u\+rwx</code>` for `u+rwx`.
+--
+-- Text that is already as this leaves it is left alone, so it does no harm
+-- to convert the same text twice: the server sends a completion back as it
+-- got it when asked for more about it.
+---@param text string
+---@return string
+function M.markdown(text)
+  local out = {}
+  local at = 1
+  while true do
+    local found = text:find('[\\<`]', at)
+    out[#out + 1] = text:sub(at, (found or 0) - 1)
+    if not found then
+      break
+    end
+    local next_two = text:sub(found, found + 1)
+    local to ---@type integer? where what is found ends
+
+    if next_two == '\\_' then
+      -- Underscores inside a word are not emphasis: `win\_copy`.
+      to = found + 1
+      while text:sub(to + 1, to + 2) == '\\_' do
+        to = to + 2
+      end
+      local in_word = text:find('^%w', found - 1) and text:find('^%w', to + 1)
+      out[#out + 1] = in_word and ('_'):rep((to - found + 1) / 2) or text:sub(found, to)
+    elseif next_two:sub(1, 1) == '\\' then
+      to = found + 1
+      local escaped = next_two:sub(2)
+      out[#out + 1] = escaped:find(plain) and escaped or next_two
+    elseif next_two:sub(1, 1) == '`' then
+      -- Code that the server wrote as Markdown: a type, a choice, a default
+      -- value. It ends at the next run of as many backticks, and is kept.
+      local fence = text:match('^`+', found)
+      local from
+      to = found + #fence - 1
+      repeat
+        from, to = text:find('`+', to + 1)
+      until not from or to - from + 1 == #fence
+      to = to or #text
+      out[#out + 1] = text:sub(found, to)
+    else
+      local inner, tag
+      _, to, inner = text:find('^<code>(.-)</code>', found)
+      if inner then
+        out[#out + 1] = code_span(inner)
+      else
+        _, to, tag = text:find('^</?(%a+)[^>]*>', found)
+        -- A `<` that starts no tag the server writes is text.
+        to = markup[tag] and to or found
+        out[#out + 1] = markup[tag] or '<'
+      end
+    end
+    at = to + 1
+  end
+  return table.concat(out)
+end
+
+-- The documentation in a language server's answer to a request: each piece
+-- is a table with the text and what the text is written in.
+---@param method string
+---@param result table
+---@return table[]
+local function documentation(method, result)
+  if method == 'textDocument/hover' then
+    return { result.contents }
+  elseif method == 'completionItem/resolve' then
+    return { result.documentation }
+  elseif method == 'textDocument/completion' then
+    local found = {}
+    for _, item in ipairs(result.items or result) do
+      found[#found + 1] = item.documentation
+    end
+    return found
+  end
+  return {}
+end
+
+-- Has the documentation that the Ansible language server sends converted as
+-- it arrives, so that everything that shows it shows the converted text:
+-- hover, and the window beside the completion menu.
+---@param rpc vim.lsp.rpc.PublicClient the connection to the server
+---@return vim.lsp.rpc.PublicClient
+function M.convert_documentation(rpc)
+  local request = rpc.request
+  rpc.request = function(method, params, callback, ...)
+    return request(method, params, function(err, result, ...)
+      for _, doc in ipairs(type(result) == 'table' and documentation(method, result) or {}) do
+        if type(doc) == 'table' and doc.kind == 'markdown' and type(doc.value) == 'string' then
+          doc.value = M.markdown(doc.value)
+        end
+      end
+      return callback(err, result, ...)
+    end, ...)
+  end
+  return rpc
+end
+
 -- Has a buffer show its file as the linter left it. Neovim reads a file
 -- again by itself only with 'autoread', and asks otherwise: here the answer
 -- is known. It keeps the text the buffer had for undo only up to the number

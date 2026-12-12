@@ -24,10 +24,13 @@ return {
   -- server itself is the one on Neovim's PATH, whatever the project holds.
   cmd = function(dispatchers, config)
     return ansible.start(ansible.project(config.root_dir), function(env)
-      return vim.lsp.rpc.start({ vim.fn.exepath(program), '--stdio' }, dispatchers, {
+      local rpc = vim.lsp.rpc.start({ vim.fn.exepath(program), '--stdio' }, dispatchers, {
         cwd = config.root_dir,
         env = env,
       })
+      -- The server writes its documentation in a Markdown that Neovim shows
+      -- with the markup in it, so it is rewritten on the way in.
+      return ansible.convert_documentation(rpc)
     end)
   end,
   -- The linter never fetches collections or schemas from the network. The
