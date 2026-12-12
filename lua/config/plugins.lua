@@ -493,87 +493,6 @@ pick.setup({
 local extra = require('mini.extra')
 extra.setup({})
 
--- One list for switching files, like the "smart" picker of snacks.nvim: the
--- other open buffers (latest first), then recent files of this project, then
--- every file in it. Each file is listed once.
-local function pick_smart()
-  if vim.fn.executable('rg') == 0 then
-    return pick.builtin.files()
-  end
-
-  local cwd = vim.fs.normalize(vim.fn.getcwd()) .. '/'
-  local current = vim.fs.normalize(vim.api.nvim_buf_get_name(0))
-  local items, seen = {}, {}
-  local function add(path)
-    path = vim.fs.normalize(path)
-    -- The current file is not promoted: it keeps its place among all files.
-    if path == current then
-      return
-    end
-    -- Inside the project a path is shown relative to it, as `rg` prints it.
-    local item = vim.startswith(path, cwd) and path:sub(#cwd + 1) or vim.fn.fnamemodify(path, ':~')
-    if not seen[item] then
-      seen[item] = true
-      items[#items + 1] = item
-    end
-  end
-
-  local buffers = vim.fn.getbufinfo({ buflisted = 1 })
-  table.sort(buffers, function(a, b)
-    return a.lastused > b.lastused
-  end)
-  for _, buf in ipairs(buffers) do
-    if buf.name ~= '' and vim.bo[buf.bufnr].buftype == '' then
-      add(buf.name)
-    end
-  end
-  for _, path in ipairs(vim.v.oldfiles) do
-    path = vim.fs.normalize(path)
-    -- Git's own files (HEAD, COMMIT_EDITMSG) are not worth listing.
-    local in_project = vim.startswith(path, cwd) and not path:find('/.git/', 1, true)
-    if in_project and vim.fn.filereadable(path) == 1 then
-      add(path)
-    end
-  end
-
-  pick.builtin.cli({
-    command = { 'rg', '--files', '--color=never' },
-    -- The files of the project follow the buffers and recent files.
-    postprocess = function(files)
-      for _, file in ipairs(files) do
-        if file ~= '' and not seen[file] then
-          items[#items + 1] = file
-        end
-      end
-      return items
-    end,
-  }, {
-    source = {
-      name = 'Files (smart)',
-      show = function(buf_id, shown, query)
-        pick.default_show(buf_id, shown, query, { show_icons = true })
-      end,
-    },
-  })
-end
-
-map('n', '<leader><leader>', pick_smart, { desc = 'Find files (smart)' })
-map('n', '<leader>/', function()
-  extra.pickers.buf_lines({ scope = 'current' })
-end, { desc = 'Search lines in buffer' })
-map('n', '<leader>ff', pick.builtin.files, { desc = 'Find files' })
-map('n', '<leader>fg', pick.builtin.grep_live, { desc = 'Live grep' })
-map('n', '<leader>fb', pick.builtin.buffers, { desc = 'Find buffers' })
-map('n', '<leader>fh', pick.builtin.help, { desc = 'Find help' })
-map('n', '<leader>f.', pick.builtin.resume, { desc = 'Resume last picker' })
-map('n', '<leader>fr', function()
-  extra.pickers.oldfiles({ current_dir = true })
-end, { desc = 'Find recent files' })
-map('n', '<leader>fw', function()
-  pick.builtin.grep({ pattern = vim.fn.expand('<cword>') })
-end, { desc = 'Grep word under cursor' })
-map('n', '<leader>fk', extra.pickers.keymaps, { desc = 'Find keymaps' })
-map('n', '<leader>fd', extra.pickers.diagnostic, { desc = 'Find diagnostics' })
 map('n', '<leader>fs', function()
   extra.pickers.lsp({ scope = 'document_symbol' })
 end, { desc = 'Find symbols in buffer' })
@@ -600,6 +519,26 @@ require('telescope').load_extension('ui-select')
 local telescope = require('telescope.builtin')
 map('n', '<leader>sf', telescope.find_files, { desc = 'Search files' })
 map('n', '<leader>sg', telescope.live_grep, { desc = 'Search by grep' })
+map('n', '<leader><leader>', telescope.buffers, { desc = 'Search open buffers' })
+map('n', '<leader>/', function()
+  -- A small list under its prompt, with no preview, that the file shows through.
+  local dropdown = require('telescope.themes').get_dropdown({ winblend = 10, previewer = false })
+  telescope.current_buffer_fuzzy_find(dropdown)
+end, { desc = 'Search lines in buffer' })
+map({ 'n', 'x' }, '<leader>sw', telescope.grep_string, { desc = 'Search word or selection' })
+map('n', '<leader>sh', telescope.help_tags, { desc = 'Search help' })
+map('n', '<leader>sk', telescope.keymaps, { desc = 'Search keymaps' })
+map('n', '<leader>sc', telescope.commands, { desc = 'Search commands' })
+map('n', '<leader>sd', telescope.diagnostics, { desc = 'Search diagnostics' })
+map('n', '<leader>sr', telescope.resume, { desc = 'Resume last search' })
+map('n', '<leader>s.', telescope.oldfiles, { desc = 'Search recent files' })
+map('n', '<leader>ss', telescope.builtin, { desc = 'Search Telescope lists' })
+map('n', '<leader>s/', function()
+  telescope.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
+end, { desc = 'Search by grep in open files' })
+map('n', '<leader>sn', function()
+  telescope.find_files({ cwd = vim.fn.stdpath('config'), follow = true })
+end, { desc = 'Search Neovim config files' })
 map('n', '<leader>st', '<Cmd>TodoTelescope<CR>', { desc = 'Search notes' })
 
 -- The lists are sorted by the compiled sorter where it was added and built.
@@ -670,7 +609,7 @@ clue.setup({
     { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
     { mode = 'n', keys = '<Leader>f', desc = '+Find' },
     { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
-    { mode = 'n', keys = '<Leader>s', desc = '+Search' },
+    { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
     clue.gen_clues.square_brackets(),
     clue.gen_clues.builtin_completion(),
     clue.gen_clues.g(),
