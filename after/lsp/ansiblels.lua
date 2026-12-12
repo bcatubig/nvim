@@ -1,9 +1,9 @@
 -- Ansible language server: https://github.com/ansible/vscode-ansible
 -- Mason installs it where `npm` is available: see the install list in
 -- lua/config/plugins.lua.
--- These settings are merged over the defaults that nvim-lspconfig ships. The
--- file is in after/ because this config's own lsp/ folder is read before
--- nvim-lspconfig's, which would then win wherever both set the same thing.
+-- nvim-lspconfig ships a config for this server, and this file changes
+-- something that it sets: the command the server is started with. A file in
+-- lsp/ could not, which is why this one is in after/lsp/: see init.lua.
 
 local ansible = require('config.ansible')
 
@@ -23,21 +23,31 @@ return {
   -- started with the environment of the project it is started for. The
   -- server itself is the one on Neovim's PATH, whatever the project holds.
   cmd = function(dispatchers, config)
-    return vim.lsp.rpc.start({ vim.fn.exepath(program), '--stdio' }, dispatchers, {
-      cwd = config.root_dir,
-      env = ansible.env(config.root_dir),
-    })
+    return ansible.start(ansible.project(config.root_dir), function(env)
+      return vim.lsp.rpc.start({ vim.fn.exepath(program), '--stdio' }, dispatchers, {
+        cwd = config.root_dir,
+        env = env,
+      })
+    end)
   end,
   -- The linter never fetches collections or schemas from the network. The
   -- server passes the same flag by itself today; this does not rely on it.
   settings = { ansible = { validation = { lint = { arguments = '--offline' } } } },
   -- Without ansible-lint the server says so each time a file is opened or
-  -- saved. Its other check, a syntax check of playbooks, puts "command not
-  -- found" into every playbook where Ansible is missing too. So a project
-  -- without the linter gets completion and documentation, and no checks.
+  -- saved. So a project without the linter has the linter turned off, and
+  -- the server then has Ansible check each playbook for errors instead. That
+  -- puts "command not found" into every playbook where Ansible is missing
+  -- too, so there all the server's checks are off, and the project gets
+  -- completion and documentation only.
   before_init = function(_, config)
-    if not ansible.has('ansible-lint', config.root_dir) then
-      config.settings.ansible.validation.enabled = false
+    local project = ansible.project(config.root_dir)
+    local validation = config.settings.ansible.validation
+    if ansible.program_path(project, 'ansible-lint') then
+      return
+    elseif ansible.program_path(project, 'ansible-playbook') then
+      validation.lint.enabled = false
+    else
+      validation.enabled = false
     end
   end,
 }

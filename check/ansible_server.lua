@@ -41,8 +41,9 @@ t.files({
 
 -- Stands in for ansible-lint, so that the checks need no Ansible and know
 -- what the linter will find. It has one rule: a package is not installed
--- with `state: latest`. Each finding says with which PATH and arguments the
--- linter was run, which is how a check gets to see them.
+-- with `state: latest`. Each finding says with which PATH, which ansible.cfg
+-- in its environment and which arguments the linter was run, which is how a
+-- check gets to see them.
 local linter = [==[
 #!/bin/sh
 for file; do :; done
@@ -50,7 +51,7 @@ separator='['
 for line in $(grep -n 'state: latest' "$file" | cut -d: -f1); do
   printf '%s{"type": "issue", "check_name": "package-latest", "severity": "minor"' "$separator"
   printf ', "url": "https://example.test/rules/package-latest"'
-  printf ', "description": "PATH=%s arguments=%s"' "$PATH" "$*"
+  printf ', "description": "PATH=%s ANSIBLE_CONFIG=%s arguments=%s"' "$PATH" "${ANSIBLE_CONFIG-none}" "$*"
   printf ', "location": {"path": "%s", "lines": {"begin": %s}}}' "${file#"$(pwd -P)"/}" "$line"
   separator=', '
 done
@@ -66,11 +67,11 @@ t.files({
   ['.venv/bin/ansible-lint'] = linter,
 })
 
--- Four more projects, beside the first one so that its virtual environment
--- is not above them, and a folder that holds the linter, to be put on PATH.
--- A language server is started once for a project, so each check that needs
--- it started in a particular way has a project to itself.
-for _, project in ipairs({ 'no-venv', 'moved-venv', 'no-server', 'no-linter' }) do
+-- More projects, beside the first one so that its virtual environment is not
+-- above them, and a folder that holds the linter, to be put on PATH. A
+-- language server is started once for a project, so each check that needs it
+-- started in a particular way has a project to itself.
+for _, project in ipairs({ 'no-venv', 'moved-venv', 'no-server', 'no-linter', 'no-ansible' }) do
   t.files({
     [('../%s/ansible.cfg'):format(project)] = '[defaults]\n',
     [('../%s/upgrade.yml'):format(project)] = upgrade,
@@ -86,50 +87,47 @@ t.files({
   ['../moved-venv/.venv/bin/ansible-lint'] = '#!/moved/away/.venv/bin/python\n',
 })
 
--- The absolute path of a file beside the first project.
-local function beside(path)
-  return vim.fs.normalize(t.path('../' .. path))
-end
+-- The virtual environment of a project that has Ansible and no linter. Its
+-- `ansible-playbook` stands in for the one of Ansible, which can check a
+-- playbook for errors. This one takes `state: latest` for an error, and
+-- reports it the way Ansible reports one.
+t.files({
+  ['../no-linter/.venv/bin/ansible'] = '#!/bin/sh\n',
+  ['../no-linter/.venv/bin/ansible-playbook'] = [[
+#!/bin/sh
+line=$(grep -n 'state: latest' "$1" | cut -d: -f1)
+[ -n "$line" ] || exit 0
+echo 'ERROR! A package is upgraded.' >&2
+echo "The error appears to be in '$1': line $line, column 9, but may be elsewhere." >&2
+exit 4
+]],
+})
 
--- Neovim's PATH as it would be if a program were not installed: each folder
--- that holds the program is replaced by a folder of links to the other
--- programs in it.
-local function path_without(program)
-  local dirs = vim.split(vim.env.PATH, ':')
-  for i, dir in ipairs(dirs) do
-    if vim.fn.executable(vim.fs.joinpath(dir, program)) == 1 then
-      local links = beside(('without-%s/%d'):format(program, i))
-      vim.fn.mkdir(links, 'p')
-      for name in vim.fs.dir(dir) do
-        if name ~= program then
-          vim.uv.fs_symlink(vim.fs.joinpath(dir, name), vim.fs.joinpath(links, name))
-        end
-      end
-      dirs[i] = links
-    end
-  end
-  return table.concat(dirs, ':')
-end
+-- Projects for a Neovim that was started from a shell which names the
+-- ansible.cfg of another project, as a shell does in which direnv has loaded
+-- that project's settings. One has ansible.cfg, one has the lint
+-- configuration only, and one has a second ansible.cfg in a folder below
+-- it, for its own shell to name.
+t.files({
+  ['../elsewhere/ansible.cfg'] = '[defaults]\n',
+  ['../own-config/ansible.cfg'] = '[defaults]\n',
+  ['../own-config/upgrade.yml'] = upgrade,
+  ['../no-config/.ansible-lint'] = '---\nprofile: production\n',
+  ['../no-config/playbooks/upgrade.yml'] = upgrade,
+  ['../chosen-config/ansible.cfg'] = '[defaults]\n',
+  ['../chosen-config/staging/ansible.cfg'] = '[defaults]\n',
+  ['../chosen-config/upgrade.yml'] = upgrade,
+})
 
--- Opens a file while Neovim's PATH is `path`, so that a language server that
--- is started for the file is started with that PATH.
+-- Opens a file while Neovim's PATH is `path`, which it stays until the check
+-- ends, so that a language server that is started for the file is started
+-- with that PATH.
 local function open_with_path(path, file)
-  local saved = vim.env.PATH
-  vim.env.PATH = path
-  local ok, buf = pcall(t.open, file)
+  t.set(vim.env, 'PATH', path)
+  local buf = t.open(file)
   -- Neovim may start the server one turn of its event loop after the file
   -- has been opened.
-  local turned = false
-  vim.schedule(function()
-    turned = true
-  end)
-  vim.wait(1000, function()
-    return turned
-  end)
-  vim.env.PATH = saved
-  if not ok then
-    error(buf, 0)
-  end
+  t.idle()
   return buf
 end
 
@@ -140,25 +138,24 @@ local function need_server()
   t.need('ansible-language-server')
 end
 
--- Waits for a finding of the stand-in linter on a buffer, and returns the
--- PATH and the arguments the linter was run with.
+-- Waits for a finding of the stand-in linter on a buffer, and returns what
+-- the linter was run with: the PATH, the ansible.cfg that its environment
+-- named (`none` when it named none) and the arguments.
 local function linter_run(buf)
   local what = 'a finding of the linter on ' .. vim.api.nvim_buf_get_name(buf)
   return t.wait(what, function()
     for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
-      local path, arguments = diagnostic.message:match('^PATH=(.*) arguments=(.*)$')
+      local path, config, arguments =
+        diagnostic.message:match('^PATH=(.*) ANSIBLE_CONFIG=(.*) arguments=(.*)$')
       if path then
-        return { path = vim.split(path, ':'), arguments = vim.split(arguments, ' ') }
+        return {
+          path = vim.split(path, ':'),
+          config = config,
+          arguments = vim.split(arguments, ' '),
+        }
       end
     end
   end)
-end
-
--- The notifications so far, as the notification history (<leader>n) has them.
-local function notifications()
-  return vim.tbl_map(function(notification)
-    return notification.msg
-  end, require('mini.notify').get_all())
 end
 
 -- How often a language server has told Neovim what it found in a buffer. It
@@ -201,6 +198,11 @@ t.check("The Ansible language server runs the project's own linter", function()
   t.eq('where the linter looked for programs first', t.path('.venv/bin'), run.path[1])
 end)
 
+-- This looks at what matters, which is that the linter is told to stay off
+-- the network. It does not show that the setting in after/lsp/ansiblels.lua
+-- is what tells it: today's server adds `--offline` by itself, and the check
+-- passes without the setting. The setting is there for a server that stops
+-- doing so. How often the linter is told is not looked at.
 t.check('The Ansible language server runs the linter offline', function()
   need_server()
   local run = linter_run(t.open('ansible/playbooks/upgrade.yml'))
@@ -211,16 +213,44 @@ end)
 
 t.check('The Ansible language server runs the linter on PATH where a project has none', function()
   need_server()
-  local path = beside('tools') .. ':' .. vim.env.PATH
+  local path = t.path('../tools') .. ':' .. vim.env.PATH
   local run = linter_run(open_with_path(path, '../no-venv/upgrade.yml'))
   t.eq('the PATH the linter ran with', vim.split(path, ':'), run.path)
 end)
 
 t.check('The Ansible language server skips a virtual environment that cannot run', function()
   need_server()
-  local path = beside('tools') .. ':' .. vim.env.PATH
+  local path = t.path('../tools') .. ':' .. vim.env.PATH
   local run = linter_run(open_with_path(path, '../moved-venv/upgrade.yml'))
   t.eq('the PATH the linter ran with', vim.split(path, ':'), run.path)
+end)
+
+-- Opens a file in a Neovim whose environment names an ansible.cfg, as it
+-- does when Neovim is started from a shell that names one, and returns what
+-- the linter on PATH was then run with.
+local function linter_run_from_shell_of(config, file)
+  t.set(vim.env, 'ANSIBLE_CONFIG', t.path(config))
+  return linter_run(open_with_path(t.path('../tools') .. ':' .. vim.env.PATH, file))
+end
+
+t.check("The linter reads a project's ansible.cfg, whatever the shell named", function()
+  need_server()
+  local run = linter_run_from_shell_of('../elsewhere/ansible.cfg', '../own-config/upgrade.yml')
+  t.eq('the ansible.cfg the linter was run with', t.path('../own-config/ansible.cfg'), run.config)
+end)
+
+t.check('The linter is not given an ansible.cfg that belongs to another project', function()
+  need_server()
+  local playbook = '../no-config/playbooks/upgrade.yml'
+  local run = linter_run_from_shell_of('../elsewhere/ansible.cfg', playbook)
+  t.eq('the ansible.cfg the linter was run with', 'none', run.config)
+end)
+
+t.check('The linter keeps an ansible.cfg that the shell named inside the project', function()
+  need_server()
+  local chosen = '../chosen-config/staging/ansible.cfg'
+  local run = linter_run_from_shell_of(chosen, '../chosen-config/upgrade.yml')
+  t.eq('the ansible.cfg the linter was run with', t.path(chosen), run.config)
 end)
 
 t.check('The Ansible language server leaves other YAML alone', function()
@@ -241,29 +271,35 @@ t.check('The Ansible language server leaves other YAML alone', function()
 end)
 
 t.check('Without the Ansible language server an Ansible file opens without a message', function()
-  local before = #notifications()
-  open_with_path(path_without('ansible-language-server'), '../no-server/upgrade.yml')
-  t.eq(
-    'the notifications since the file was opened',
-    {},
-    vim.list_slice(notifications(), before + 1)
-  )
+  local said = t.notified()
+  open_with_path(t.path_without('ansible-language-server'), '../no-server/upgrade.yml')
+  t.eq('the notifications since the file was opened', {}, said())
 end)
 
-t.check('Without ansible-lint an Ansible file opens and saves without a message', function()
+t.check('Without ansible-lint the Ansible language server has Ansible check a playbook', function()
   need_server()
-  local before = #notifications()
-  local buf = open_with_path(path_without('ansible-lint'), '../no-linter/upgrade.yml')
+  local said = t.notified()
+  local buf = open_with_path(t.path_without('ansible-lint'), '../no-linter/upgrade.yml')
+  local found = t.wait('Ansible to find something in the playbook', function()
+    return vim.iter(vim.diagnostic.get(buf)):find(function(diagnostic)
+      return diagnostic.source == 'Ansible'
+    end)
+  end)
+  t.eq('the line of what Ansible found', 8, found.lnum + 1)
+  t.eq('the notifications since the file was opened', {}, said())
+end)
+
+t.check('Without ansible-lint and Ansible a file opens and saves without a message', function()
+  need_server()
+  local said = t.notified()
+  local path = t.path_without('ansible-lint', 'ansible-playbook')
+  local buf = open_with_path(path, '../no-ansible/upgrade.yml')
   t.attached(buf, 'ansiblels')
   reported(buf, 0)
   local seen = reports[buf]
   vim.cmd('silent write')
   reported(buf, seen)
-  t.eq(
-    'the notifications since the file was opened',
-    {},
-    vim.list_slice(notifications(), before + 1)
-  )
+  t.eq('the notifications since the file was opened', {}, said())
   t.eq('what the server found in the file', {}, vim.diagnostic.get(buf))
 end)
 
@@ -327,9 +363,9 @@ local function explore()
     own = first_use(files, function(module)
       return modules[module] ~= nil
     end),
-    -- The notifications that were there before a file of the project was
+    -- The notifications since, which is before a file of the project is
     -- opened.
-    notifications = #notifications(),
+    said = t.notified(),
   }
   return explored
 end
@@ -462,11 +498,18 @@ t.check("In the project, a file shows the findings of the project's own lint run
   if not next(uses) then
     t.skip('no task of the project uses a module of ansible.builtin or one of its own')
   end
+  local compared = 0
   for file, use in pairs(uses) do
     local buf = open_use(use, '')
     reported(buf, 0)
-    t.eq('the findings shown in ' .. file, own_findings(project.top, file), shown_findings(buf))
+    local own = own_findings(project.top, file)
+    t.eq('the findings shown in ' .. file, own, shown_findings(buf))
+    compared = compared + #own
   end
-  local since = vim.list_slice(notifications(), project.notifications + 1)
-  t.eq("the notifications since the project's files were opened", {}, since)
+  t.eq("the notifications since the project's files were opened", {}, project.said())
+  -- A file in which the linter finds nothing shows nothing, and so does one
+  -- whose server never runs the linter.
+  if compared == 0 then
+    t.skip('ansible-lint finds nothing in the files that were opened, so nothing was compared')
+  end
 end)

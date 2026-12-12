@@ -29,9 +29,7 @@ t.files({
 
 -- YAML that is not Ansible and has braces of its own: a GitHub workflow, and
 -- the values of a Helm chart. The workflow is not the one of check/ansible.lua,
--- which is opened there before these checks have waited for the YAML parser:
--- a file that is opened before its parser is built is not highlighted until
--- it is opened again.
+-- which is opened there before these checks have waited for the YAML parser.
 local workflow = '.github/workflows/lint.yml'
 local values = 'charts/web/values.yaml'
 
@@ -71,131 +69,111 @@ t.files({
 ]],
 })
 
--- Whether Neovim has what it needs to highlight a language: a parser, and the
--- rules that say which part of the text gets which highlight.
-local function can_highlight(lang)
-  local function found(file)
-    return #vim.api.nvim_get_runtime_file(file:format(lang), false) > 0
-  end
-  return found('parser/%s.*') and found('queries/%s/highlights.scm')
-end
-
--- Opens a file once everything in these files can be highlighted. The config
--- builds missing parsers in the background, and on a new machine only after
--- Mason has installed the tool that builds them, so there is always something
--- to wait for. A file with Jinja in it that is highlighted before both Jinja
--- parsers are there spoils the Jinja highlighting of every later one (see
--- check/templates.lua).
-local function open_highlighted(path)
-  t.wait('the YAML, shell and Jinja parsers to be built', function()
-    for _, lang in ipairs({ 'yaml', 'bash', 'jinja', 'jinja_inline' }) do
-      if not can_highlight(lang) then
-        return false
-      end
-    end
-    return true
-  end)
+-- Opens a file once everything in these files can be highlighted. A file
+-- with Jinja in it that is highlighted before both Jinja parsers are there
+-- spoils the Jinja highlighting of every later one (see check/templates.lua).
+local function open(path)
+  t.parsers('yaml', 'bash', 'jinja', 'jinja_inline')
   return t.open(path)
 end
 
--- The names of the highlights that a language gives the first place where
--- `text` is: `yaml` for the file itself, `jinja` and `bash` for what is
--- written in those inside its strings.
-local function highlights(buf, lang, text)
-  local row, col
-  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-    col = line:find(text, 1, true)
-    if col then
-      row = i
-      break
-    end
-  end
-  if not row then
-    error(('%s does not contain %s'):format(vim.api.nvim_buf_get_name(buf), text), 0)
-  end
-
-  -- Neovim highlights the lines that are on screen, and here there is no
-  -- screen.
-  local parser = vim.treesitter.get_parser(buf)
-  if parser then
-    parser:parse(true)
-  end
-
-  local names = {}
-  for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
-    -- `spell` marks text for the spelling checker and has no colour.
-    if capture.lang == lang and capture.capture ~= 'spell' then
-      names[#names + 1] = capture.capture
-    end
-  end
-  return names
-end
-
--- Fails unless each of the texts has a highlight of this language.
-local function highlighted(buf, lang, texts)
-  for _, text in ipairs(texts) do
-    if #highlights(buf, lang, text) == 0 then
-      error(('%s has no %s highlight'):format(text, lang), 0)
-    end
-  end
-end
-
 t.check('An expression in a string of an Ansible file is highlighted as Jinja', function()
-  local buf = open_highlighted(tasks)
-  highlighted(buf, 'jinja', { '{{', 'web_release_dir', '}}', 'web_version', 'default', "'latest'" })
+  local expression = { '{{', 'web_release_dir', '}}', 'web_version', 'default', "'latest'" }
+  t.must_highlight(open(tasks), 'jinja', expression)
 end)
 
 t.check('The text around an expression is still highlighted as a string', function()
-  local buf = open_highlighted(tasks)
+  local buf = open(tasks)
   -- Both texts are in a string that has expressions which are highlighted.
-  highlighted(buf, 'jinja', { 'web_release_dir', 'web_version' })
+  t.must_highlight(buf, 'jinja', { 'web_release_dir', 'web_version' })
   for _, text in ipairs({ '/web-', '.tar.gz' }) do
-    t.eq('the YAML highlights of ' .. text, { 'string' }, highlights(buf, 'yaml', text))
-    t.eq('the Jinja highlights of ' .. text, {}, highlights(buf, 'jinja', text))
+    t.eq('the YAML highlights of ' .. text, { 'string' }, t.highlights(buf, text, 'yaml'))
+    t.eq('the Jinja highlights of ' .. text, {}, t.highlights(buf, text, 'jinja'))
   end
 end)
 
 t.check('A statement in a string of several lines is highlighted as Jinja', function()
-  local buf = open_highlighted(tasks)
-  highlighted(buf, 'jinja', { '{%', 'for host', 'groups', '%}', '{{ host', 'host }}', 'endfor' })
-  t.eq('the Jinja highlights between the statements', {}, highlights(buf, 'jinja', 'server'))
+  local buf = open(tasks)
+  local statement = { '{%', 'for host', 'groups', '%}', '{{ host', 'host }}', 'endfor' }
+  t.must_highlight(buf, 'jinja', statement)
+  t.eq('the Jinja highlights between the statements', {}, t.highlights(buf, 'server', 'jinja'))
 end)
 
 t.check('A command in an Ansible file is still highlighted as shell', function()
-  local buf = open_highlighted(tasks)
-  highlighted(buf, 'bash', { 'find', '-type f', '| wc', 'wc -l' })
-  highlighted(buf, 'jinja', { 'web_root' })
+  local buf = open(tasks)
+  t.must_highlight(buf, 'bash', { 'find', '-type f', '| wc', 'wc -l' })
+  t.must_highlight(buf, 'jinja', { 'web_root' })
 end)
 
 -- Fails unless a file is plain YAML and these texts in it are highlighted as
 -- YAML only. Returns its buffer.
-local function not_jinja(path, texts)
+local function expect_no_jinja(path, texts)
   -- Finding no Jinja highlight means something only where there could be one.
-  highlighted(open_highlighted(tasks), 'jinja', { 'web_release_dir' })
+  t.must_highlight(open(tasks), 'jinja', { 'web_release_dir' })
 
-  local buf = open_highlighted(path)
+  local buf = open(path)
   t.eq('the filetype of ' .. path, 'yaml', vim.bo[buf].filetype)
-  highlighted(buf, 'yaml', texts)
+  t.must_highlight(buf, 'yaml', texts)
   for _, text in ipairs(texts) do
-    t.eq('the Jinja highlights of ' .. text, {}, highlights(buf, 'jinja', text))
+    t.eq('the Jinja highlights of ' .. text, {}, t.highlights(buf, text, 'jinja'))
   end
   return buf
 end
 
 t.check('An expression in a GitHub workflow is not highlighted as Jinja', function()
-  not_jinja(workflow, { '{{', 'github.sha', '}}' })
+  expect_no_jinja(workflow, { '{{', 'github.sha', '}}' })
 end)
 
 t.check('A template in the values of a Helm chart is not highlighted as Jinja', function()
-  not_jinja(values, { '{{', 'Values.registry', '}}' })
+  expect_no_jinja(values, { '{{', 'Values.registry', '}}' })
 end)
 
 t.check('Jinja highlighting follows a filetype that is set by hand', function()
-  local buf = not_jinja(playbook, { '{{', 'web_service', '}}' })
+  local buf = expect_no_jinja(playbook, { '{{', 'web_service', '}}' })
 
   vim.bo[buf].filetype = 'yaml.ansible'
-  highlighted(buf, 'jinja', { '{{', 'web_service', '}}' })
+  t.must_highlight(buf, 'jinja', { '{{', 'web_service', '}}' })
 
   vim.bo[buf].filetype = 'yaml'
-  t.eq('the Jinja highlights as plain YAML again', {}, highlights(buf, 'jinja', 'web_service'))
+  t.eq('the Jinja highlights as plain YAML again', {}, t.highlights(buf, 'web_service', 'jinja'))
+end)
+
+-- YAML in a file of another kind: a block in a Markdown file.
+local notes = 'notes/release.md'
+
+t.files({
+  [notes] = [[
+# Release
+
+```yaml
+web_version: "1.4.2"
+```
+]],
+})
+
+t.check('Neovim started with -u NORC reads a YAML block in Markdown without an error', function()
+  t.parsers('yaml')
+  -- Neovim started that way does not read init.lua. It still finds the rules
+  -- for the Jinja in YAML, which ask whether they are looking at an Ansible
+  -- buffer, and it asks them about every piece of YAML it reads.
+  local read_all = 'lua vim.treesitter.get_parser(0):parse(true)'
+  local say_language_of_block = 'lua io.stdout:write('
+    .. 'vim.treesitter.get_parser(0):language_for_range({ 3, 0, 3, 11 }):lang())'
+  local neovim = vim.system({
+    vim.v.progpath,
+    '--headless',
+    '-u',
+    'NORC',
+    '-c',
+    read_all,
+    '-c',
+    say_language_of_block,
+    '-c',
+    'qall!',
+    t.path(notes),
+  }, { text = true })
+  local result = neovim:wait(30000)
+  t.eq('what Neovim printed', '', result.stderr)
+  -- No error means something only where the block was read as YAML.
+  t.eq('the language the block was read as', 'yaml', result.stdout)
 end)

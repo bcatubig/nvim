@@ -40,7 +40,9 @@
 --                         on its text. Text that starts with `#!` makes the
 --                         file executable.
 --   t.check(name, fn)     Adds a check.
---   t.path(path)          The absolute path of a project file.
+--   t.path(path)          The absolute path of a project file. A path that
+--                         starts with `../` is beside the project: a second
+--                         project, a folder of tools.
 --   t.open(path)          Edits a project file and returns its buffer.
 --   t.attached(buf, name) Waits until the language server `name` is attached
 --                         to the buffer and returns it.
@@ -56,6 +58,41 @@
 --
 -- Waiting never sleeps for a fixed time: it ends as soon as the awaited thing
 -- is there, and fails the check when it is not there after 30 seconds.
+--
+-- Highlighting. The config builds missing parsers in the background, and on
+-- a new machine only after Mason has installed the tool that builds them. A
+-- file that is opened before its parser is there is not highlighted by it
+-- until it is opened again, so a check waits for the parsers it relies on
+-- before it opens the file.
+--
+--   t.parsers(lang, ...)  Waits until Neovim can highlight each of these
+--                         languages: it has the parser, and the rules that
+--                         say which part of the text gets which highlight.
+--   t.highlights(buf, text, lang)
+--                         The names of the highlights that the parser of
+--                         `lang` gives the first place where `text` is: for
+--                         a YAML file `yaml`, and `jinja` or `bash` for what
+--                         is written in those inside its strings.
+--   t.must_highlight(buf, lang, texts)
+--                         Fails unless the parser of `lang` gives each of
+--                         these texts a highlight.
+--
+-- Notifications and the environment:
+--
+--   t.idle()              Lets Neovim do what it has put off until it is
+--                         idle: show a notification, start a language server
+--                         for a file that was just opened. Not to be called
+--                         from inside `t.wait` or `t.eq`.
+--   t.notified()          Returns a function that returns the notifications
+--                         made since, as the notification history has them.
+--   t.path_without(program, ...)
+--                         Neovim's PATH as it would be if these programs were
+--                         not installed.
+--   t.set(where, name, value)
+--                         Sets `where[name]` until the check ends: an option
+--                         in `vim.o`, a variable in `vim.env`.
+--   t.cleanup(fn)         Calls `fn` when the check ends, whatever came of
+--                         the check.
 
 local uv = vim.uv
 
@@ -109,7 +146,7 @@ local function run_checks(root, project)
   end
 
   function t.path(path)
-    return vim.fs.joinpath(project_dir, path)
+    return vim.fs.normalize(vim.fs.joinpath(project_dir, path))
   end
 
   function t.open(path)
@@ -164,6 +201,126 @@ local function run_checks(root, project)
     return project or t.skip('no project was given')
   end
 
+  function t.parsers(...)
+    local langs = { ... }
+    local what = ('Neovim to have what it needs to highlight %s'):format(table.concat(langs, ', '))
+    t.wait(what, function()
+      for _, lang in ipairs(langs) do
+        -- Both, and not the parser alone: the parser is put in place a moment
+        -- before its rules are, and Neovim reads the rules of a language
+        -- once. A file opened between the two has no highlighting, and
+        -- neither has any later file of that language.
+        for _, file in ipairs({ 'parser/%s.*', 'queries/%s/highlights.scm' }) do
+          if #vim.api.nvim_get_runtime_file(file:format(lang), false) == 0 then
+            return false
+          end
+        end
+      end
+      return true
+    end)
+  end
+
+  function t.highlights(buf, text, lang)
+    local row, col
+    for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+      col = line:find(text, 1, true)
+      if col then
+        row = i
+        break
+      end
+    end
+    if not row then
+      error(('%s does not contain %s'):format(vim.api.nvim_buf_get_name(buf), text), 0)
+    end
+
+    -- Neovim highlights the lines that are on screen, and here there is no
+    -- screen.
+    local parser = vim.treesitter.get_parser(buf, nil, { error = false })
+    if parser then
+      parser:parse(true)
+    end
+
+    local names = {}
+    for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
+      -- `spell` marks text for the spelling checker and has no colour.
+      if capture.lang == lang and capture.capture ~= 'spell' then
+        names[#names + 1] = capture.capture
+      end
+    end
+    return names
+  end
+
+  function t.must_highlight(buf, lang, texts)
+    for _, text in ipairs(texts) do
+      if #t.highlights(buf, text, lang) == 0 then
+        error(('%s has no %s highlight'):format(text, lang), 0)
+      end
+    end
+  end
+
+  function t.idle()
+    local turned = false
+    vim.schedule(function()
+      turned = true
+    end)
+    vim.wait(1000, function()
+      return turned
+    end)
+  end
+
+  function t.notified()
+    local function notifications()
+      return vim.tbl_map(function(notification)
+        return notification.msg
+      end, require('mini.notify').get_all())
+    end
+    -- A notification is shown once Neovim is idle, so one that was made just
+    -- before is not counted as made since.
+    t.idle()
+    local before = #notifications()
+    return function()
+      return vim.list_slice(notifications(), before + 1)
+    end
+  end
+
+  function t.path_without(...)
+    local programs = { ... }
+    -- Each folder that holds one of the programs is replaced by a folder of
+    -- links to the other programs in it.
+    local replacements = vim.fs.joinpath(root, 'without', table.concat(programs, '+'))
+    local dirs = vim.split(vim.env.PATH, ':')
+    for i, dir in ipairs(dirs) do
+      local holds_one = vim.iter(programs):any(function(program)
+        return vim.fn.executable(vim.fs.joinpath(dir, program)) == 1
+      end)
+      local links = vim.fs.normalize(vim.fs.joinpath(replacements, dir))
+      if holds_one and not uv.fs_stat(links) then
+        vim.fn.mkdir(links, 'p')
+        for name in vim.fs.dir(dir) do
+          if not vim.list_contains(programs, name) then
+            uv.fs_symlink(vim.fs.joinpath(dir, name), vim.fs.joinpath(links, name))
+          end
+        end
+      end
+      dirs[i] = holds_one and links or dir
+    end
+    return table.concat(dirs, ':')
+  end
+
+  local cleanups = {} ---@type function[] of the check that is running
+
+  function t.cleanup(fn)
+    cleanups[#cleanups + 1] = fn
+  end
+
+  function t.set(where, name, value)
+    local kept = where[name]
+    where[name] = value
+    t.cleanup(function()
+      where[name] = kept
+    end)
+  end
+
   local sources = {}
   for name in vim.fs.dir(vim.fs.joinpath(checkout, 'check')) do
     if name:match('%.lua$') then
@@ -196,6 +353,13 @@ local function run_checks(root, project)
   local count = { pass = 0, fail = 0, skip = 0 }
   for _, check in ipairs(checks) do
     local ok, err = pcall(check.fn)
+    -- What the check asked to have done at its end, last first.
+    while #cleanups > 0 do
+      local done, why_not = pcall(table.remove(cleanups))
+      if ok and not done then
+        ok, err = false, why_not
+      end
+    end
     if ok then
       count.pass = count.pass + 1
       say('pass  ' .. check.name)

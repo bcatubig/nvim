@@ -1,0 +1,11 @@
+-- Neovim reads the files in queries/ whenever this config is on its
+-- runtimepath, and that is also when it is told not to read init.lua, with
+-- `nvim -u NORC`. queries/yaml/injections.scm asks a question that
+-- lua/config/ansible.lua answers, and asking it unanswered is an error in
+-- every piece of YAML: a YAML file, a block of YAML in a Markdown file.
+--
+-- Neovim loads this file by itself, as it does everything in plugin/, so the
+-- answer is there in that case too. init.lua has it for `nvim --noplugin`,
+-- which does not load plugin/. Neovim started with both options reads neither
+-- and has the error.
+require('config.ansible')

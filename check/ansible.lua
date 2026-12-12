@@ -72,10 +72,10 @@ t.files({
   ['host_vars/db1.yaml'] = '---\ndb_port: 5433\n',
 })
 
--- YAML that is not Ansible: a GitHub workflow, and a file that a role copies
--- to its hosts.
-t.files({
-  ['.github/workflows/ci.yml'] = [[
+-- YAML that is not Ansible: a GitHub workflow, the same one in a project
+-- that keeps ansible.cfg at the top of its repository, and a file that a
+-- role copies to its hosts.
+local workflow = [[
 name: CI
 on: push
 jobs:
@@ -84,7 +84,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: echo "Linting ${{ github.sha }}"
-]],
+]]
+t.files({
+  ['.github/workflows/ci.yml'] = workflow,
+  ['ansible/.github/workflows/ci.yml'] = workflow,
   ['roles/db/files/compose.yaml'] = '---\nservices:\n  db:\n    image: postgres\n',
 })
 
@@ -158,6 +161,7 @@ end)
 t.check('YAML that is not Ansible stays plain YAML', function()
   opens_as('yaml', {
     '.github/workflows/ci.yml',
+    'ansible/.github/workflows/ci.yml',
     'roles/db/files/compose.yaml',
   })
 end)
@@ -176,9 +180,7 @@ local function yaml_behaviour(path, filetype)
 
   local seen = {}
   vim.cmd.redraw()
-  seen.highlights = vim.tbl_map(function(capture)
-    return capture.lang .. ' ' .. capture.capture
-  end, vim.treesitter.get_captures_at_pos(buf, 1, 0))
+  seen.highlights = t.highlights(buf, 'web_tls', 'yaml')
   seen.folds = vim.tbl_map(vim.fn.foldlevel, vim.fn.range(1, vim.api.nvim_buf_line_count(buf)))
 
   vim.api.nvim_win_set_cursor(0, { 3, 0 })
@@ -191,9 +193,9 @@ local function yaml_behaviour(path, filetype)
 end
 
 t.check('An Ansible file is highlighted, folded, commented and indented as YAML', function()
-  if not vim.treesitter.language.add('yaml') then
-    t.skip('the YAML parser is not installed')
-  end
+  -- The two files are opened here for the first time, once the parser is
+  -- there: no other check opens them.
+  t.parsers('yaml')
   local ansible = yaml_behaviour('ansible/group_vars/web.yml', 'yaml.ansible')
   local plain = yaml_behaviour('yaml/settings.yml', 'yaml')
 

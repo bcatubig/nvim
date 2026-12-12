@@ -119,7 +119,9 @@ require('mason-lspconfig').setup()
 
 -- A condition for an entry of the install list that needs another tool to
 -- install: the entry is skipped where that tool is not on PATH.
-local function has(tool)
+---@param tool string
+---@return fun(): boolean
+local function when_on_path(tool)
   return function()
     return vim.fn.executable(tool) == 1
   end
@@ -140,8 +142,8 @@ require('mason-tool-installer').setup({
     'lua_ls',
     'stylua',
     'terraformls',
-    { 'gopls', condition = has('go') },
-    { 'ansiblels', condition = has('npm') },
+    { 'gopls', condition = when_on_path('go') },
+    { 'ansiblels', condition = when_on_path('npm') },
     -- Builds the treesitter parsers.
     'tree-sitter-cli',
   },
@@ -195,16 +197,13 @@ if require('mason-registry').is_installed('tree-sitter-cli') then
   install_parsers()
 else
   vim.api.nvim_create_autocmd('User', {
+    group = vim.api.nvim_create_augroup('config.parsers', { clear = true }),
     pattern = 'MasonToolsUpdateCompleted',
     once = true,
+    desc = 'Build the treesitter parsers once Mason has installed what builds them',
     callback = install_parsers,
   })
 end
-
--- Ansible templates are Jinja files. Neovim knows only the `.jinja` ending,
--- and takes a `.j2` file for a config file or a shell script when its first
--- lines look like one.
-vim.filetype.add({ extension = { j2 = 'jinja', jinja2 = 'jinja' } })
 
 -- Editing
 

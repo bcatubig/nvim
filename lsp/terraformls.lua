@@ -1,6 +1,8 @@
 -- Terraform language server: https://github.com/hashicorp/terraform-ls
 -- Mason installs it: see the install list in lua/config/plugins.lua.
--- These settings are merged over the defaults that nvim-lspconfig ships.
+-- nvim-lspconfig ships a config for this server, and this file adds to it:
+-- nvim-lspconfig sets nothing that is set here. A file in lsp/ could not
+-- change what it does set, which takes one in after/lsp/: see init.lua.
 
 -- terraform-ls reads provider schemas (the resource and data source types it
 -- completes) once, at startup, with `terraform providers schema -json`. That
