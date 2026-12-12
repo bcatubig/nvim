@@ -249,12 +249,11 @@ M.list = {
     },
     cursor = { 3, 'retries', 0 },
     target = { 11, 'retries', 0 },
-    keys = '*',
-    why = '* searches forward for the word under the cursor',
-    reason = '* searches forward for the whole word under the cursor, so it finds retries and '
-      .. 'would not stop inside a longer name. # does the same backwards, and n and N then go '
-      .. 'from match to match. Reach for it when you are already on the name you want to '
-      .. 'follow: there is nothing to type and nothing to mistype.',
+    keys = '*n',
+    why = '* marks the word under the cursor and n moves to the next match',
+    reason = 'Here mini.basics keeps the cursor in place when * starts a forward search. '
+      .. 'It matches the whole word, so n finds retries even if a longer name contains it. '
+      .. 'Use # to search backwards instead. N goes against the search direction.',
     also = {
       {
         '/retr<CR>',
@@ -264,8 +263,8 @@ M.list = {
           .. 'rest; here "ret" would stop at "return" first.',
       },
     },
-    hint = 'One key searches for the word under the cursor.',
-    help = { 'star' },
+    hint = 'Mark the word under the cursor, then jump to the next match.',
+    help = { 'MiniBasics.config.mappings', 'n' },
     tech = { 'search' },
   },
   {
@@ -657,15 +656,10 @@ M.list = {
       'return n;',
     },
     cursor = { 1, 'count', 0 },
-    keys = '*Ncgnn<Esc>.nn..',
+    keys = '*cgnn<Esc>.nn..',
     why = 'cgn changes the next match; . does the next one, n skips one',
     steps = {
-      {
-        '*',
-        'search for the word under the cursor. This sets the search pattern, and jumps to the '
-          .. 'next match',
-      },
-      { 'N', 'back to the first match' },
+      { '*', 'search for the whole word under the cursor, staying on the first match' },
       { 'cgnn<Esc>', 'change the next match, which is the one under the cursor, to n' },
       { '.', 'repeat: it goes to the match after the cursor, on line 2, and changes it' },
       { 'n', 'on to the next match: the one inside the string, which is to stay' },
@@ -676,7 +670,7 @@ M.list = {
     reason = 'gn is the next match of the last search, as a text object. cgn changes it, and since '
       .. 'the object is "the next match", . goes on to the following match and changes that: '
       .. 'one key that both moves and changes, while n alone moves on without changing. * sets '
-      .. 'the search to the whole word, and N comes back to the first match. Reach for it to '
+      .. 'the search to the whole word and leaves the cursor on the first match. Reach for it to '
       .. 'rename something in some places but not all, looking at each as you go.',
     also = {
       {
