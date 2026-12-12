@@ -173,6 +173,8 @@ t.check('Every key that opens a list is mapped', function()
     '<leader>sd',
     '<leader>sr',
     '<leader>s.',
+    '<leader>sv',
+    '<leader>Ss',
     '<leader>ss',
     '<leader>s/',
     '<leader>sn',
@@ -247,6 +249,20 @@ t.check('<leader>s. lists the files that were open before, of any project', func
   -- name.
   t.eq('the best match', t.path('../elsewhere/away_jqvk.txt'), function()
     return (settled_selection() or ''):match('%S+$')
+  end)
+end)
+
+t.check('<leader>sv opens a visited file through Telescope', function()
+  local path = t.path('find/xyzzy.txt')
+  t.open('find/open_qwxz.txt')
+  MiniVisits.register_visit(path)
+  -- Accepting a search normally appends it to the user's Telescope history.
+  t.set(require('telescope.actions.state').get_current_history(), 'enabled', false)
+  type_keys('<leader>svxyzzy')
+  t.eq('the visited file', { 'find/xyzzy.txt' }, settled_paths)
+  type_keys('<CR>')
+  t.eq('the opened file', path, function()
+    return vim.api.nvim_buf_get_name(0)
   end)
 end)
 

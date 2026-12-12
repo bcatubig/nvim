@@ -317,6 +317,9 @@ do
   require('mini.basics').setup({
     mappings = {
       windows = true,
+      move_with_alt = true,
+      -- * and # mark the word in place. n and N reveal matches inside folds.
+      search = true,
     },
   })
   -- Extra textobjects, used after `a` or `i`: B buffer, D diagnostic, I indent,
@@ -333,10 +336,14 @@ do
       N = gen_ai_spec.number(),
     },
   })
+  -- Leave ga available to inspect the character under the cursor.
+  require('mini.align').setup({
+    mappings = { start = '<leader>a', start_with_preview = '<leader>A' },
+  })
   -- `gr` is the replace operator here, so this removes Neovim's own `gr*` LSP
   -- keys (grn, gra, grr...). Those actions are under <leader>c in keymaps.lua.
   require('mini.operators').setup({})
-  require('mini.surround').setup({})
+  require('mini.surround').setup({ respect_selection_type = true, n_lines = 100 })
   -- Brackets and quotes are closed on the command line too.
   require('mini.pairs').setup({ modes = { command = true } })
   require('mini.move').setup({})
@@ -379,6 +386,9 @@ do
   icons.mock_nvim_web_devicons()
   -- An icon before each kind (function, variable...) in the completion menu.
   icons.tweak_lsp_kind()
+  require('mini.cursorword').setup({ delay = 150 })
+  -- Floating prompts for vim.ui.input(), including rename and breakpoint conditions.
+  require('mini.input').setup({})
   require('mini.notify').setup({
     -- fidget shows language server progress: see below.
     lsp_progress = { enable = false },
@@ -547,9 +557,34 @@ do
 end
 
 -- ============================================================
--- Start screen
+-- Sessions and start screen
 -- ============================================================
 do
+  -- Keep snapshots in Neovim's state directory. Only save and restore on
+  -- request, and never pick up a Session.vim supplied by a checkout.
+  local sessions = require('mini.sessions')
+  sessions.setup({
+    directory = vim.fn.stdpath('state') .. '/sessions',
+    file = '',
+    autowrite = false,
+  })
+  local function project_session()
+    -- Distinguish checkouts with the same folder name in the session list.
+    local cwd = vim.fn.getcwd()
+    return vim.fs.basename(cwd) .. '-' .. vim.fn.sha256(cwd):sub(1, 8) .. '.vim'
+  end
+  map('n', '<leader>Sw', function()
+    sessions.write(project_session())
+  end, { desc = 'Save project session' })
+  map('n', '<leader>Sr', function()
+    local name = project_session()
+    if vim.fn.filereadable(sessions.config.directory .. '/' .. name) == 0 then
+      return vim.notify('No saved session for this project. Save one with <leader>Sw.')
+    end
+    sessions.read(name)
+  end, { desc = 'Restore project session' })
+  map('n', '<leader>Ss', sessions.select, { desc = 'Select session' })
+
   local starter = require('mini.starter')
   starter.setup({
     -- Typing enough of an item's name to single it out runs it straight away:
@@ -572,6 +607,7 @@ do
       { name = 'Find files', action = 'Telescope find_files', section = 'Actions' },
       { name = 'Grep', action = 'Telescope live_grep', section = 'Actions' },
       { name = 'Explorer', action = 'Oil --float', section = 'Actions' },
+      { name = 'Restore session', action = sessions.select, section = 'Actions' },
       { name = 'New file', action = 'enew', section = 'Actions' },
       { name = 'Quit', action = 'qall', section = 'Actions' },
     },
@@ -630,6 +666,11 @@ do
   map('n', '<leader>sd', builtin.diagnostics, { desc = 'Search diagnostics' })
   map('n', '<leader>sr', builtin.resume, { desc = 'Resume last search' })
   map('n', '<leader>s.', builtin.oldfiles, { desc = 'Search recent files' })
+  -- Like the session list, this uses Telescope through vim.ui.select().
+  -- Rank files in this project by both frequency and recency of visits.
+  local visits = require('mini.visits')
+  visits.setup({ store = { path = vim.fn.stdpath('state') .. '/mini-visits-index' } })
+  map('n', '<leader>sv', visits.select_path, { desc = 'Search visited files in project' })
   map('n', '<leader>ss', builtin.builtin, { desc = 'Search Telescope lists' })
   map('n', '<leader>s/', function()
     builtin.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
@@ -656,6 +697,7 @@ do
   misc.setup_restore_cursor()
   -- The working directory follows the git repository of the current file.
   misc.setup_auto_root({ '.git' })
+  map('n', '<leader>bz', misc.zoom, { desc = 'Toggle buffer zoom' })
 
   local oil = require('oil')
   oil.setup({
@@ -731,6 +773,7 @@ do
       { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
+      { mode = 'n', keys = '<Leader>S', desc = '+Session' },
       -- During a debug session the key hints stay on the debug keys after a
       -- step key, so that the next step is a single key. `<Esc>` leaves them,
       -- and so does every key that does not step: see `<leader>d` below. The
@@ -749,7 +792,7 @@ do
       clue.gen_clues.g(),
       clue.gen_clues.marks(),
       clue.gen_clues.registers(),
-      clue.gen_clues.windows(),
+      clue.gen_clues.windows({ submode_resize = true }),
       clue.gen_clues.z(),
     },
     window = {
