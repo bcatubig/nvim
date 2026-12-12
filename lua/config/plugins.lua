@@ -152,10 +152,11 @@ do
   -- directory, the same way on every system, and puts them first on Neovim's
   -- PATH. `:Mason` lists them.
   require('mason').setup()
-  -- Turns on every language server Mason has installed, including one that
-  -- finishes installing while Neovim is running. A server that is only
-  -- installed on the system is not started.
-  require('mason-lspconfig').setup()
+  -- Enable Mason servers as they finish installing. Older installations may
+  -- still have ts_ls or the tsgo preview. Only TypeScript 7's tsc should attach.
+  require('mason-lspconfig').setup({
+    automatic_enable = { exclude = { 'ts_ls', 'tsgo' } },
+  })
 
   -- A condition for an entry of the install list that needs another tool to
   -- install: the entry is skipped where that tool is not on PATH.
@@ -172,8 +173,7 @@ do
   -- Nothing is updated until `:MasonToolsUpdate` is run.
   --
   -- The system still has to provide:
-  -- - Node 24 or newer, with npm, for the Ansible language server and
-  --   prettier;
+  -- - Node 24 or newer, with npm, for Ansible, web development and Prettier;
   -- - Go, to build gopls;
   -- - a C compiler, to build the treesitter parsers;
   -- - `python3`, with its virtual environment module, for ty and debugpy;
@@ -187,6 +187,15 @@ do
       'ruff',
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
+      { 'html', condition = when_on_path('npm') },
+      { 'cssls', condition = when_on_path('npm') },
+      { 'tsc', condition = when_on_path('npm') },
+      { 'tailwindcss', condition = when_on_path('npm') },
+      { 'eslint', condition = when_on_path('npm') },
+      -- Two Mason packages map to stylelint_lsp. Only this one provides
+      -- the executable used by nvim-lspconfig.
+      { 'stylelint-language-server', condition = when_on_path('npm') },
+      { 'js-debug-adapter', condition = when_on_path('node') },
       { 'ty', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
@@ -222,6 +231,14 @@ do
       markdown = { 'prettier' },
       json = { 'prettier' },
       jsonc = { 'prettier' },
+      html = { 'prettier' },
+      css = { 'prettier' },
+      scss = { 'prettier' },
+      less = { 'prettier' },
+      javascript = { 'prettier' },
+      javascriptreact = { 'prettier' },
+      typescript = { 'prettier' },
+      typescriptreact = { 'prettier' },
       sh = { 'shfmt' },
       bash = { 'shfmt' },
       toml = { 'taplo' },
@@ -261,6 +278,13 @@ do
     'toml',
     'terraform',
     'json',
+    'html',
+    'css',
+    'scss',
+    'javascript',
+    'typescript',
+    'tsx',
+    'jsdoc',
     'yaml',
     'go',
     'gomod',
@@ -346,6 +370,12 @@ do
   require('mini.surround').setup({ respect_selection_type = true, n_lines = 100 })
   -- Brackets and quotes are closed on the command line too.
   require('mini.pairs').setup({ modes = { command = true } })
+  vim.pack.add({ gh('windwp/nvim-ts-autotag') })
+  local tags = { enable_close = true, enable_rename = true, enable_close_on_slash = true }
+  require('nvim-ts-autotag').setup({
+    opts = { enable_close = false, enable_rename = false },
+    per_filetype = { html = tags, javascriptreact = tags, typescriptreact = tags },
+  })
   require('mini.move').setup({})
   require('mini.splitjoin').setup({})
   require('mini.bracketed').setup({})
@@ -427,7 +457,12 @@ do
   local hipatterns = require('mini.hipatterns')
   hipatterns.setup({
     highlighters = {
-      hex_color = hipatterns.gen_highlighter.hex_color(),
+      hex_color = hipatterns.gen_highlighter.hex_color({
+        -- HTML and stylesheet servers draw their own inline swatches.
+        filter = function(buf)
+          return not vim.list_contains({ 'html', 'css', 'scss', 'less' }, vim.bo[buf].filetype)
+        end,
+      }),
     },
   })
 
@@ -774,6 +809,7 @@ do
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
+      { mode = 'n', keys = '<Leader>w', desc = '+Web' },
       -- During a debug session the key hints stay on the debug keys after a
       -- step key, so that the next step is a single key. `<Esc>` leaves them,
       -- and so does every key that does not step: see `<leader>d` below. The
