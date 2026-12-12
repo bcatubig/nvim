@@ -24,6 +24,9 @@ vim.pack.add({
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
   { src = 'https://github.com/stevearc/oil.nvim' },
+  -- Telescope needs plenary.
+  { src = 'https://github.com/nvim-lua/plenary.nvim' },
+  { src = 'https://github.com/nvim-telescope/telescope.nvim' },
 })
 
 -- Colorscheme
@@ -68,6 +71,18 @@ require('onedarkpro').setup({
     MiniPickMatchCurrent = { bg = '${selection}' },
     MiniPickMatchMarked = { link = 'DiffAdd' },
     MiniPickMatchRanges = { fg = '${yellow}', bold = true },
+
+    -- Telescope: its windows look like the other floats, and the selected
+    -- row like the one in the completion menu.
+    TelescopeNormal = { link = 'NormalFloat' },
+    TelescopeBorder = { link = 'FloatBorder' },
+    TelescopeTitle = { link = 'FloatTitle' },
+    TelescopeSelection = { link = 'PmenuSel' },
+    -- The mark on the selected row is part of that row, as Telescope has it.
+    -- The theme colors the mark alone, which leaves a gap in the row.
+    TelescopeSelectionCaret = { link = 'TelescopeSelection' },
+    TelescopeMatching = { fg = '${yellow}', bold = true },
+    TelescopePromptPrefix = { fg = '${blue}' },
 
     -- Key hints
     MiniClueSeparator = { link = 'FloatBorder' },
@@ -365,7 +380,10 @@ require('lualine').setup({
     'oil',
     'quickfix',
     -- The start screen and pickers show the mode only.
-    { filetypes = { 'ministarter', 'minipick' }, sections = { lualine_a = { 'mode' } } },
+    {
+      filetypes = { 'ministarter', 'minipick', 'TelescopePrompt' },
+      sections = { lualine_a = { 'mode' } },
+    },
   },
 })
 
@@ -401,8 +419,8 @@ starter.setup({
       local dir = vim.fn.fnamemodify(path, ':~:.:h')
       return dir == '.' and '' or ('  ' .. dir)
     end),
-    { name = 'Find files', action = 'Pick files', section = 'Actions' },
-    { name = 'Grep', action = 'Pick grep_live', section = 'Actions' },
+    { name = 'Find files', action = 'Telescope find_files', section = 'Actions' },
+    { name = 'Grep', action = 'Telescope live_grep', section = 'Actions' },
     { name = 'Explorer', action = 'Oil --float', section = 'Actions' },
     { name = 'New file', action = 'enew', section = 'Actions' },
     { name = 'Quit', action = 'qall', section = 'Actions' },
@@ -536,6 +554,14 @@ map('n', '<leader>ft', function()
   extra.pickers.hipatterns({ highlighters = { 'fixme', 'hack', 'todo', 'note' } })
 end, { desc = 'Find TODO/FIXME notes' })
 
+-- Search
+
+-- Telescope lists: results on the left, a preview on the right, the prompt at
+-- the bottom.
+local telescope = require('telescope.builtin')
+map('n', '<leader>sf', telescope.find_files, { desc = 'Search files' })
+map('n', '<leader>sg', telescope.live_grep, { desc = 'Search by grep' })
+
 -- Files
 
 local misc = require('mini.misc')
@@ -600,6 +626,7 @@ clue.setup({
     { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
     { mode = 'n', keys = '<Leader>f', desc = '+Find' },
     { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
+    { mode = 'n', keys = '<Leader>s', desc = '+Search' },
     clue.gen_clues.square_brackets(),
     clue.gen_clues.builtin_completion(),
     clue.gen_clues.g(),
