@@ -41,7 +41,8 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', mime)
     if (mime === 'text/html') {
       const html = await fs.promises.readFile(file, 'utf8')
-      res.end(/<\/body>/i.test(html) ? html.replace(/<\/body>/i, reload + '$&') : html + reload)
+      // A literal </body> can also occur in a script or comment.
+      res.end(html + reload)
     } else {
       fs.createReadStream(file).on('error', () => res.destroy()).pipe(res)
     }

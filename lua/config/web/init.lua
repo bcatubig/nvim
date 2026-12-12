@@ -22,43 +22,11 @@ local templates = {
 }
 
 function M.template_type(file)
-  return templates[file:match('%.([^./]+)%.[^./]+$')]
+  local ending = file:match('%.([^./]+)%.[^./]+$')
+  return templates[ending], ending
 end
 
-local scripts =
-  { javascript = true, typescript = true, javascriptreact = true, typescriptreact = true }
-
-function M.tailwind_root(path)
-  local file = type(path) == 'number' and api.nvim_buf_get_name(path) or path
-  local dir = vim.fn.isdirectory(file) == 1 and file or vim.fs.dirname(file)
-  while dir and dir ~= vim.fs.dirname(dir) do
-    for _, ext in ipairs({ 'js', 'ts', 'cjs', 'mjs', 'cts', 'mts' }) do
-      if vim.uv.fs_stat(dir .. '/tailwind.config.' .. ext) then
-        return dir
-      end
-    end
-    local manifest = dir .. '/package.json'
-    if vim.fn.filereadable(manifest) == 1 then
-      local ok, pkg = pcall(function()
-        return vim.json.decode(table.concat(vim.fn.readfile(manifest), '\n'))
-      end)
-      if
-        ok
-        and type(pkg) == 'table'
-        and (
-          vim.tbl_get(pkg, 'dependencies', 'tailwindcss')
-          or vim.tbl_get(pkg, 'devDependencies', 'tailwindcss')
-        )
-      then
-        return dir
-      end
-    end
-    if vim.uv.fs_stat(dir .. '/.git') then
-      break
-    end
-    dir = vim.fs.dirname(dir)
-  end
-end
+M.scripts = { 'javascript', 'typescript', 'javascriptreact', 'typescriptreact' }
 
 local group = api.nvim_create_augroup('config.web', { clear = true })
 
@@ -70,17 +38,7 @@ function M.setup()
 
   api.nvim_create_autocmd('FileType', {
     group = group,
-    pattern = {
-      'html',
-      'css',
-      'scss',
-      'less',
-      'javascript',
-      'javascriptreact',
-      'typescript',
-      'typescriptreact',
-      'jinja',
-    },
+    pattern = vim.list_extend({ 'html', 'css', 'scss', 'less', 'jinja' }, M.scripts),
     callback = function(ev)
       local ft, buf = ev.match, ev.buf
       local template = ft == 'jinja'
@@ -107,7 +65,7 @@ function M.setup()
       if template then
         return
       end
-      if scripts[ft] then
+      if vim.list_contains(M.scripts, ft) then
         vim.keymap.set(
           'n',
           '<leader>rr',
