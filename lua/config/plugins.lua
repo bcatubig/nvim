@@ -36,10 +36,11 @@ vim.pack.add({
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
   { src = 'https://github.com/stevearc/oil.nvim' },
-  -- Telescope needs plenary.
+  -- Telescope and todo-comments need plenary.
   { src = 'https://github.com/nvim-lua/plenary.nvim' },
   { src = 'https://github.com/nvim-telescope/telescope.nvim' },
   { src = 'https://github.com/nvim-telescope/telescope-ui-select.nvim' },
+  { src = 'https://github.com/folke/todo-comments.nvim' },
 })
 
 -- A compiled sorter for Telescope, which keeps large projects responsive. It
@@ -328,12 +329,26 @@ indentscope.setup({
 local hipatterns = require('mini.hipatterns')
 hipatterns.setup({
   highlighters = {
-    fixme = { pattern = '%f[%w]()FIXME()%f[%W]', group = 'MiniHipatternsFixme' },
-    hack = { pattern = '%f[%w]()HACK()%f[%W]', group = 'MiniHipatternsHack' },
-    todo = { pattern = '%f[%w]()TODO()%f[%W]', group = 'MiniHipatternsTodo' },
-    note = { pattern = '%f[%w]()NOTE()%f[%W]', group = 'MiniHipatternsNote' },
     hex_color = hipatterns.gen_highlighter.hex_color(),
   },
+})
+
+-- Notes: TODO:, FIXME:, HACK:, NOTE: and the like in comments, with no signs
+-- in the gutter.
+require('todo-comments').setup({ signs = false })
+
+-- A file's notes are looked for when its window is new, scrolls, or the text
+-- or its syntax tree changes. A file opened in a window that showed another
+-- one does none of those: the tree is already there, built for the folds
+-- before todo-comments starts to listen. So it is told to look.
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  group = vim.api.nvim_create_augroup('config.notes', { clear = true }),
+  callback = function()
+    -- Its setup waits until startup has finished.
+    if require('todo-comments.config').loaded then
+      require('todo-comments.highlight').update()
+    end
+  end,
 })
 
 -- Statusline
@@ -569,10 +584,6 @@ end, { desc = 'Find symbols in workspace' })
 map('n', '<leader>fR', function()
   extra.pickers.lsp({ scope = 'references' })
 end, { desc = 'Find references' })
-map('n', '<leader>ft', function()
-  -- Only the note keywords, not the hex colors.
-  extra.pickers.hipatterns({ highlighters = { 'fixme', 'hack', 'todo', 'note' } })
-end, { desc = 'Find TODO/FIXME notes' })
 
 -- Search
 
@@ -589,6 +600,7 @@ require('telescope').load_extension('ui-select')
 local telescope = require('telescope.builtin')
 map('n', '<leader>sf', telescope.find_files, { desc = 'Search files' })
 map('n', '<leader>sg', telescope.live_grep, { desc = 'Search by grep' })
+map('n', '<leader>st', '<Cmd>TodoTelescope<CR>', { desc = 'Search notes' })
 
 -- The lists are sorted by the compiled sorter where it was added and built.
 -- Where it was not, loading it fails, and Telescope keeps its own sorter.
