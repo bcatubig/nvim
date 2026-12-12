@@ -353,17 +353,9 @@ do
   -- Tells every language server what the completion menu supports.
   vim.lsp.config('*', { capabilities = completion.get_lsp_capabilities() })
 
-  local snippets = require('mini.snippets')
-  snippets.setup({
-    snippets = {
-      -- Snippets for every filetype, then the ones for the buffer's language:
-      -- snippets/<language>.json or snippets/<language>/*.json.
-      snippets.gen_loader.from_file(vim.fn.stdpath('config') .. '/snippets/global.json'),
-      snippets.gen_loader.from_lang(),
-    },
-  })
-  -- Lists matching snippets in the completion menu.
-  snippets.start_lsp_server()
+  -- Read the collection by its language manifest. Keeping it off the runtime
+  -- path prevents the local snippet loader from also loading it by filename.
+  vim.pack.add({ gh('rafamadriz/friendly-snippets') }, { load = require('config.snippets').setup })
 
   local map_multistep = require('mini.keymap').map_multistep
   map_multistep('i', '<Tab>', { 'minisnippets_next', 'pmenu_next' })
@@ -631,6 +623,9 @@ do
   map({ 'n', 'x' }, '<leader>sw', builtin.grep_string, { desc = 'Search word or selection' })
   map('n', '<leader>sh', builtin.help_tags, { desc = 'Search help' })
   map('n', '<leader>sk', builtin.keymaps, { desc = 'Search keymaps' })
+  local snippets = require('config.snippets')
+  map('n', '<leader>si', snippets.pick, { desc = 'Search snippets' })
+  map('i', '<C-g>s', snippets.pick, { desc = 'Search snippets' })
   map('n', '<leader>sc', builtin.commands, { desc = 'Search commands' })
   map('n', '<leader>sd', builtin.diagnostics, { desc = 'Search diagnostics' })
   map('n', '<leader>sr', builtin.resume, { desc = 'Resume last search' })
