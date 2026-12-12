@@ -6,8 +6,12 @@ t.files({
   ['lua/stylua.toml'] = 'indent_type = "Spaces"\nindent_width = 2\n',
   ['lua/tidy.lua'] = 'local answer = 42\n\nreturn answer\n',
   ['terraform/main.tf'] = 'locals {\n  name = "check"\n}\n',
+  ['python/ruff.toml'] = 'line-length = 88\n',
+  ['python/tidy.py'] = 'answer = 42\n',
   ['ansible/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
   ['ansible/requirements.yml'] = '---\ncollections:\n  - name: ansible.posix\n',
+  ['python_types/pyproject.toml'] = '[project]\nname = "check"\nversion = "0"\n',
+  ['python_types/typed.py'] = 'answer: int = 42\n',
 })
 
 -- A language server is started by the name of its program. Mason links the
@@ -18,6 +22,7 @@ local servers = {
   { 'The Lua language server', 'lua_ls', 'lua-language-server', 'lua/tidy.lua' },
   { 'The Lua formatter', 'stylua', 'stylua', 'lua/tidy.lua' },
   { 'The Terraform language server', 'terraformls', 'terraform-ls', 'terraform/main.tf' },
+  { 'The Python linter and formatter', 'ruff', 'ruff', 'python/tidy.py' },
   -- Mason builds this one with `go`, and it is started only after asking `go`
   -- where its module cache is.
   { 'The Go language server', 'gopls', 'gopls', 'go/main.go', needs = 'go' },
@@ -29,6 +34,8 @@ local servers = {
     'ansible/requirements.yml',
     needs = 'npm',
   },
+  -- Mason installs this one from PyPI, with `python3`.
+  { 'The Python type checker', 'ty', 'ty', 'python_types/typed.py', needs = 'python3' },
 }
 
 for _, server in ipairs(servers) do

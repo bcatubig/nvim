@@ -36,6 +36,10 @@ vim.pack.add({
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter' },
   { src = 'https://github.com/olimorris/onedarkpro.nvim' },
   { src = 'https://github.com/stevearc/oil.nvim' },
+  { src = 'https://github.com/mfussenegger/nvim-dap' },
+  { src = 'https://github.com/mfussenegger/nvim-dap-python' },
+  { src = 'https://github.com/nvim-neotest/nvim-nio' },
+  { src = 'https://github.com/rcarriga/nvim-dap-ui' },
   -- Telescope and todo-comments need plenary.
   { src = 'https://github.com/nvim-lua/plenary.nvim' },
   { src = 'https://github.com/nvim-telescope/telescope.nvim' },
@@ -163,6 +167,7 @@ end
 -- - Node 24 or newer, with npm, for the Ansible language server;
 -- - Go, to build gopls;
 -- - a C compiler, to build the treesitter parsers;
+-- - `python3`, with its virtual environment module, for ty and debugpy;
 -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
 --   tools on this list and the parsers.
 require('mason-tool-installer').setup({
@@ -170,10 +175,14 @@ require('mason-tool-installer').setup({
     'lua_ls',
     'stylua',
     'terraformls',
+    'ruff',
     { 'gopls', condition = when_on_path('go') },
     { 'ansiblels', condition = when_on_path('npm') },
+    { 'ty', condition = when_on_path('python3') },
     -- Builds the treesitter parsers.
     'tree-sitter-cli',
+    -- The debug adapter for Python.
+    { 'debugpy', condition = when_on_path('python3') },
   },
 })
 
@@ -569,6 +578,19 @@ clue.setup({
     { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
     { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
     { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
+    -- During a debug session the key hints stay on the debug keys after a
+    -- step key, so that the next step is a single key. `<Esc>` leaves them,
+    -- and so does every key that does not step: see `<leader>d` below. The
+    -- `<Ignore>` keeps the keys that bring the hints back from arriving
+    -- together, which would take them to that mapping and not to the hints.
+    --
+    -- The start key brings the hints back by itself: see debug.lua.
+    function()
+      local postkeys = require('dap').session() and '<Leader><Ignore>d' or nil
+      return vim.tbl_map(function(key)
+        return { mode = 'n', keys = '<Leader>d' .. key, postkeys = postkeys }
+      end, { 'n', 'i', 'o', 'h' })
+    end,
     clue.gen_clues.square_brackets(),
     clue.gen_clues.builtin_completion(),
     clue.gen_clues.g(),
@@ -582,3 +604,7 @@ clue.setup({
     config = { width = 'auto' },
   },
 })
+-- The debug prefix does nothing by itself, and carries its group's name.
+-- Unmapped, its `d` would delete when the key hints run a key that is no
+-- debug key with the prefix before it: two lines for `j` after a step.
+map({ 'n', 'x' }, '<leader>d', '<Nop>', { desc = '+Debug' })
