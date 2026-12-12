@@ -11,7 +11,7 @@ return {
     'typescriptreact',
   },
   root_dir = function(buf, on_dir)
-    local root = require('config.web').tailwind_root(buf)
+    local root = require('config.web.project').tailwind_root(buf)
     if root then
       on_dir(root)
     end
