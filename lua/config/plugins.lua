@@ -376,7 +376,10 @@ end
 -- UI
 -- ============================================================
 do
-  vim.pack.add({ gh('folke/todo-comments.nvim') })
+  vim.pack.add({
+    gh('folke/todo-comments.nvim'),
+    gh('j-hui/fidget.nvim'),
+  })
 
   local icons = require('mini.icons')
   icons.setup({})
@@ -385,12 +388,24 @@ do
   -- An icon before each kind (function, variable...) in the completion menu.
   icons.tweak_lsp_kind()
   require('mini.notify').setup({
-    -- The statusline already shows language server progress.
+    -- fidget shows language server progress: see below.
     lsp_progress = { enable = false },
     -- Opaque, like the other floats.
     window = { winblend = 0 },
   })
   map('n', '<leader>n', require('mini.notify').show_history, { desc = 'Notification history' })
+
+  -- What the language servers are busy with is listed at the bottom right, in
+  -- dim text with no box around it. It is kept quiet: no new task is listed
+  -- while you type, nor one that had ended before it could be listed, and no
+  -- more than three of a server at a time.
+  require('fidget').setup({
+    progress = {
+      suppress_on_insert = true,
+      ignore_done_already = true,
+      display = { render_limit = 3 },
+    },
+  })
 
   local trailspace = require('mini.trailspace')
   trailspace.setup({})
@@ -478,8 +493,14 @@ do
             hint = diagnostic_icons[sev.HINT] .. ' ',
           },
         },
-        -- The snippet source runs as a language server in every buffer.
-        { 'lsp_status', symbols = { done = '' }, ignore_lsp = { 'mini.snippets' } },
+        -- The names of the buffer's language servers, with no mark for one
+        -- that is busy: fidget shows that. The snippet source is left out: it
+        -- runs as a language server in every buffer.
+        {
+          'lsp_status',
+          symbols = { spinner = { '' }, done = '' },
+          ignore_lsp = { 'mini.snippets' },
+        },
         -- Encoding and line endings are shown only when they are unusual.
         {
           'encoding',
