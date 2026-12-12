@@ -493,17 +493,6 @@ pick.setup({
 local extra = require('mini.extra')
 extra.setup({})
 
-map('n', '<leader>fs', function()
-  extra.pickers.lsp({ scope = 'document_symbol' })
-end, { desc = 'Find symbols in buffer' })
-map('n', '<leader>fS', function()
-  -- The language server searches as you type.
-  extra.pickers.lsp({ scope = 'workspace_symbol_live' })
-end, { desc = 'Find symbols in workspace' })
-map('n', '<leader>fR', function()
-  extra.pickers.lsp({ scope = 'references' })
-end, { desc = 'Find references' })
-
 -- Search
 
 -- A menu that asks to choose one thing, such as the code actions, opens as a

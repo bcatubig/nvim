@@ -375,3 +375,226 @@ t.check('The note list has the note of a file', function()
     end, rows() or {})
   end)
 end)
+
+-- Language server lists
+
+-- A Lua file for the lists. `plugh` is defined once and used twice.
+-- `shelf.frotz` is given a value in two places, and the Lua language server
+-- counts each as a definition and as an implementation. `fred` is of two
+-- types.
+t.files({
+  ['find/plugh.lua'] = table.concat({
+    'local function plugh()',
+    '  return 42',
+    'end',
+    '',
+    'local shelf = {}',
+    'shelf.frotz = plugh()',
+    'shelf.frotz = plugh()',
+    '',
+    '---@class Waldo',
+    '---@class Garply',
+    '',
+    '---@type Waldo|Garply',
+    'local fred',
+    '',
+    'return shelf.frotz, fred',
+    '',
+  }, '\n'),
+  -- A file that has no language server.
+  ['find/thud.txt'] = 'thud one\n\nthud two\n',
+  -- A Lua file for the check that changes it.
+  ['find/quux.lua'] = 'local one = "blue"\nlocal two = "red"\nlocal three = "green"\n',
+})
+
+-- Opens a Lua file and waits for its language server. Skips the check where
+-- Mason has not installed the server.
+local function open_lua(path)
+  t.need('lua-language-server')
+  local buf = t.open(path)
+  t.attached(buf, 'lua_ls')
+  return buf
+end
+
+-- Opens the Lua file of the lists and puts the cursor on the first place
+-- where `text` is, on the given line.
+local function open_lua_at(line, text)
+  local buf = open_lua('find/plugh.lua')
+  local col = vim.api.nvim_buf_get_lines(buf, line - 1, line, false)[1]:find(text, 1, true)
+  vim.api.nvim_win_set_cursor(0, { line, col - 1 })
+  return buf
+end
+
+-- Types keys that ask the language server for what to list. Such a list opens
+-- once the server has answered, which is after the keys were run, and the
+-- insert mode that Telescope asks for is then still to come. So it takes two
+-- <Esc> to close the list: one that ends insert mode, and the one that
+-- `type_keys` sends.
+local function ask_server(keys)
+  type_keys(keys)
+  t.cleanup(function()
+    vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'mx', false)
+  end)
+end
+
+-- The rows of the open list in the order of their text, without the mark on
+-- the selected row. Nil when no list is open.
+local function listed()
+  local shown = rows()
+  if not shown then
+    return nil
+  end
+  local found = vim.tbl_map(function(row)
+    return row:sub(3)
+  end, shown)
+  table.sort(found)
+  return found
+end
+
+t.check('The language server keys are mapped', function()
+  local keys = { 'gd', '<leader>ci', '<leader>ct', '<leader>cR' }
+  -- These go to the language server without a list.
+  vim.list_extend(keys, { '<leader>ca', '<leader>cr', '<leader>cl', '<leader>cf' })
+  for _, key in ipairs(keys) do
+    t.eq('whether ' .. key .. ' is mapped', false, vim.fn.maparg(key, 'n') == '')
+  end
+  t.eq(
+    'whether <leader>ca is mapped for a selection',
+    false,
+    vim.fn.maparg('<leader>ca', 'x') == ''
+  )
+end)
+
+t.check('The old keys for symbols and references are gone', function()
+  for _, key in ipairs({ '<leader>fs', '<leader>fS', '<leader>fR' }) do
+    t.eq('what ' .. key .. ' is mapped to', '', vim.fn.maparg(key, 'n'))
+  end
+end)
+
+t.check('<leader>cR lists the references to the name under the cursor', function()
+  open_lua_at(1, 'plugh')
+  ask_server('<leader>cR')
+  t.eq('the references that are listed', {
+    'find/plugh.lua:6:15:shelf.frotz = plugh()',
+    'find/plugh.lua:7:15:shelf.frotz = plugh()',
+  }, listed)
+end)
+
+t.check('gd lists the definitions when there are several', function()
+  open_lua_at(15, 'frotz')
+  ask_server('gd')
+  t.eq('the definitions that are listed', {
+    'find/plugh.lua:6:7:shelf.frotz = plugh()',
+    'find/plugh.lua:7:7:shelf.frotz = plugh()',
+  }, listed)
+end)
+
+t.check('gd jumps to the definition when there is one', function()
+  open_lua_at(6, 'plugh')
+  ask_server('gd')
+  t.eq('where the cursor is', { 1, 15 }, function()
+    return vim.api.nvim_win_get_cursor(0)
+  end)
+  t.eq('the list that is open', nil, rows())
+end)
+
+t.check('Without a language server, gd goes to the first use of the word', function()
+  t.open('find/thud.txt')
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  type_keys('gd')
+  t.eq('where the cursor is', { 1, 0 }, vim.api.nvim_win_get_cursor(0))
+end)
+
+t.check('<leader>ci lists the implementations when there are several', function()
+  open_lua_at(15, 'frotz')
+  ask_server('<leader>ci')
+  t.eq('the implementations that are listed', {
+    'find/plugh.lua:6:7:shelf.frotz = plugh()',
+    'find/plugh.lua:7:7:shelf.frotz = plugh()',
+  }, listed)
+end)
+
+t.check('<leader>ct lists the type definitions when there are several', function()
+  open_lua_at(15, 'fred')
+  ask_server('<leader>ct')
+  t.eq('the type definitions that are listed', {
+    'find/plugh.lua:10:11:---@class Garply',
+    'find/plugh.lua:9:11:---@class Waldo',
+  }, listed)
+end)
+
+t.check('gO lists the symbols of the buffer', function()
+  open_lua_at(1, 'plugh')
+  ask_server('gO')
+  -- The server lists `shelf.frotz` once for each line that sets it.
+  t.eq('the symbols that are listed', { 'fred', 'plugh', 'shelf', 'shelf.frotz' }, function()
+    return vim.fn.uniq(vim.tbl_map(function(row)
+      return row:match('^%S+')
+    end, listed() or {}))
+  end)
+end)
+
+t.check('gW searches the symbols of the workspace for what is typed', function()
+  open_lua_at(1, 'plugh')
+  type_keys('gWplugh')
+  -- The server also finds names like it in Neovim's own Lua files.
+  t.wait('plugh of find/plugh.lua to be listed', function()
+    return vim.iter(rows() or {}):any(function(row)
+      return row:match('find/plugh%.lua%s+plugh%s') ~= nil
+    end)
+  end)
+end)
+
+-- Which of gO and gW are mapped for this buffer alone.
+local function symbol_keys(buf)
+  local keys = {}
+  for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, 'n')) do
+    if map.lhs == 'gO' or map.lhs == 'gW' then
+      keys[#keys + 1] = map.lhs
+    end
+  end
+  table.sort(keys)
+  return keys
+end
+
+t.check('Only a buffer with a language server has the keys for the symbol lists', function()
+  -- The snippets have a server of their own, which attaches to every buffer
+  -- once Neovim is idle. It is not a language server.
+  local text = t.open('find/thud.txt')
+  t.idle()
+  local servers = vim.tbl_map(function(server)
+    return server.name
+  end, vim.lsp.get_clients({ bufnr = text }))
+  t.eq('the servers of a text file', { 'mini.snippets' }, servers)
+  t.eq('the keys of a text file', {}, symbol_keys(text))
+  t.eq('the keys of a Lua file', { 'gO', 'gW' }, symbol_keys(open_lua('find/plugh.lua')))
+end)
+
+-- `gr` is the replace operator of mini.operators. Neovim and kickstart.nvim
+-- put language server actions on keys that begin with it, and such a key
+-- would be run in place of the operator.
+
+t.check('In a buffer with a language server, gr replaces with the register', function()
+  local buf = open_lua('find/quux.lua')
+  vim.api.nvim_win_set_cursor(0, { 1, 0 })
+  -- The solution of a challenge of the editing quiz.
+  type_keys('yi"jgri"j.')
+  t.eq(
+    'the text after replacing inside two pairs of quotes',
+    { 'local one = "blue"', 'local two = "blue"', 'local three = "blue"' },
+    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  )
+  type_keys('ggyyGgrr')
+  t.eq(
+    'the text after replacing the last line',
+    { 'local one = "blue"', 'local two = "blue"', 'local one = "blue"' },
+    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  )
+end)
+
+t.check('No key that begins with gr goes to the language server', function()
+  open_lua('find/plugh.lua')
+  for _, key in ipairs({ 'gra', 'grd', 'gri', 'grn', 'grt', 'grx' }) do
+    t.eq('what ' .. key .. ' is mapped to', '', vim.fn.maparg(key, 'n'))
+  end
+end)
