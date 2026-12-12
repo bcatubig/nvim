@@ -1,0 +1,15 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    { "name": "@tailwind" },
+    { "name": "@apply" },
+    { "name": "@config" },
+    { "name": "@theme" },
+    { "name": "@source" },
+    { "name": "@utility" },
+    { "name": "@variant" },
+    { "name": "@custom-variant" },
+    { "name": "@plugin" },
+    { "name": "@reference" }
+  ]
+}

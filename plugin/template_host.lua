@@ -36,8 +36,11 @@ vim.treesitter.query.add_directive(
     if type(source) ~= 'number' or vim.bo[source].filetype ~= 'jinja' then
       return
     end
-    local ending = vim.api.nvim_buf_get_name(source):match('%.([^./]+)%.[^./]+$')
-    metadata['injection.language'] = languages[ending]
+    local file = vim.api.nvim_buf_get_name(source)
+    local ft = require('config.web').template_type(file)
+    local ending = file:match('%.([^./]+)%.[^./]+$')
+    metadata['injection.language'] = ft and vim.treesitter.language.get_lang(ft)
+      or languages[ending]
   end,
   -- Loading this file again replaces the directive.
   { force = true }

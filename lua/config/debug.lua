@@ -1,5 +1,4 @@
--- Debugger: nvim-dap, with the panels of nvim-dap-ui. Python is the only
--- language set up, and nothing in the keys or the panels is specific to it.
+-- Python, Node.js and Chrome share the nvim-dap-ui panels and keys.
 local map = vim.keymap.set
 
 local dap = require('dap')
@@ -10,6 +9,7 @@ local dapui = require('dapui')
 -- interpreter nvim-dap-python finds: that of an active virtual environment,
 -- or else of a `.venv` in the working directory.
 require('dap-python').setup('debugpy-adapter')
+require('config.web.debug')
 
 -- The panels: variables, breakpoints, the call stack and watches at the left,
 -- a REPL and the program's output at the bottom. They open when a session
