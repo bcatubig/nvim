@@ -28,6 +28,64 @@ local function rows()
   end
 end
 
+-- The window of the open list that holds its prompt (`TelescopePrompt`) or
+-- its rows (`TelescopeResults`).
+local function window(filetype)
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == filetype then
+      return win
+    end
+  end
+end
+
+-- The rows of the open list once it has stopped filling, and nil until then.
+-- While a list is filling, the count at the right of its prompt has a star
+-- in front. A check that says what a list must not have in it has to wait
+-- for this: the rows come one at a time.
+local function settled()
+  local prompt = window('TelescopePrompt')
+  if not prompt then
+    return nil
+  end
+  local buf = vim.api.nvim_win_get_buf(prompt)
+  local count
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+    local text = mark[4].virt_text
+    count = text and text[1][1] or count
+  end
+  if count and not count:find('*', 1, true) then
+    return rows()
+  end
+end
+
+-- The last word of each row of the open list. For a file that is its path.
+local function ends()
+  return vim.tbl_map(function(row)
+    return row:match('%S+$')
+  end, settled() or {})
+end
+
+-- The selected row of the open list, without its mark. It is the best match
+-- for what was typed.
+local function selected()
+  for _, row in ipairs(settled() or {}) do
+    local text = row:match('^> (.*)$')
+    if text then
+      return text
+    end
+  end
+end
+
+-- The files of the matches in the open list, in the order of their names. A
+-- row is a file's path, the line and column of a match, and the line.
+local function matched()
+  local paths = vim.tbl_map(function(row)
+    return row:match('(%S+):%d+:%d+:')
+  end, settled() or {})
+  table.sort(paths)
+  return paths
+end
+
 -- The titles on the borders of the open list, as they are shown.
 local function titles()
   local found = {}
@@ -37,16 +95,6 @@ local function titles()
     found[#found + 1] = top:match('^╭[^ ]* (.+) [^ ]*╮$')
   end
   return found
-end
-
--- The window of the open list that holds its prompt (`TelescopePrompt`) or
--- its rows (`TelescopeResults`).
-local function window(filetype)
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
-    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == filetype then
-      return win
-    end
-  end
 end
 
 -- What is laid over the first `text` on a line by something other than the
@@ -99,31 +147,14 @@ local function select_fruit()
   return answer
 end
 
-t.check('The keys that open a list are mapped', function()
-  for _, key in ipairs({ '<leader>sf', '<leader>sg' }) do
-    t.eq('whether ' .. key .. ' is mapped', false, vim.fn.maparg(key, 'n') == '')
-  end
-end)
+-- Keys
 
-t.check('The file list finds a file by part of its name', function()
-  type_keys('<leader>sfxyzzy')
-  t.eq('the files that are left', { 'find/xyzzy.txt' }, function()
-    return vim.tbl_map(function(row)
-      return row:match('%S+$')
-    end, rows() or {})
-  end)
-end)
-
-t.check('The keys that the picker before Telescope had are gone', function()
-  for _, key in ipairs({ 'ff', 'fg', 'fb', 'fh', 'f.', 'fr', 'fw', 'fk', 'fd' }) do
-    t.eq('what <leader>' .. key .. ' is mapped to', '', vim.fn.maparg('<leader>' .. key, 'n'))
-  end
-end)
-
-t.check('The other keys that open a list are mapped', function()
+t.check('Every key that opens a list is mapped', function()
   local keys = {
     '<leader><leader>',
     '<leader>/',
+    '<leader>sf',
+    '<leader>sg',
     '<leader>sw',
     '<leader>sh',
     '<leader>sk',
@@ -134,6 +165,13 @@ t.check('The other keys that open a list are mapped', function()
     '<leader>ss',
     '<leader>s/',
     '<leader>sn',
+    '<leader>st',
+    -- These ask the language server. The two symbol lists, gO and gW, have
+    -- their keys only in a buffer with a language server: a check below.
+    'gd',
+    '<leader>ci',
+    '<leader>ct',
+    '<leader>cR',
   }
   for _, key in ipairs(keys) do
     t.eq('whether ' .. key .. ' is mapped', false, vim.fn.maparg(key, 'n') == '')
@@ -141,53 +179,50 @@ t.check('The other keys that open a list are mapped', function()
   t.eq('whether <leader>sw is mapped in visual mode', false, vim.fn.maparg('<leader>sw', 'x') == '')
 end)
 
--- The rows of the open list once it has stopped filling, and nil until then.
--- While a list is filling, the count at the right of its prompt has a star
--- in front. A check that says what a list must not have in it has to wait
--- for this: the rows come one at a time.
-local function settled()
-  local prompt = window('TelescopePrompt')
-  if not prompt then
-    return nil
+t.check('The keys beside them that open no list are mapped', function()
+  -- These go to the language server, then to git.
+  local keys = { '<leader>ca', '<leader>cr', '<leader>cl', '<leader>cf' }
+  vim.list_extend(keys, { '<leader>go', '<leader>gs', '<leader>gg', '<leader>gb', '<leader>gB' })
+  for _, key in ipairs(keys) do
+    t.eq('whether ' .. key .. ' is mapped', false, vim.fn.maparg(key, 'n') == '')
   end
-  local buf = vim.api.nvim_win_get_buf(prompt)
-  local count
-  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
-    local text = mark[4].virt_text
-    count = text and text[1][1] or count
+  for _, key in ipairs({ '<leader>ca', '<leader>gs' }) do
+    t.eq('whether ' .. key .. ' is mapped for a selection', false, vim.fn.maparg(key, 'x') == '')
   end
-  if count and not count:find('*', 1, true) then
-    return rows()
-  end
-end
+end)
 
--- The last word of each row of the open list. For a file that is its path.
-local function ends()
-  return vim.tbl_map(function(row)
-    return row:match('%S+$')
-  end, settled() or {})
-end
-
--- The selected row of the open list, without its mark. It is the best match
--- for what was typed.
-local function selected()
-  for _, row in ipairs(settled() or {}) do
-    local text = row:match('^> (.*)$')
-    if text then
-      return text
+t.check('The keys of the lists before Telescope are gone', function()
+  -- Thirteen keys to find things, and three for lists of git.
+  local keys = { 'ff', 'fg', 'fb', 'fh', 'f.', 'fr', 'fw', 'fk', 'fd', 'fs', 'fS', 'fR', 'ft' }
+  vim.list_extend(keys, { 'gh', 'gf', 'gx' })
+  for _, key in ipairs(keys) do
+    for _, mode in ipairs({ 'n', 'x' }) do
+      local what = ('what <leader>%s is mapped to in mode %s'):format(key, mode)
+      t.eq(what, '', vim.fn.maparg('<leader>' .. key, mode))
     end
   end
-end
+  -- Nor is any other key that begins with <leader>f mapped.
+  local under_f = {}
+  for _, mode in ipairs({ 'n', 'x', 'o' }) do
+    for _, map in ipairs(vim.api.nvim_get_keymap(mode)) do
+      if vim.startswith(map.lhs, vim.keycode('<leader>f')) then
+        under_f[#under_f + 1] = map.lhs
+      end
+    end
+  end
+  t.eq('the keys that begin with <leader>f', {}, under_f)
+end)
 
--- The files of the matches in the open list, in the order of their names. A
--- row is a file's path, the line and column of a match, and the line.
-local function matched()
-  local paths = vim.tbl_map(function(row)
-    return row:match('(%S+):%d+:%d+:')
-  end, settled() or {})
-  table.sort(paths)
-  return paths
-end
+t.check('The command of the lists before Telescope is gone', function()
+  t.eq('whether there is a :Pick command', 0, vim.fn.exists(':Pick'))
+end)
+
+-- Lists
+
+t.check('The file list finds a file by part of its name', function()
+  type_keys('<leader>sfxyzzy')
+  t.eq('the files that are left', { 'find/xyzzy.txt' }, ends)
+end)
 
 t.check('<leader><leader> lists the open buffers, the current one included', function()
   t.open('find/open_qwxz.txt')
@@ -318,6 +353,8 @@ t.check('<leader>sn lists the files of this config from another directory', func
   t.eq('the files that are left', { 'nvim-pack-lock.json' }, ends)
 end)
 
+-- Select menus
+
 t.check('A select menu opens as a Telescope list', function()
   select_fruit()
   t.eq('what the menu lists', { '> apple', '  banana' }, rows)
@@ -342,10 +379,7 @@ t.check('Closing a select menu passes nothing back', function()
   end)
 end)
 
-t.check('The note list has the key <leader>st and has lost <leader>ft', function()
-  t.eq('whether <leader>st is mapped', false, vim.fn.maparg('<leader>st', 'n') == '')
-  t.eq('whether <leader>ft is mapped', false, vim.fn.maparg('<leader>ft', 'n') ~= '')
-end)
+-- Notes
 
 t.check('A note is highlighted in a comment and nowhere else', function()
   t.parsers('lua')
@@ -372,7 +406,7 @@ t.check('The note list has the note of a file', function()
   t.eq('the notes that are left', { 'find/notes.lua:1:4  TODO: feed the plugh' }, function()
     return vim.tbl_map(function(row)
       return row:match('%S+:%d+:%d+.*')
-    end, rows() or {})
+    end, settled() or {})
   end)
 end)
 
@@ -450,26 +484,6 @@ local function listed()
   table.sort(found)
   return found
 end
-
-t.check('The language server keys are mapped', function()
-  local keys = { 'gd', '<leader>ci', '<leader>ct', '<leader>cR' }
-  -- These go to the language server without a list.
-  vim.list_extend(keys, { '<leader>ca', '<leader>cr', '<leader>cl', '<leader>cf' })
-  for _, key in ipairs(keys) do
-    t.eq('whether ' .. key .. ' is mapped', false, vim.fn.maparg(key, 'n') == '')
-  end
-  t.eq(
-    'whether <leader>ca is mapped for a selection',
-    false,
-    vim.fn.maparg('<leader>ca', 'x') == ''
-  )
-end)
-
-t.check('The old keys for symbols and references are gone', function()
-  for _, key in ipairs({ '<leader>fs', '<leader>fS', '<leader>fR' }) do
-    t.eq('what ' .. key .. ' is mapped to', '', vim.fn.maparg(key, 'n'))
-  end
-end)
 
 t.check('<leader>cR lists the references to the name under the cursor', function()
   open_lua_at(1, 'plugh')
@@ -597,4 +611,277 @@ t.check('No key that begins with gr goes to the language server', function()
   for _, key in ipairs({ 'gra', 'grd', 'gri', 'grn', 'grt', 'grx' }) do
     t.eq('what ' .. key .. ' is mapped to', '', vim.fn.maparg(key, 'n'))
   end
+end)
+
+-- What stays
+--
+-- Telescope took the place of a picker from mini.nvim, and three git lists
+-- went with that picker. What stood beside them is as it was: the text
+-- objects that the picker's companion module makes, and the git keys that
+-- open no list.
+
+t.files({
+  ['find/zork.txt'] = 'shelf:\n  cost 42 each\n  made of oak\nend\n',
+  -- A merge conflict, as git writes one with the diff3 conflict style.
+  ['find/clash.txt'] = table.concat({
+    'before',
+    '<<<<<<< HEAD',
+    'mine',
+    '||||||| base',
+    'old',
+    '=======',
+    'theirs',
+    '>>>>>>> branch',
+    'after',
+    '',
+  }, '\n'),
+  -- A file of a git repository beside the project. The checks make the
+  -- repository, with one commit by Zork that adds the file.
+  ['../grue/poem.txt'] = 'one\ntwo\nthree\n',
+  -- A stand-in for lazygit. It says in which directory it was started and
+  -- with which config file, and then runs until its terminal is closed. It
+  -- has no config of its own.
+  ['../grue-tools/lazygit'] = table.concat({
+    '#!/bin/sh',
+    'if [ "$1" = --print-config-dir ]; then',
+    '  echo /nowhere',
+    '  exit',
+    'fi',
+    'printf "in %s\\n" "$(basename "$(pwd -P)")"',
+    'printf "%s %s\\n" "$1" "${2##*/}"',
+    'read -r line',
+    '',
+  }, '\n'),
+})
+
+t.check('After a or i, B, D, I, L and N are text objects', function()
+  local buf = t.open('find/zork.txt')
+  local namespace = vim.api.nvim_create_namespace('check-find')
+  local diagnostic = { lnum = 1, col = 2, end_lnum = 1, end_col = 9, message = 'Too dear' }
+  vim.diagnostic.set(namespace, buf, { diagnostic })
+  t.cleanup(function()
+    vim.diagnostic.reset(namespace, buf)
+  end)
+  -- What is selected with the cursor on the 42: the number, the line
+  -- without and with its indent, the lines that are indented alike without
+  -- and with the lines around them, the diagnostic, the buffer.
+  local selected = {
+    iN = { '42' },
+    iL = { 'cost 42 each' },
+    aL = { '  cost 42 each' },
+    iI = { 'cost 42 each', '  made of oak' },
+    aI = { 'shelf:', '  cost 42 each', '  made of oak', 'end' },
+    iD = { 'cost 42' },
+    iB = { 'shelf:', '  cost 42 each', '  made of oak', 'end' },
+  }
+  for object, text in pairs(selected) do
+    vim.api.nvim_win_set_cursor(0, { 2, 7 })
+    type_keys('v' .. object)
+    local from, to = vim.fn.getpos('v'), vim.fn.getpos('.')
+    t.eq(
+      'what v' .. object .. ' selects',
+      text,
+      vim.fn.getregion(from, to, { type = vim.fn.mode() })
+    )
+    type_keys('<Esc>')
+  end
+end)
+
+t.check('A conflict is labelled, and the <leader>gc keys keep a part of it', function()
+  local buf = t.open('find/clash.txt')
+  -- The text at the end of a line that is not text of the file.
+  local labels = {}
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+    if mark[4].virt_text_pos == 'eol' then
+      labels[mark[2] + 1] = mark[4].virt_text[1][1]
+    end
+  end
+  t.eq('the labels', { [2] = ' (Current)', [4] = ' (Ancestor)', [8] = ' (Incoming)' }, labels)
+
+  local kept = {
+    ['<leader>gcc'] = { 'before', 'mine', 'after' },
+    ['<leader>gci'] = { 'before', 'theirs', 'after' },
+    ['<leader>gcb'] = { 'before', 'mine', 'theirs', 'after' },
+    ['<leader>gca'] = { 'before', 'old', 'after' },
+  }
+  for key, text in pairs(kept) do
+    vim.api.nvim_win_set_cursor(0, { 3, 0 })
+    type_keys(key)
+    t.eq('the text after ' .. key, text, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    -- The file as it is on disk again.
+    vim.cmd('silent edit!')
+  end
+end)
+
+-- The conflict keys that are mapped for this buffer alone.
+local function conflict_keys(buf)
+  local keys = {}
+  for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, 'n')) do
+    keys[#keys + 1] = map.lhs:match('^ (gc%a)$')
+  end
+  table.sort(keys)
+  return keys
+end
+
+t.check('Only a buffer with a conflict has the <leader>gc keys', function()
+  t.eq('the keys of a file without one', {}, conflict_keys(t.open('find/thud.txt')))
+  local keys = conflict_keys(t.open('find/clash.txt'))
+  t.eq('the keys of a file with one', { 'gca', 'gcb', 'gcc', 'gci' }, keys)
+end)
+
+-- Opens the file of the git repository, which the first call makes. Skips
+-- the check where there is no git.
+local function open_poem()
+  t.need('git')
+  local repo = t.path('../grue')
+  if not vim.uv.fs_stat(vim.fs.joinpath(repo, '.git')) then
+    for _, command in ipairs({
+      { 'init', '--quiet' },
+      { 'add', 'poem.txt' },
+      { 'commit', '--quiet', '--message', 'Add a poem' },
+    }) do
+      -- Plain git, whatever it is set up to do on this machine.
+      local plain = { 'git', '-c', 'user.name=Zork', '-c', 'user.email=zork@example.com' }
+      vim.list_extend(plain, { '-c', 'commit.gpgsign=false' })
+      local done = vim
+        .system(vim.list_extend(plain, command), {
+          cwd = repo,
+          text = true,
+          env = { GIT_CONFIG_GLOBAL = '/dev/null', GIT_CONFIG_SYSTEM = '/dev/null' },
+        })
+        :wait()
+      if done.code ~= 0 then
+        error(('git %s failed: %s'):format(command[1], done.stderr), 0)
+      end
+    end
+  end
+  -- The working directory follows the repository of the file. The checks
+  -- that come after need it to be the project again.
+  local project = vim.fn.getcwd()
+  t.cleanup(function()
+    vim.fn.chdir(project)
+  end)
+  local buf = t.open('../grue/poem.txt')
+  t.eq('the working directory', repo, vim.fn.getcwd)
+  return buf
+end
+
+-- The windows that are side by side, which leaves out the floats.
+local function splits()
+  return vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative == ''
+  end, vim.api.nvim_list_wins())
+end
+
+t.check('<leader>gb shows at the end of a line who changed it last', function()
+  local buf = open_poem()
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  type_keys('<leader>gb')
+  -- Between the two is how long ago it was.
+  t.eq('who changed the second line, and with which commit', { 'Zork', 'Add a poem' }, function()
+    local found = {}
+    local marks = vim.api.nvim_buf_get_extmarks(buf, -1, { 1, 0 }, { 1, -1 }, { details = true })
+    for _, mark in ipairs(marks) do
+      if mark[4].virt_text_pos == 'eol' then
+        found = { mark[4].virt_text[1][1]:match('^  (.-), .- · (.*)$') }
+      end
+    end
+    return found
+  end)
+end)
+
+t.check('<leader>gB shows beside the file who changed each line last', function()
+  open_poem()
+  local file = vim.api.nvim_get_current_win()
+  type_keys('<leader>gB')
+  t.cleanup(function()
+    vim.cmd('silent! only')
+  end)
+  -- A row is the commit's hash, its author and its date.
+  t.eq('who changed the three lines', { 'Zork', 'Zork', 'Zork' }, function()
+    local beside = vim.tbl_filter(function(win)
+      return win ~= file
+    end, splits())[1]
+    local rows = beside
+      and vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(beside), 0, -1, false)
+    return vim.tbl_map(function(row)
+      return row:match('^%x%x%x%x%x%x%x%x (.*) %d%d%d%d%-%d%d%-%d%d$')
+    end, rows or {})
+  end)
+  -- The key that shows it hides it.
+  type_keys('<leader>gB')
+  t.eq('the windows that are left', { file }, splits())
+end)
+
+t.check('<leader>go shows the line that git has above a changed line', function()
+  local buf = open_poem()
+  t.cleanup(function()
+    vim.api.nvim_buf_call(buf, function()
+      vim.cmd('silent edit!')
+    end)
+  end)
+  type_keys('ggcwuno<Esc>')
+  -- The lines that are drawn above the first line and are not text of the
+  -- file. They are drawn when the screen is, and here there is no screen.
+  local function above()
+    vim.cmd.redraw()
+    local lines = {}
+    local marks = vim.api.nvim_buf_get_extmarks(buf, -1, { 0, 0 }, { 0, -1 }, { details = true })
+    for _, mark in ipairs(marks) do
+      for _, line in ipairs(mark[4].virt_lines or {}) do
+        local text = vim.tbl_map(function(chunk)
+          return chunk[1]
+        end, line)
+        lines[#lines + 1] = vim.trim(table.concat(text))
+      end
+    end
+    return lines
+  end
+  type_keys('<leader>go')
+  t.eq('the lines above the changed line', { 'one' }, above)
+  type_keys('<leader>go')
+  t.eq('the lines above it once the overlay is off', {}, above)
+end)
+
+t.check('<leader>gs shows the history of the line under the cursor', function()
+  open_poem()
+  local file = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  type_keys('<leader>gs')
+  t.cleanup(function()
+    vim.api.nvim_set_current_win(file)
+    vim.cmd('silent! only')
+  end)
+  t.wait('a second window', function()
+    return #splits() == 2
+  end)
+  t.eq('the filetype of what it shows', 'git', vim.bo.filetype)
+  local shown = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  t.eq('whether the commit is shown', true, vim.list_contains(shown, '    Add a poem'))
+  t.eq('whether the line it added is shown', true, vim.list_contains(shown, '+two'))
+end)
+
+t.check('<leader>gg opens lazygit in a float, in the repository of the file', function()
+  open_poem()
+  local file = vim.api.nvim_get_current_win()
+  t.set(vim.env, 'PATH', t.path('../grue-tools') .. ':' .. vim.env.PATH)
+  type_keys('<leader>gg')
+  local float, terminal = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  t.cleanup(function()
+    if float ~= file and vim.api.nvim_win_is_valid(float) then
+      vim.api.nvim_win_close(float, true)
+    end
+  end)
+  t.eq('whether lazygit is in a float', true, vim.api.nvim_win_get_config(float).relative ~= '')
+  t.eq('what lazygit says', { 'in grue', '--use-config-file lazygit.yml' }, function()
+    return vim.tbl_filter(function(line)
+      return line ~= ''
+    end, vim.api.nvim_buf_get_lines(terminal, 0, -1, false))
+  end)
+  -- Closing the float by hand ends lazygit.
+  type_keys('<Cmd>close<CR>')
+  t.eq('the window that typing goes to', file, vim.api.nvim_get_current_win)
+  t.eq('whether lazygit is still running', false, function()
+    return vim.api.nvim_buf_is_valid(terminal)
+  end)
 end)

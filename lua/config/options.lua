@@ -11,7 +11,8 @@ o.signcolumn = 'yes:2'
 -- Appearance
 
 -- One border style for every floating window and for the completion menu.
--- Plugins that open floats (pickers, key hints, oil, LSP hover) follow it.
+-- Plugins that open floats (key hints, oil, LSP hover) follow it. Telescope
+-- draws a border of its own, which is rounded too.
 o.winborder = 'rounded'
 o.pumborder = 'rounded'
 o.pumheight = 12

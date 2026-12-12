@@ -85,14 +85,6 @@ require('onedarkpro').setup({
     PmenuSel = { bg = '${selection}' },
     PmenuBorder = { link = 'FloatBorder' },
 
-    -- Picker
-    MiniPickPrompt = { fg = '${fg}', bg = '${bg}', bold = true },
-    MiniPickPromptPrefix = { fg = '${blue}', bg = '${bg}' },
-    MiniPickPromptCaret = { fg = '${blue}', bg = '${bg}' },
-    MiniPickMatchCurrent = { bg = '${selection}' },
-    MiniPickMatchMarked = { link = 'DiffAdd' },
-    MiniPickMatchRanges = { fg = '${yellow}', bold = true },
-
     -- Telescope: its windows look like the other floats, and the selected
     -- row like the one in the completion menu.
     TelescopeNormal = { link = 'NormalFloat' },
@@ -250,7 +242,9 @@ require('mini.basics').setup({
 })
 -- Extra textobjects, used after `a` or `i`: B buffer, D diagnostic, I indent,
 -- L line, N number.
-local gen_ai_spec = require('mini.extra').gen_ai_spec
+local extra = require('mini.extra')
+extra.setup({})
+local gen_ai_spec = extra.gen_ai_spec
 require('mini.ai').setup({
   custom_textobjects = {
     B = gen_ai_spec.buffer(),
@@ -414,9 +408,9 @@ require('lualine').setup({
   extensions = {
     'oil',
     'quickfix',
-    -- The start screen and pickers show the mode only.
+    -- The start screen and the prompt of a Telescope list show the mode only.
     {
-      filetypes = { 'ministarter', 'minipick', 'TelescopePrompt' },
+      filetypes = { 'ministarter', 'TelescopePrompt' },
       sections = { lualine_a = { 'mode' } },
     },
   },
@@ -470,34 +464,10 @@ starter.setup({
   },
 })
 
--- Find
-
-local pick = require('mini.pick')
-pick.setup({
-  window = {
-    -- Centered on the screen.
-    config = function()
-      local height = math.floor(0.618 * vim.o.lines)
-      local width = math.floor(0.618 * vim.o.columns)
-      return {
-        anchor = 'NW',
-        height = height,
-        width = width,
-        row = math.floor(0.5 * (vim.o.lines - height)),
-        col = math.floor(0.5 * (vim.o.columns - width)),
-      }
-    end,
-    prompt_prefix = '\u{f002} ', -- magnifying glass
-  },
-})
-local extra = require('mini.extra')
-extra.setup({})
-
 -- Search
 
 -- A menu that asks to choose one thing, such as the code actions, opens as a
--- small Telescope dropdown. Setting up mini.pick claims these menus too, so
--- this comes after it.
+-- small Telescope dropdown.
 require('telescope').setup({
   extensions = { ['ui-select'] = { require('telescope.themes').get_dropdown() } },
 })
@@ -596,7 +566,6 @@ clue.setup({
   clues = {
     { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
     { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
-    { mode = 'n', keys = '<Leader>f', desc = '+Find' },
     { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
     { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
     clue.gen_clues.square_brackets(),
