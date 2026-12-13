@@ -278,10 +278,23 @@ local function must_not_fix(path)
   t.eq('the number of times the linter was run for ' .. path, runs, #fix_runs())
 end
 
+-- On a fresh setup Mason can finish installing tools while a fix runs.
+-- Installer progress cannot signal that the linter has finished. Keep
+-- installation errors and all other unexpected notifications visible.
+local function fix_notifications()
+  local notified = t.notified()
+  return function()
+    return vim.tbl_filter(function(message)
+      return not message:match('^[%w._%-]+: installing$')
+        and not message:match('^[%w._%-]+: successfully installed$')
+    end, notified())
+  end
+end
+
 -- Types the format key, and fails unless one notification follows, with
 -- `text` in it.
 local function must_say_after_format_key(text)
-  local said = t.notified()
+  local said = fix_notifications()
   press_format_key()
   t.wait('a notification', function()
     return #said() > 0
@@ -330,7 +343,7 @@ end)
 
 t.check('The format key shows an Ansible file as ansible-lint fixed it', function()
   local buf = open('shown')
-  local said = t.notified()
+  local said = fix_notifications()
   press_format_key()
   must_show(buf, fixed)
   t.eq('whether the buffer has unsaved changes', false, vim.bo[buf].modified)
@@ -441,7 +454,7 @@ end)
 
 t.check('What is typed while ansible-lint runs is kept', function()
   local buf = open('typing')
-  local said = t.notified()
+  local said = fix_notifications()
   press_format_key()
   -- Typed before Neovim has had the time to hear from the linter.
   type_valkey(buf)
@@ -470,7 +483,7 @@ t.check('A save during an Ansible fix keeps the new edits for a later write', fu
   t.cleanup(function()
     vim.fn.delete(hold)
   end)
-  local said = t.notified()
+  local said = fix_notifications()
   press_format_key()
   t.wait('the linter to read the old text', function()
     return vim.uv.fs_stat(file .. '.run.1')
@@ -493,7 +506,7 @@ end)
 
 t.check('A file that is closed while ansible-lint runs is fixed without a message', function()
   local buf = open('closed')
-  local said = t.notified()
+  local said = fix_notifications()
   -- What `:messages` shows, which is where an error ends up that nobody
   -- asked for.
   local function messages()
@@ -544,7 +557,7 @@ end)
 
 t.check('The format key says nothing when ansible-lint leaves a finding', function()
   local buf = open('upgrade')
-  local said = t.notified()
+  local said = fix_notifications()
   press_format_key()
 
   -- What the linter can fix is fixed, and what it cannot is still there.
@@ -714,7 +727,7 @@ t.check('ansible-lint itself names a module in full, and one undo takes that bac
   local home = t.path('../fix-real-home')
   t.set(vim.env, 'ANSIBLE_HOME', home)
   local buf = t.open('../fix-real/site.yml')
-  local said = t.notified()
+  local said = fix_notifications()
   type_valkey(buf)
   local before = lines(buf)
   press_format_key()
