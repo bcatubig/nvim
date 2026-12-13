@@ -4,9 +4,10 @@ Open a `.tf` file, including an empty one. Press `\a` to browse the module,
 `\M` to find another module in the checkout, and `Space c d` on a resource to
 read its documentation. Use `K` for the language server's hover information.
 
-Mason installs `terraform-ls`, TFLint and Trivy. Supply HashiCorp's `terraform`
-on PATH, optionally through your project version manager. Use `:Mason` to check
-installation progress.
+Mason installs `terraform-ls`, TFLint, Trivy and Prettier. Install Node.js 24
+or newer with npm for Prettier. Put HashiCorp's `terraform` on PATH for HCL
+formatting and provider schemas, optionally through your project version
+manager. Use `:Mason` to check installation progress.
 
 ## Checks and setup
 
@@ -15,10 +16,9 @@ when a module has a `.terraform/` directory or initialization succeeded in
 this session. A checked-in lock file alone doesn't trigger validation.
 Use `Space s d` to see diagnostics across files.
 
-Commands run in the current file's module. A test in `tests/` belongs to the
-parent module. Nested examples have their own working directories. TFLint
-looks for the closest `.tflint.hcl` up to the Git root. Trivy uses the same
-search for `trivy.yaml` and `.trivyignore`.
+Commands run in the current file's module. Nested examples have their own
+working directories. TFLint looks for the closest `.tflint.hcl` up to the
+Git root. Trivy uses the same search for `trivy.yaml` and `.trivyignore`.
 
 | Keys | Command | Action |
 | --- | --- | --- |
@@ -59,31 +59,15 @@ paths and are cached in memory. Provider lookups read HCL and JSON declarations
 and prefer the lock file version. For private providers, the shortcut opens
 the language reference instead.
 
-## Tests
+## Editing tests and mocks
 
-**Terraform tests can create real infrastructure.** Read the file before
-running it. The nearest test shortcut runs the entire containing file.
-A run without a `command` defaults to apply. Neovim asks for confirmation
-unless it identifies only explicit plans or can verify provider mocking.
-Ambiguous JSON, including duplicate keys, requires confirmation. A plan can
-still read data from providers.
+Open `.tftest.hcl` and `.tfmock.hcl` files to edit them with HCL highlighting
+and `terraform fmt`. Their JSON equivalents use JSON highlighting and
+Prettier. Saving either format schedules TFLint for the module. Files directly
+inside `tests/` belong to the parent module.
 
-Selecting `tests/` in the summary runs its files together, excluding tests
-in the module root. The module shortcut includes both locations. Rerunning
-either scope checks the saved files again before passing their paths to
-Terraform.
-
-| Keys | Action |
-| --- | --- |
-| `Space t t`, `Space t f` | Run the containing test file |
-| `Space t p` | Run the module's tests |
-| `Space t l` | Recheck and rerun the previous scope |
-| `Space t s`, `Space t o` | Toggle the summary or inspect output |
-| `Space t x` | Request interruption and allow Terraform to clean up |
-
-Keep Neovim open until cleanup finishes. Check the output for resources that
-Terraform could not remove. Use the terminal or CI for deployment and state
-operations.
+Use `\T` to jump to a test file or run block. Run tests from a terminal or CI.
+Opening, editing and saving these files never starts a test.
 
 ## Sensitive files
 

@@ -54,20 +54,6 @@ local function commands(buf)
   command('<leader>cD', 'DocsBrowser', 'Open Terraform documentation in browser', function()
     require('config.terraform.docs').open(true)
   end)
-
-  for _, entry in ipairs({
-    { 't', '', 'Run nearest Terraform test (whole file)' },
-    { 'f', 'File', 'Run Terraform test file' },
-    { 'p', 'Module', 'Run module tests' },
-    { 'l', 'Last', 'Rerun last Terraform tests' },
-    { 'o', 'Output', 'Show Terraform test output' },
-    { 's', 'Summary', 'Toggle test summary' },
-    { 'x', 'Stop', 'Interrupt Terraform tests and allow cleanup' },
-  }) do
-    command('<leader>t' .. entry[1], 'Test' .. entry[2], entry[3], function()
-      require('config.terraform.test').action(entry[2], api.nvim_buf_get_name(buf))
-    end)
-  end
 end
 
 local function protect(buf, kind)

@@ -142,7 +142,7 @@ local function ended()
   return not stopped and (exit_message() ~= nil or not panel('dapui_console'))
 end
 
--- Takes Neovim to the project of the program and the tests, where it stays
+-- Takes Neovim to the project of the program, where it stays
 -- until the check ends. The debugger takes the interpreter from a `.venv` in
 -- the working directory and, failing that, from a `.venv` in the root of any
 -- language server that is running. The project of the other checks has a
@@ -193,6 +193,7 @@ local function start(line)
   t.eq('the line the program is stopped at', { line }, function()
     return t.signs(buf).DapStopped
   end)
+  t.eq('doctest target', false, vim.list_contains(offered, 'file:doctest'))
   return buf
 end
 

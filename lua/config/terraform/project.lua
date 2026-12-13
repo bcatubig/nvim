@@ -92,12 +92,10 @@ function M.modified(root)
   end
 end
 
-function M.read(path, disk)
-  if not disk then
-    local buf = vim.fn.bufnr(path)
-    if buf > 0 and api.nvim_buf_is_loaded(buf) then
-      return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-    end
+function M.read(path)
+  local buf = vim.fn.bufnr(path)
+  if buf > 0 and api.nvim_buf_is_loaded(buf) then
+    return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   end
   local file = io.open(path, 'r')
   if file then
@@ -108,8 +106,7 @@ function M.read(path, disk)
 end
 
 -- Terraform only discovers direct children of the module and tests/.
--- Never apply ignore rules to the list used for test safety decisions.
-function M.files(root, kind, disk)
+function M.files(root, kind)
   local files = {}
   local function add(path)
     local name = vim.fs.basename(path)
@@ -133,11 +130,9 @@ function M.files(root, kind, disk)
   if kind == 'test' then
     scan(root .. '/tests')
   end
-  if not disk then
-    for _, buf in ipairs(api.nvim_list_bufs()) do
-      if api.nvim_buf_is_loaded(buf) then
-        add(api.nvim_buf_get_name(buf))
-      end
+  for _, buf in ipairs(api.nvim_list_bufs()) do
+    if api.nvim_buf_is_loaded(buf) then
+      add(api.nvim_buf_get_name(buf))
     end
   end
   local paths = vim.tbl_keys(files)

@@ -75,7 +75,7 @@ local function json(root, src)
             valid = false
           else
             -- Keep every block for navigation, but flag ambiguous objects
-            -- so they cannot authorize a test or a Registry request.
+            -- so they cannot authorize a Registry request.
             if seen[name] then
               valid = false
             end
@@ -90,9 +90,6 @@ local function json(root, src)
   end
   local function body(kind, node, pair, names)
     local attrs, children = {}, {}
-    if kind == 'run' and node:type() ~= 'object' then
-      valid = false
-    end
     walk(node, function(name, value, entry)
       if kind == 'terraform' and name == 'required_providers' then
         table.insert(children, body(name, value, entry, {}))
@@ -158,8 +155,8 @@ function M.provider_source(attr, src)
   return source
 end
 
-function M.parse(path, disk)
-  local src = project.read(path, disk)
+function M.parse(path)
+  local src = project.read(path)
   if not src then
     return {}, false
   end

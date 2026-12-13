@@ -59,6 +59,8 @@ t.check('Starting a Go program stops at a breakpoint, with the panels open', fun
   t.eq('the signs of the debugger', { DapBreakpoint = { 10 }, DapStopped = { 10 } }, function()
     return t.signs(buf)
   end)
+  t.eq('file test target', false, vim.list_contains(offered, 'Debug test'))
+  t.eq('module test target', false, vim.list_contains(offered, 'Debug test (go.mod)'))
   local shown = vim.iter(vim.api.nvim_tabpage_list_wins(0)):any(function(win)
     return vim.bo[vim.api.nvim_win_get_buf(win)].filetype == 'dapui_scopes'
   end)

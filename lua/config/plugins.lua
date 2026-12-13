@@ -816,18 +816,6 @@ do
 end
 
 -- ============================================================
--- Testing
--- ============================================================
-do
-  -- Set up in test.lua. neotest needs nvim-nio, which "Debugging" adds, and
-  -- neotest-golang needs plenary, which "Libraries" adds.
-  vim.pack.add({
-    gh('nvim-neotest/neotest'),
-    gh('fredrikaverpil/neotest-golang'),
-  })
-end
-
--- ============================================================
 -- Key hints
 -- ============================================================
 do
@@ -854,7 +842,6 @@ do
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
-      { mode = 'n', keys = '<Leader>t', desc = '+Test' },
       { mode = 'n', keys = '<Leader>w', desc = '+Web' },
       -- During a debug session the key hints stay on the debug keys after a
       -- step key, so that the next step is a single key. `<Esc>` leaves them,

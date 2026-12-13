@@ -12,9 +12,15 @@ require('dap-python').setup('debugpy-adapter')
 require('config.web.debug')
 
 -- Every Go session runs through the delve that Mason installed, as `dlv`.
--- The start key offers the package of the current file, with or without
--- arguments, its tests, and a running process to attach to.
 require('dap-go').setup()
+
+-- Both adapters include test runners in the start menu by default.
+dap.configurations.go = vim.tbl_filter(function(target)
+  return target.mode ~= 'test'
+end, dap.configurations.go)
+dap.configurations.python = vim.tbl_filter(function(target)
+  return target.module ~= 'doctest'
+end, dap.configurations.python)
 
 -- The panels: variables, breakpoints, the call stack and watches at the left,
 -- a REPL and the program's output at the bottom. They open when a session
