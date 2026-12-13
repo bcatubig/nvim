@@ -84,6 +84,26 @@ headers are installed. For project headers, check relative include paths
 against the command's working directory and prepare generated files in the
 terminal. Neovim doesn't run a build or create a database or symlink.
 
+## clang-tidy while editing
+
+clangd runs selected checks in C sources and keeps its default strict filter
+for fast checks. The installed version determines which checks run.
+
+| Check | What it looks for |
+| --- | --- |
+| `bugprone-macro-parentheses` | Unprotected macro arguments or expressions |
+| `bugprone-sizeof-expression` | Suspicious sizes in allocations and other expressions |
+| `bugprone-suspicious-memset-usage` | Mistaken byte values or lengths |
+| `cert-msc30-c` | Reliance on the weak randomness of `rand()` |
+| `portability-simd-intrinsics` | Architecture-specific SIMD calls with portable alternatives |
+| `readability-redundant-control-flow` | Unneeded jumps or returns |
+
+A project `.clang-tidy` or `ClangTidy` section in an ancestor `.clangd` or
+your clangd user config takes over check selection. clangd sees a temporary
+copy of your user config with editor defaults for `.c` files only. This
+keeps C++ and headers of uncertain language on their own policies.
+Restart clangd after changing these files. Saving runs no separate linter.
+
 ## Analyzing a source
 
 Save a `.c` file and run `:CAnalyze` for a deeper check with Clang Static
