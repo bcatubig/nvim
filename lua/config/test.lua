@@ -10,11 +10,61 @@ local neotest = require('neotest')
 -- Run uncached, without the adapter's default -race (requires a C compiler).
 local test_args = { '-v', '-count=1' }
 
--- The Go adapter runs a directory recursively. Keep its result processing
--- but run just the package in its working directory.
-local function run_package(spec)
-  spec.command = { 'go', 'test', '-json', '.', unpack(test_args) }
-  return require('neotest.client.strategies.integrated')(spec)
+local golang = require('neotest-golang')({ go_test_args = test_args })
+local go = vim.tbl_extend('force', {}, golang)
+
+-- The integrated terminal writes chunks asynchronously. Out-of-order
+-- chunks can split a Go JSON event and silently lose a passing test or
+-- its diagnostic. Feed the adapter a single ordered batch at completion.
+local function run_go(spec)
+  local nio = require('nio')
+  nio.scheduler()
+  local done = nio.control.future()
+  local output = vim.fn.tempname()
+  local job = vim.system(
+    spec.command,
+    { cwd = spec.cwd, env = spec.env, text = true },
+    vim.schedule_wrap(done.set)
+  )
+  return {
+    output = function()
+      return output
+    end,
+    is_complete = done.is_set,
+    stop = function()
+      job:kill(2)
+    end,
+    attach = function()
+      vim.notify('Open Go test output when the run finishes')
+    end,
+    result = function()
+      local result = done.wait()
+      local lines =
+        vim.split(result.stdout .. '\n' .. result.stderr, '\n', { plain = true, trimempty = true })
+      vim.fn.writefile(lines, output)
+      local parse = spec.context.parse_output(function()
+        return lines
+      end)
+      parse()
+      return result.code
+    end,
+  }
+end
+
+function go.build_spec(args)
+  local spec = golang.build_spec(args)
+  if not spec or args.strategy ~= 'integrated' then
+    return spec
+  end
+  if args.go_package then
+    -- The adapter would otherwise include all child packages.
+    spec.command = { 'go', 'test', '-json', '.', unpack(test_args) }
+  end
+  if spec.stream and (args.go_package or args.tree:data().type == 'test') then
+    spec.context.parse_output, spec.stream = spec.stream, nil
+    spec.strategy = run_go
+  end
+  return spec
 end
 
 -- Limit the expected results too. Otherwise neotest marks tests in child
@@ -46,13 +96,13 @@ local function package_consumer(client)
     local package_tree = require('neotest.types').Tree.from_list(files, function(pos)
       return pos.id
     end)
-    client:run_tree(package_tree, { adapter = adapter, strategy = run_package })
+    client:run_tree(package_tree, { adapter = adapter, go_package = true })
   end, 1)
 end
 
 local terraform = require('config.terraform.test')
 neotest.setup({
-  adapters = { require('neotest-golang')({ go_test_args = test_args }), terraform.adapter },
+  adapters = { go, terraform.adapter },
   consumers = { go_package = package_consumer, terraform = terraform.consumer },
 })
 
