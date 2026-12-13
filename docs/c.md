@@ -27,10 +27,15 @@ default dialect and extensions. Projects can choose a different standard.
 | `Space c R`, `Space c r` | List references or rename a symbol |
 | `gO`, `gW` | List document symbols or search workspace symbols |
 | `Space c a` | Choose a code action |
+| `Space c h` | Switch between a source and its header |
 | `\t` | Show or hide inlay hints such as argument names |
 
 For a declaration, use `:lua vim.lsp.buf.declaration()` where supported.
 Allow time for clangd to index a project before searching across files.
+
+Use `Space c h` while clangd is attached to a C or C++ buffer. It can
+find a matching file in a separate directory. If clangd can't identify a
+counterpart, Neovim displays a message and leaves the current file open.
 
 ### Header insertion
 

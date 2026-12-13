@@ -52,6 +52,32 @@ vim.api.nvim_create_autocmd('LspAttach', {
   end,
 })
 
+vim.api.nvim_create_autocmd({ 'LspAttach', 'LspDetach' }, {
+  group = group,
+  desc = 'Switch between source and header while clangd is attached',
+  callback = function(ev)
+    local client = vim.lsp.get_client_by_id(ev.data.client_id)
+    if not client or client.name ~= 'clangd' then
+      return
+    end
+    local key = '<leader>ch'
+    local command = '<Cmd>LspClangdSwitchSourceHeader<CR>'
+    if ev.event == 'LspDetach' then
+      vim.api.nvim_buf_call(ev.buf, function()
+        local mapping = vim.fn.maparg(key, 'n', false, true)
+        if mapping.buffer == 1 and mapping.rhs == command then
+          vim.keymap.del('n', key, { buffer = ev.buf })
+        end
+      end)
+    elseif vim.bo[ev.buf].filetype == 'c' or vim.bo[ev.buf].filetype == 'cpp' then
+      vim.keymap.set('n', key, command, {
+        buffer = ev.buf,
+        desc = 'Switch source and header',
+      })
+    end
+  end,
+})
+
 -- Saving a file sorts its imports here, and then formats it: conform does
 -- that, and is set up in plugins.lua after these, so that it runs after them.
 -- `\f` turns both off: see keymaps.lua.
