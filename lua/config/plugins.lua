@@ -202,6 +202,7 @@ do
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.
+      'clang-format',
       'shfmt',
       'taplo',
       { 'prettier', condition = when_on_path('npm') },
@@ -220,12 +221,15 @@ do
   -- program named for it. Any other filetype is formatted by its language
   -- server, where it has one that formats: Lua, Python and Go have.
   --
-  -- Mason installs prettier, shfmt and taplo. A project that has a prettier
-  -- of its own in node_modules gets that one. `terraform` is the system's, so
+  -- Mason installs clang-format, prettier, shfmt and taplo. A project with
+  -- its own prettier in node_modules gets that one. `terraform` is the system's, so
   -- that a file is formatted by the version its project is run with. Where a
   -- program is missing, conform says so once and the file is saved as it is.
   require('conform').setup({
     formatters_by_ft = {
+      -- A missing formatter must not let clangd reformat with its own defaults.
+      c = { 'clang-format', lsp_format = 'never' },
+      cpp = { 'clang-format', lsp_format = 'never' },
       -- Ansible files too: their filetype is `yaml.ansible`.
       yaml = { 'prettier' },
       markdown = { 'prettier' },
@@ -260,6 +264,19 @@ do
       end,
     },
     formatters = {
+      ['clang-format'] = {
+        prepend_args = function(_, ctx)
+          -- Let clang-format resolve project styles, including inherited ones.
+          if vim.bo[ctx.buf].filetype == 'cpp' then
+            return { '--fallback-style=none' }
+          end
+          if vim.fs.root(ctx.filename, { '.clang-format', '_clang-format' }) then
+            return {}
+          end
+          local style = vim.fs.joinpath(vim.fn.stdpath('config'), 'lua/config/c/clang-format.yaml')
+          return { '--style=file:' .. style }
+        end,
+      },
       terraform_fmt = {
         cwd = function(_, ctx)
           local project = require('config.terraform.project')

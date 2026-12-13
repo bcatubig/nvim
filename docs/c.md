@@ -105,6 +105,26 @@ target flags. It ignores build commands, compiler plugins, output options
 and unrecognized driver flags. The system Clang and clangd may differ on
 compiler-specific extensions. Analysis never runs on save.
 
+## Memory and resource snippets
+
+| Prefixes | Expansion |
+| --- | --- |
+| `malloc`, `calloc`, `realloc` | An allocation expression without a trailing semicolon |
+| `mallocc`, `callocc`, `reallocc` | An allocation with a `NULL` check and an editable failure action |
+| `openfd`, `closefd`, `fopenc` | Open or close a descriptor, or open a stream, and check for failure |
+| `getopt` | Parse short options with a loop and a switch |
+| `perror`, `errcheck`, `nullcheck` | Report an error or check a return value |
+| `cleanup` | A cleanup label, release action and return statement |
+
+Validate the count before allocating. It must be positive and the byte count
+must fit in `size_t`. Use `reallocc` to keep the original pointer on failure.
+It stores the result in a temporary pointer and assigns it back on success.
+
+Add the required headers and adapt each failure action to your function.
+Initialise resources before any jump to cleanup and release only what you
+own. Pair descriptors with `close`, streams with `fclose` and allocations
+with `free`. The descriptor and option snippets use POSIX APIs.
+
 ## Make and CMake
 
 Tree-sitter highlights and folds Makefiles, `.mk` files, `CMakeLists.txt` and
@@ -117,6 +137,22 @@ Makefiles and `.mk` files an `indent_style = tab` exception.
 
 Run Make, CMake, tests and programs in your terminal. Editing and saving a
 build file leaves the build alone.
+
+## Formatting
+
+Conform runs Mason’s standalone `clang-format` on save. Toggle that behaviour
+with `\f`. Press `Space c f` to format the buffer without writing it, even
+when automatic formatting is off.
+
+The nearest `.clang-format` or `_clang-format` controls C and C++ formatting.
+With neither file, C uses [the fallback style](../lua/config/c/clang-format.yaml)
+and C++ stays unchanged. The C style uses four spaces and a 100-column limit.
+Function braces start on a new line, control braces stay attached, pointer
+stars sit by the name, and include order stays intact.
+
+If Conform reports an unavailable formatter, saving still works. Check
+`:echo exepath('clang-format')` and reinstall it with `:MasonInstall clang-format`
+if missing.
 
 ## Indenting C
 
