@@ -192,7 +192,7 @@ end)
 t.check('The keys beside them that open no list are mapped', function()
   -- These go to the language server. The git keys that open no list are in
   -- check/git.lua.
-  must_be_mapped('n', { '<leader>ca', '<leader>cr', '<leader>cl', '<leader>cf' })
+  must_be_mapped('n', { '<leader>ca', '<leader>cr', '<leader>cf' })
   must_be_mapped('x', { '<leader>ca' })
 end)
 

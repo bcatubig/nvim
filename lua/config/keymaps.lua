@@ -12,7 +12,6 @@ map('n', '<C-u>', '<C-u>zz', { desc = 'Scroll up half a page and center' })
 -- a buffer that has a language server.
 map({ 'n', 'x' }, '<leader>ca', vim.lsp.buf.code_action, { desc = 'Code action' })
 map('n', '<leader>cr', vim.lsp.buf.rename, { desc = 'Rename symbol' })
-map('n', '<leader>cl', vim.lsp.codelens.run, { desc = 'Run code lens' })
 map('n', '<leader>ci', '<Cmd>Telescope lsp_implementations<CR>', { desc = 'Go to implementation' })
 map(
   'n',

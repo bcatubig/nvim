@@ -827,7 +827,6 @@ do
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
-      { mode = 'n', keys = '<Leader>w', desc = '+Web' },
       clue.gen_clues.square_brackets(),
       clue.gen_clues.builtin_completion(),
       clue.gen_clues.g(),

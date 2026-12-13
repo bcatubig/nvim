@@ -26,23 +26,28 @@ function M.template_type(file)
   return templates[ending], ending
 end
 
-M.scripts = { 'javascript', 'typescript', 'javascriptreact', 'typescriptreact' }
-
 local group = api.nvim_create_augroup('config.web', { clear = true })
 
 function M.setup()
   tools.install()
   local edit = require('config.web.edit')
-  local preview = require('config.web.preview')
-  preview.setup(group)
 
   api.nvim_create_autocmd('FileType', {
     group = group,
-    pattern = vim.list_extend({ 'html', 'css', 'scss', 'less', 'jinja' }, M.scripts),
+    pattern = {
+      'html',
+      'css',
+      'scss',
+      'less',
+      'jinja',
+      'javascript',
+      'typescript',
+      'javascriptreact',
+      'typescriptreact',
+    },
     callback = function(ev)
       local ft, buf = ev.match, ev.buf
-      local template = ft == 'jinja'
-      if template then
+      if ft == 'jinja' then
         ft = M.template_type(ev.file)
         if not ft then
           return
@@ -62,29 +67,6 @@ function M.setup()
       if ft ~= 'less' then
         vim.b[buf].miniai_config = { custom_textobjects = { x = edit.block } }
       end
-      if template then
-        return
-      end
-      if vim.list_contains(M.scripts, ft) then
-        vim.keymap.set(
-          'n',
-          '<leader>rr',
-          require('config.web.run').run,
-          { buffer = buf, desc = 'Run current script' }
-        )
-      end
-      vim.keymap.set(
-        'n',
-        '<leader>wp',
-        '<Cmd>WebPreview<CR>',
-        { buffer = buf, desc = 'Preview website' }
-      )
-      vim.keymap.set(
-        'n',
-        '<leader>ws',
-        '<Cmd>WebPreviewStop<CR>',
-        { buffer = buf, desc = 'Stop web preview' }
-      )
     end,
   })
 

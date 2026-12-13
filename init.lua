@@ -24,4 +24,3 @@ require('config.git')
 -- For one server Neovim reads this config's lsp/ first, nvim-lspconfig's file
 -- next and after/lsp/ last, and a later file wins wherever two set the same
 -- thing. So a file in lsp/ cannot change what nvim-lspconfig sets.
-vim.lsp.codelens.enable()

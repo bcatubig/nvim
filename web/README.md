@@ -1,8 +1,8 @@
 # Editing web files
 
-Open a saved HTML file and press `Space w p` to preview it in your default
-browser. Save the HTML, a script, or a stylesheet in the same site to reload
-the page. Press `Space w s` when you're done.
+In an HTML file, type `ul>li.item*3` in Insert mode and press `Ctrl-g e`.
+Emmet expands the abbreviation into a list with three items. Press `Tab`
+to move through the editable fields.
 
 | Keys | Action |
 | --- | --- |
@@ -13,42 +13,26 @@ the page. Press `Space w s` when you're done.
 | `Space c f` | Format with Prettier |
 | `\f` | Toggle formatting on save |
 | `Space c a` | Show code actions, including available lint fixes |
-| `Space r r` | Run the saved script in a terminal split |
-
-## Preview a site
-
-`:WebPreview` searches upward for the nearest `index.html` within the repository.
-It falls back to the current file's directory. Use `:WebPreview ./public` to
-select the document root yourself. The server opens the current HTML page
-under that root, or its index when invoked from a script or stylesheet.
-
-One preview runs at a time on a free loopback port. Choose a directory
-containing public assets. Other local applications can read served files.
-`:WebPreviewRestart` reopens the same page. `:WebPreviewStop` and quitting
-Neovim both stop the server.
 
 ## Tools and project settings
 
-Use Node.js 24 or newer with npm. On first launch, allow time for Mason
-and Tree-sitter to install the tools and parsers. Neovim installs Emmet,
-tsx and mrmime under its own data directory. Reopen files that were loaded
-before their parsers finished installing.
+Use Node.js 24 or newer with npm. Neovim installs Emmet in its own data
+directory. On first launch, allow time for Mason and Tree-sitter to install
+the tools and parsers. Reopen files loaded before their parsers finished
+installing.
 
-- JavaScript runs with Node. TypeScript runs with project-local tsx when
-  available, otherwise with Neovim's copy. JSX and TSX execution requires
-  a project-local tsx and a script that can run outside the browser.
 - JavaScript, JSX, TypeScript and TSX use TypeScript 7's native language
   server (`tsc --lsp`). A compatible project compiler takes precedence.
   Projects on older versions use Mason's native compiler for editing.
   Add `// @ts-check` to a JavaScript file or enable `checkJs` in your project
-  for type diagnostics. Running a script with tsx skips type checking.
+  for type diagnostics.
 - The project's Prettier takes precedence. ESLint and Stylelint activate for
   configured projects. Saving formats without applying lint fixes.
 - Tailwind support looks for a Tailwind config or a declared dependency.
   Inline swatches use the colors reported by the language servers.
 - HTML, JSX and TSX automatically close tags and rename matching tags.
   Web templates such as `index.html.j2` retain their Jinja filetype.
-  They use the embedded parsers for highlighting and editing. Format-on-save,
-  automatic tag edits and preview stay off for these templates.
+  They use the embedded parsers for highlighting and editing. Format-on-save
+  and automatic tag edits stay off for these templates.
 - Less uses Neovim's syntax highlighting, CSS language tooling, Emmet and
   Prettier. The Tree-sitter block selections require a supported parser.
