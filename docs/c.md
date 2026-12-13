@@ -105,6 +105,23 @@ target flags. It ignores build commands, compiler plugins, output options
 and unrecognized driver flags. The system Clang and clangd may differ on
 compiler-specific extensions. Analysis never runs on save.
 
+### Analyzing the selected build
+
+Run `:CAnalyzeProject` from a saved C buffer. Both commands use the same
+system Clang and clangd. Save the sources you want checked first. Project
+analysis needs a valid `compile_commands.json` because `compile_flags.txt`
+doesn't list the sources. Select a database as described above if clangd
+can't find it or reports the wrong build.
+
+The command checks one source at a time from that database, even where
+a nested directory has a different build. Repeated paths count once, using
+the command clangd selects for that file. C++ inputs are skipped, including
+`.c` files compiled as C++. Progress notifications identify the current source.
+Partial results mean some sources failed. Quickfix keeps the findings and
+available compiler errors. If all sources fail, inspect the first error
+in the notification and check the database paths and compiler options
+before rerunning.
+
 ## Memory and resource snippets
 
 | Prefixes | Expansion |

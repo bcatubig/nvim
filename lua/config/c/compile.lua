@@ -44,6 +44,7 @@ local plain = {
   '-m32',
   '-m64',
   '-ansi',
+  '-xc',
 }
 local joined = {
   '-D',
@@ -85,10 +86,15 @@ local function flags(argv)
   return inputs
 end
 
-function M.inspect(file, callback)
+function M.inspect(file, callback, database)
+  local cmd = { 'clangd', '--check=' .. file }
+  if database then
+    -- A nested .clangd may otherwise switch to a different build.
+    table.insert(cmd, '--compile-commands-dir=' .. vim.fs.dirname(database))
+  end
   local started, why = pcall(
     vim.system,
-    { 'clangd', '--check=' .. file },
+    cmd,
     { text = true },
     vim.schedule_wrap(function(result)
       -- A source with errors can still have a valid compile command.
@@ -103,16 +109,69 @@ function M.inspect(file, callback)
       then
         return callback(nil, 'Check the compilation database and clangd --check=' .. file)
       end
+      local loaded = log:match('Loaded compilation database from ([^\n]+)')
+      if database and (loaded ~= database or not log:find('Compile command from CDB', 1, true)) then
+        return callback(nil, 'Could not find the compile command in ' .. database)
+      end
+      -- The driver can compile a .c file as C++. Check its resolved input
+      -- language, including -x options and implicit driver defaults.
+      local language = log:match('internal %(cc1%) args are: [^\n]* %-x (%S+)')
+      if not language then
+        return callback(nil, 'Cannot determine the language. Check clangd --check=' .. file)
+      end
       callback({
         cwd = cwd,
         flags = inputs,
-        database = log:match('Loaded compilation database from ([^\n]+)'),
+        database = loaded,
+        is_c = language == 'c' or language == 'cpp-output',
       })
     end)
   )
   if not started then
     callback(nil, tostring(why))
   end
+end
+
+-- Enumerate files only. clangd reads each compile command, including quoted
+-- shell syntax in a "command" entry. No command in the database is executed.
+function M.sources(database)
+  if not database or vim.fs.basename(database) ~= 'compile_commands.json' then
+    return nil, 'Select compile_commands.json with CompileFlags.CompilationDatabase in .clangd'
+  end
+  local ok, entries = pcall(function()
+    return vim.json.decode(table.concat(vim.fn.readfile(database), '\n'))
+  end)
+  if not ok or not vim.islist(entries) then
+    return nil, 'Invalid compilation database: ' .. database
+  end
+  local files, seen = {}, {}
+  for _, entry in ipairs(entries) do
+    if
+      type(entry) ~= 'table'
+      or type(entry.file) ~= 'string'
+      or type(entry.directory) ~= 'string'
+    then
+      return nil, 'Invalid compilation entry in ' .. database
+    end
+    local file = entry.file
+    if file:sub(1, 1) ~= '/' then
+      file = vim.fs.joinpath(entry.directory, file)
+    end
+    file = vim.fs.normalize(file, { expand_env = false })
+    local command = entry.command
+    if not command and vim.islist(entry.arguments) then
+      local valid, joined_args = pcall(table.concat, entry.arguments, ' ')
+      command = valid and joined_args
+    end
+    if type(command) ~= 'string' or command == '' then
+      return nil, 'Missing compiler command in ' .. database
+    end
+    if (file:match('%.[ci]$') or command:match('%-x%s*c%f[%s%z]')) and not seen[file] then
+      table.insert(files, file)
+      seen[file] = true
+    end
+  end
+  return files
 end
 
 return M
