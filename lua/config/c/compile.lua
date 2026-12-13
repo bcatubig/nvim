@@ -1,5 +1,6 @@
 -- Ask the same clangd that handles editing to resolve the database, working
 -- directory and flags. This accounts for conditional .clangd fragments, too.
+local process = require('config.c.process')
 local M = {}
 
 -- clangd prints a space-separated argument list, double quoting and escaping
@@ -20,26 +21,43 @@ local command_line = space ^ 0 * peg.Ct((token * space ^ 0) ^ 0) * -peg.P(1)
 
 -- Only carry compilation inputs. Discard the driver itself and options such
 -- as -o, -MF, -Xclang and -fplugin that could write files or load code.
+-- An empty separator accepts -Ipath, '=' accepts --std=c11. Both also
+-- allow a separate argument. Other options take only the indicated form.
 local paired = {
-  '-D',
-  '-U',
-  '-I',
-  '-F',
-  '-isystem',
-  '-isysroot',
-  '-resource-dir',
-  '-iquote',
-  '-idirafter',
-  '-include',
-  '-imacros',
-  '-iframework',
-  '-target',
-  '--target',
-  '--sysroot',
-  '--std',
-  '-arch',
-  '-x',
+  ['-D'] = '',
+  ['-U'] = '',
+  ['-I'] = '',
+  ['-F'] = '',
+  ['-isystem'] = '',
+  ['-isysroot'] = '',
+  ['-iquote'] = '',
+  ['-resource-dir'] = '=',
+  ['--target'] = '=',
+  ['--sysroot'] = '=',
+  ['--std'] = '=',
+  ['-idirafter'] = true,
+  ['-include'] = true,
+  ['-imacros'] = true,
+  ['-iframework'] = true,
+  ['-target'] = true,
+  ['-arch'] = true,
+  ['-x'] = true,
 }
+local joined = {
+  '-std=',
+  '-march=',
+  '-mcpu=',
+  '-mtune=',
+  '-mabi=',
+  '-mmacosx-version-min=',
+  '-fvisibility=',
+}
+for option, separator in pairs(paired) do
+  if type(separator) == 'string' then
+    table.insert(joined, option .. separator)
+  end
+end
+
 local plain = {
   '-undef',
   '-pthread',
@@ -75,25 +93,6 @@ local plain = {
   '-m64',
   '-ansi',
   '-xc',
-}
-local joined = {
-  '-D',
-  '-U',
-  '-I',
-  '-F',
-  '-std=',
-  '--std=',
-  '-resource-dir=',
-  '-isystem',
-  '-iquote',
-  '--target=',
-  '--sysroot=',
-  '-march=',
-  '-mcpu=',
-  '-mtune=',
-  '-mabi=',
-  '-mmacosx-version-min=',
-  '-fvisibility=',
 }
 
 -- Skip only known build outputs, diagnostics and debug settings.
@@ -137,7 +136,7 @@ local function flags(argv)
   while i <= #argv and argv[i] ~= '--' do
     local flag = argv[i]
     local discard = vim.list_contains(output, flag)
-    if discard or vim.list_contains(paired, flag) then
+    if discard or paired[flag] then
       local value = argv[i + 1]
       if not value or value:find('^[@%-]') then
         return nil, 'Invalid value for ' .. flag
@@ -174,51 +173,47 @@ local function inspect(file, callback, database)
     -- A nested .clangd may otherwise switch to a different build.
     table.insert(cmd, '--compile-commands-dir=' .. vim.fs.dirname(database))
   end
-  local started, why = pcall(
-    vim.system,
-    cmd,
-    { text = true },
-    vim.schedule_wrap(function(result)
-      -- A source with errors can still have a valid compile command.
-      local log = result.stderr
-      local cwd, command = log:match('command [^\n]-is: %[(.-)%] ([^\n]+)')
-      local argv = command and arguments:match(command)
-      if
-        not argv
-        or vim.fn.isdirectory(cwd) == 0
-        or log:match('Failed to load compilation database')
-      then
-        return callback(nil, 'Check the compilation database and clangd --check=' .. file)
-      end
-      local loaded = log:match('Loaded compilation database from ([^\n]+)')
-      if database and (loaded ~= database or not log:find('Compile command from CDB', 1, true)) then
-        return callback(nil, 'Could not find the compile command in ' .. database)
-      end
-      -- The driver can compile a .c file as C++. Check its resolved input
-      -- language, including -x options and implicit driver defaults.
-      local language = log:match('internal %(cc1%) args are: [^\n]* %-x (%S+)')
-      if not language then
-        return callback(nil, 'Cannot determine the language. Check clangd --check=' .. file)
-      end
-      local inputs, unsupported = flags(argv)
-      local settings = {
-        unsupported = unsupported,
-        cwd = cwd,
-        flags = inputs,
-        database = loaded,
-        is_c = language == 'c' or language == 'cpp-output',
-      }
-      if not loaded and log:find('Generic fallback command', 1, true) then
-        return require('config.c.policy').check_fallback(file, log, function(err)
-          callback(settings, err)
-        end)
-      end
-      callback(settings)
-    end)
-  )
-  if not started then
-    callback(nil, tostring(why))
-  end
+  process(cmd, { text = true }, function(result, err)
+    if err then
+      return callback(nil, err)
+    end
+    -- A source with errors can still have a valid compile command.
+    local log = result.stderr
+    local cwd, command = log:match('command [^\n]-is: %[(.-)%] ([^\n]+)')
+    local argv = command and arguments:match(command)
+    if
+      not argv
+      or vim.fn.isdirectory(cwd) == 0
+      or log:match('Failed to load compilation database')
+    then
+      return callback(nil, 'Check the compilation database and clangd --check=' .. file)
+    end
+    local loaded = log:match('Loaded compilation database from ([^\n]+)')
+    if database and (loaded ~= database or not log:find('Compile command from CDB', 1, true)) then
+      return callback(nil, 'Could not find the compile command in ' .. database)
+    end
+    -- The driver can compile a .c file as C++. Check its resolved input
+    -- language, including -x options and implicit driver defaults.
+    local language = log:match('internal %(cc1%) args are: [^\n]* %-x (%S+)')
+    if not language then
+      return callback(nil, 'Cannot determine the language. Check clangd --check=' .. file)
+    end
+    local inputs, unsupported = flags(argv)
+    local settings = {
+      unsupported = unsupported,
+      cwd = cwd,
+      flags = inputs,
+      database = loaded,
+      inferred_from = log:match('Compile command inferred from ([^\n]+) is: %['),
+      is_c = language == 'c' or language == 'cpp-output',
+    }
+    if not loaded and log:find('Generic fallback command', 1, true) then
+      return require('config.c.policy').check_fallback(file, log, function(err)
+        callback(settings, err)
+      end)
+    end
+    callback(settings)
+  end)
 end
 
 local function original_arguments(entry)
@@ -256,7 +251,7 @@ end
 
 -- clangd can discard missing response files and collapse multiple -arch
 -- targets to the host. Check the original inputs before trusting its result.
-local function validate(entry)
+local function validate(entry, is_c)
   local arch
   local function check(argv, depth)
     if not argv then
@@ -265,7 +260,7 @@ local function validate(entry)
     for _, arg in ipairs(argv) do
       if type(arg) ~= 'string' then
         return 'Invalid compiler argument'
-      elseif arg == '-arch' then
+      elseif is_c and arg == '-arch' then
         if arch then
           return 'Unsupported multiple -arch flags. Select a single-architecture build'
         end
@@ -306,8 +301,9 @@ function M.inspect(file, callback, entry)
   local database = vim.fs.joinpath(dir, 'compile_commands.json')
   local function done(settings, err)
     vim.fn.delete(dir, 'rf')
-    if settings and settings.is_c then
-      err = validate(entry)
+    if settings then
+      -- A missing response file may contain -x c, even for a .cpp path.
+      err = validate(entry, settings.is_c)
     elseif err and not vim.uv.fs_stat(file) and missing_cpp(entry) then
       return callback({ is_c = false })
     end
@@ -321,6 +317,13 @@ function M.inspect(file, callback, entry)
     return done(nil, tostring(err))
   end
   inspect(file, done, database)
+end
+
+local function source_path(file, directory)
+  if file:sub(1, 1) ~= '/' then
+    file = vim.fs.joinpath(directory, file)
+  end
+  return vim.fs.normalize(file, { expand_env = false })
 end
 
 function M.units(database)
@@ -342,11 +345,7 @@ function M.units(database)
     then
       return nil, 'Invalid compilation entry in ' .. database
     end
-    local file = entry.file
-    if file:sub(1, 1) ~= '/' then
-      file = vim.fs.joinpath(entry.directory, file)
-    end
-    file = vim.fs.normalize(file, { expand_env = false })
+    local file = source_path(entry.file, entry.directory)
     if
       not (type(entry.command) == 'string' and entry.command:find('%S'))
       and not (
@@ -362,7 +361,8 @@ function M.units(database)
   return units
 end
 
-function M.input_error(file, database)
+function M.input_error(file, settings)
+  local database = settings.database
   if not database then
     return
   end
@@ -371,17 +371,21 @@ function M.input_error(file, database)
     if not ok then
       return 'Cannot read ' .. database
     end
-    return validate({ arguments = args, directory = vim.fs.dirname(database) })
+    return validate({ arguments = args, directory = vim.fs.dirname(database) }, settings.is_c)
   end
   local units, err = M.units(database)
   if not units then
     return err
   end
+  -- A file absent from the database can borrow a neighbour's command.
+  -- clangd reports that entry's original filename relative to its cwd.
+  local source = source_path(settings.inferred_from or file, settings.cwd)
   for _, unit in ipairs(units) do
-    if unit.file == file then
-      return validate(unit.entry)
+    if unit.file == source then
+      return validate(unit.entry, settings.is_c)
     end
   end
+  return 'Cannot verify the compile command for ' .. source .. ' in ' .. database
 end
 
 return M

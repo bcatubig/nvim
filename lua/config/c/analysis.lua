@@ -1,4 +1,5 @@
 local compile = require('config.c.compile')
+local process = require('config.c.process')
 local M = {}
 local running = false
 
@@ -27,21 +28,15 @@ local function analyze(file, settings, done)
     { 'clang', '--analyze', '-fno-color-diagnostics', '-fno-caret-diagnostics', '-o', '/dev/null' }
   vim.list_extend(cmd, settings.flags)
   vim.list_extend(cmd, { '--', file })
-  local started, why = pcall(
-    vim.system,
-    cmd,
-    { text = true, cwd = settings.cwd },
-    vim.schedule_wrap(function(result)
-      local err
-      if result.code ~= 0 or result.signal ~= 0 then
-        err = result.stderr:match('[^\n]+') or 'Clang exited with status ' .. result.code
-      end
-      done(diagnostics(result.stderr, settings.cwd), err)
-    end)
-  )
-  if not started then
-    done({}, tostring(why))
-  end
+  process(cmd, { text = true, cwd = settings.cwd }, function(result, err)
+    if err then
+      return done({}, err)
+    end
+    if result.code ~= 0 or result.signal ~= 0 then
+      err = result.stderr:match('[^\n]+') or 'Clang exited with status ' .. result.code
+    end
+    done(diagnostics(result.stderr, settings.cwd), err)
+  end)
 end
 
 local function finish(items, err, project)
@@ -136,12 +131,12 @@ local function run(project)
     if project then
       return analyze_project(settings.database)
     end
-    if not settings.is_c then
-      return finish({}, 'The selected command does not compile this source as C')
-    end
-    local problem = compile.input_error(file, settings.database)
+    local problem = compile.input_error(file, settings)
     if problem then
       return finish({}, problem)
+    end
+    if not settings.is_c then
+      return finish({}, 'The selected command does not compile this source as C')
     end
     analyze(file, settings, finish)
   end)

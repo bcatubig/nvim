@@ -13,14 +13,33 @@ t.files({
   [root .. '/single/sample.c'] = defect,
 })
 
-local function notified(messages, text)
-  t.wait(text, function()
+-- Each invocation gets its own notification history. Stop on failure too,
+-- so an unexpected error shows up immediately in the assertion.
+local function outcome(command, during)
+  local messages = t.notified()
+  vim.cmd(command)
+  if during then
+    during()
+  end
+  local result = t.wait(command .. ' result', function()
     for _, message in ipairs(messages()) do
-      if message:find(text, 1, true) then
-        return true
+      if
+        vim.startswith(message, command .. ': ')
+        or vim.startswith(message, 'C analysis ')
+        or vim.startswith(message, 'Project analysis: ')
+        or vim.startswith(message, 'Install clang')
+        or vim.startswith(message, 'Save and open a .c')
+      then
+        return message
       end
     end
   end)
+  return result, messages()
+end
+
+local function expect_error(command, text)
+  local result = outcome(command)
+  t.eq(result, true, result:find(text, 1, true) ~= nil)
 end
 
 -- Leave Conform's once-per-filetype missing-tool notice for c_format.lua.
@@ -33,10 +52,13 @@ t.check('CAnalyze finds a null dereference and clears quickfix after a repair', 
   t.need('clangd')
   t.need('clang')
   local buf = t.open(root .. '/single/sample.c')
-  local messages = t.notified()
-  vim.cmd.CAnalyze()
-  notified(messages, 'Analyzing')
-  notified(messages, '1 finding')
+  local result, messages = outcome('CAnalyze')
+  t.eq(
+    'progress',
+    true,
+    vim.list_contains(messages, 'Analyzing ' .. vim.api.nvim_buf_get_name(buf))
+  )
+  t.eq('one finding', 'CAnalyze: 1 finding', result)
   local entry = vim.fn.getqflist()[1]
   t.eq('the null dereference', true, entry.text:find('core.NullDereference', 1, true) ~= nil)
   vim.cmd('silent cfirst')
@@ -44,8 +66,7 @@ t.check('CAnalyze finds a null dereference and clears quickfix after a repair', 
   t.eq('the failing line', 4, vim.fn.line('.'))
   vim.api.nvim_buf_set_lines(buf, 2, 3, false, { '    if (value)' })
   save_source()
-  vim.cmd.CAnalyze()
-  notified(messages, 'no findings')
+  t.eq('clean run', 'CAnalyze: no findings', outcome('CAnalyze'))
   t.eq('the clean result', {}, vim.fn.getqflist())
 end)
 
@@ -88,9 +109,7 @@ t.check(
     t.need('clangd')
     t.need('clang')
     local buf = t.open(project .. '/source.c')
-    local messages = t.notified()
-    vim.cmd.CAnalyze()
-    notified(messages, '1 finding')
+    t.eq('configured source', 'CAnalyze: 1 finding', outcome('CAnalyze'))
     local entry = vim.fn.getqflist()[1]
     t.eq('the source', buf, entry.bufnr)
     t.eq('the null dereference', true, entry.text:find('core.NullDereference', 1, true) ~= nil)
@@ -121,13 +140,10 @@ t.check('CAnalyze distinguishes failed analysis and missing Clang from a clean r
   t.need('clangd')
   t.need('clang')
   t.open(root .. '/bad.c')
-  local messages = t.notified()
-  vim.cmd.CAnalyze()
-  notified(messages, 'analysis failed')
+  expect_error('CAnalyze', 'C analysis failed')
   t.eq('the compiler error', 'E', vim.fn.getqflist()[1].type)
   t.set(vim.env, 'PATH', t.path_without('clang'))
-  vim.cmd.CAnalyze()
-  notified(messages, 'Install clang')
+  expect_error('CAnalyze', 'Install clang')
 end)
 
 t.check('Only an explicit CAnalyze starts analysis and editing can continue', function()
@@ -143,14 +159,14 @@ t.check('Only an explicit CAnalyze starts analysis and editing can continue', fu
   save_source()
   t.idle()
   t.eq('analysis on save', 0, vim.fn.filereadable(vim.env.C_STARTED))
-  local messages = t.notified()
-  vim.cmd.CAnalyze()
-  t.eq('analysis on request', 1, function()
-    return vim.fn.filereadable(vim.env.C_STARTED)
+  local result = outcome('CAnalyze', function()
+    t.eq('analysis on request', 1, function()
+      return vim.fn.filereadable(vim.env.C_STARTED)
+    end)
+    vim.api.nvim_set_current_line('int changed;')
+    vim.fn.writefile({}, vim.env.C_READY)
   end)
-  vim.api.nvim_set_current_line('int changed;')
-  vim.fn.writefile({}, vim.env.C_READY)
-  notified(messages, 'no findings')
+  t.eq('completed analysis', 'CAnalyze: no findings', result)
   t.eq('the later edit', 'int changed;', vim.api.nvim_get_current_line())
 end)
 
@@ -192,9 +208,7 @@ t.check(
     t.need('clang')
     local a, b = repo .. '/first/a.c', repo .. '/second/b.c'
     t.open(a)
-    local messages = t.notified()
-    vim.cmd.CAnalyzeProject()
-    notified(messages, '2 findings')
+    t.eq('both sources', 'CAnalyzeProject: 2 findings', outcome('CAnalyzeProject'))
     vim.cmd('silent cfirst')
     t.eq('first source', t.path(a), vim.api.nvim_buf_get_name(0))
     vim.cmd('silent cnext')
@@ -202,15 +216,13 @@ t.check(
 
     t.open(a)
     vim.fn.writefile({ 'int broken = ;' }, t.path(b))
-    vim.cmd.CAnalyzeProject()
-    notified(messages, 'partial')
+    expect_error('CAnalyzeProject', 'partial results (1 error)')
     t.eq('error and finding', 2, #vim.fn.getqflist())
 
     vim.fn.writefile({ 'int repaired;' }, t.path(b))
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'int repaired;' })
     save_source()
-    vim.cmd.CAnalyzeProject()
-    notified(messages, 'no findings')
+    t.eq('clean result', 'CAnalyzeProject: no findings', outcome('CAnalyzeProject'))
     t.eq('clean project', {}, vim.fn.getqflist())
   end
 )
@@ -234,9 +246,7 @@ t.check('CAnalyzeProject explains missing and invalid databases and total failur
     failed = 'all sources failed',
   }) do
     t.open(root .. '/' .. scenario .. '/main.c')
-    local messages = t.notified()
-    vim.cmd.CAnalyzeProject()
-    notified(messages, text)
+    expect_error('CAnalyzeProject', text)
   end
 end)
 
@@ -256,9 +266,7 @@ t.check('CAnalyzeProject checks repeated source variants and explicit C language
   t.need('clangd')
   t.need('clang')
   t.open(variants .. '/shared.c')
-  local messages = t.notified()
-  vim.cmd.CAnalyzeProject()
-  notified(messages, 'CAnalyzeProject:')
+  t.eq('variants', 'CAnalyzeProject: 2 findings', outcome('CAnalyzeProject'))
   local sources = vim.tbl_map(function(item)
     return vim.fn.bufname(item.bufnr)
   end, vim.fn.getqflist())
@@ -283,9 +291,7 @@ local function guarded(name, flag, condition, shared)
       t.need('clangd')
       t.need('clang')
       t.open(dir .. '/main.c')
-      local messages = t.notified()
-      vim.cmd(command)
-      notified(messages, command .. ':')
+      t.eq('guarded defect', command .. ': 1 finding', outcome(command))
       local entry = vim.fn.getqflist()[1]
       t.eq(
         'null dereference',
@@ -314,9 +320,7 @@ for _, flag in ipairs({ '-fpack-struct=2', '-trigraphs' }) do
     t.need('clangd')
     t.need('clang')
     t.open(dir .. '/main.c')
-    local messages = t.notified()
-    vim.cmd.CAnalyze()
-    notified(messages, 'Unsupported analysis flag ' .. flag)
+    expect_error('CAnalyze', 'Unsupported analysis flag ' .. flag)
   end)
 end
 
@@ -332,25 +336,12 @@ t.files({
   }),
 })
 
-local function outcome(command)
-  local messages = t.notified()
-  vim.cmd(command)
-  return t.wait(command .. ' result', function()
-    for _, message in ipairs(messages()) do
-      if message:find(command .. ':', 1, true) or message:match('^%w+ analysis') then
-        return message
-      end
-    end
-  end)
-end
-
 t.check('Analysis reports incomplete coverage for a multi-architecture command', function()
   t.need('clangd')
   t.need('clang')
   t.open(universal .. '/main.c')
   for _, command in ipairs({ 'CAnalyzeProject', 'CAnalyze' }) do
-    local result = outcome(command)
-    t.eq(result, true, result:find('multiple -arch', 1, true) ~= nil)
+    expect_error(command, 'multiple -arch')
   end
 end)
 
@@ -371,8 +362,7 @@ t.check('Analysis requires response files relative to the compilation directory'
   t.need('clang')
   t.open(response .. '/main.c')
   for _, command in ipairs({ 'CAnalyzeProject', 'CAnalyze' }) do
-    local result = outcome(command)
-    t.eq(result, true, result:find('compiler flags.rsp', 1, true) ~= nil)
+    expect_error(command, 'compiler flags.rsp')
   end
   vim.fn.writefile({ '-DFEATURE' }, t.path(response .. '/compiler flags.rsp'))
   t.eq('restored build flags', 'CAnalyzeProject: 1 finding', outcome('CAnalyzeProject'))
@@ -422,8 +412,7 @@ t.check('Both analysis commands report a missing explicit database', function()
   t.parsers('yaml')
   t.open(selected .. '/unconditional/main.c')
   for _, command in ipairs({ 'CAnalyze', 'CAnalyzeProject' }) do
-    local result = outcome(command)
-    t.eq(result, true, result:find('missingbuild', 1, true) ~= nil)
+    expect_error(command, 'missingbuild')
   end
 end)
 
@@ -432,10 +421,124 @@ t.check('CAnalyze distinguishes a missing selected build from standalone sources
   t.need('clang')
   t.parsers('yaml')
   t.open(selected .. '/src/main.c')
-  local result = outcome('CAnalyze')
-  t.eq(result, true, result:find('out/debug', 1, true) ~= nil)
+  expect_error('CAnalyze', 'out/debug')
   for _, name in ipairs({ 'src/examples/demo.c', 'demo.c', 'src/standalone/demo.c' }) do
     t.open(selected .. '/' .. name)
     t.eq(name, 'CAnalyze: 1 finding', outcome('CAnalyze'))
   end
 end)
+
+local borrowed = root .. '/borrowed flags'
+t.files({
+  [borrowed .. '/new.c'] = '#ifdef FEATURE\n' .. defect .. '#endif\n',
+  [borrowed .. '/other file.c'] = 'int example;\n',
+  [borrowed .. '/compile_commands.json'] = vim.json.encode({
+    {
+      directory = t.path(borrowed),
+      file = 'other file.c',
+      arguments = { 'cc', '@flags.rsp', '-c', 'other file.c' },
+    },
+  }),
+})
+
+t.check('CAnalyze validates the command inferred for a new source', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(borrowed .. '/new.c')
+  expect_error('CAnalyze', 'Missing response file')
+  vim.fn.writefile({ '-DFEATURE' }, t.path(borrowed .. '/flags.rsp'))
+  t.eq('restored inferred flags', 'CAnalyze: 1 finding', outcome('CAnalyze'))
+end)
+
+local mixed = root .. '/mixed'
+t.files({
+  [mixed .. '/main.c'] = defect,
+  [mixed .. '/thing.cpp'] = '#ifdef FEATURE\n' .. defect .. '#endif\n',
+  [mixed .. '/compile_commands.json'] = vim.json.encode({
+    { directory = t.path(mixed), file = 'main.c', command = 'cc -c main.c' },
+    { directory = t.path(mixed), file = 'thing.cpp', command = 'cc @flags.rsp -c thing.cpp' },
+  }),
+})
+
+t.check('A missing response file can change the language of a project source', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(mixed .. '/main.c')
+  local result = outcome('CAnalyzeProject')
+  t.eq(result, true, result:find('partial results (1 error)', 1, true) ~= nil)
+  t.eq(result, true, result:find('Missing response file', 1, true) ~= nil)
+  t.eq('completed source', 1, #vim.fn.getqflist())
+  vim.fn.writefile({ '-x c -DFEATURE' }, t.path(mixed .. '/flags.rsp'))
+  t.eq('both C inputs', 'CAnalyzeProject: 2 findings', outcome('CAnalyzeProject'))
+end)
+
+for name, flags in pairs({
+  joined = '-isysroot/ -DFEATURE -Iinc -isystemsys -iquotequoted',
+  separate = '-isysroot / -D FEATURE -I inc -isystem sys -iquote quoted',
+}) do
+  local dir = root .. '/' .. name
+  t.files({
+    [dir .. '/inc/first.h'] = '\n',
+    [dir .. '/sys/second.h'] = '\n',
+    [dir .. '/quoted/third.h'] = '\n',
+  })
+  guarded(
+    name,
+    flags,
+    'FEATURE && __has_include(<first.h>) && __has_include(<second.h>) && __has_include("third.h")'
+  )
+end
+
+local stalled = root .. '/stalled'
+t.files({
+  [stalled .. '/first.c'] = 'int value;\n',
+  [stalled .. '/second.c'] = defect,
+  [stalled .. '/compile_commands.json'] = vim.json.encode({
+    { directory = t.path(stalled), file = 'first.c', command = 'cc -c first.c' },
+    { directory = t.path(stalled), file = 'second.c', command = 'cc -c second.c' },
+  }),
+  [stalled .. '/bin/clangd'] = [[#!/bin/sh
+case "$*" in
+  *first.c*--compile-commands-dir=*)
+    for arg do
+      case "$arg" in --compile-commands-dir=*) echo "${arg#*=}" > "$C_TEMP_DIR" ;; esac
+    done
+    trap '' TERM
+    exec sleep 60 ;;
+esac
+exec "$C_REAL_CLANGD" "$@"
+]],
+  [stalled .. '/bin/clang'] = [[#!/bin/sh
+case "$*" in
+  *--analyze*first.c*) trap '' TERM; exec sleep 60 ;;
+esac
+exec "$C_REAL_CLANG" "$@"
+]],
+})
+
+t.check(
+  'A stalled tool releases analysis, removes temporary files and keeps other results',
+  function()
+    t.need('clangd')
+    t.need('clang')
+    t.open(stalled .. '/first.c')
+    local path = vim.env.PATH
+    t.set(vim.env, 'C_REAL_CLANGD', vim.fn.exepath('clangd'))
+    t.set(vim.env, 'C_REAL_CLANG', vim.fn.exepath('clang'))
+    t.set(vim.env, 'C_TEMP_DIR', t.path(stalled .. '/temp-dir'))
+    t.set(vim.env, 'PATH', t.path(stalled .. '/bin') .. ':' .. path)
+    t.set(vim.g, 'c_analysis_timeout_ms', 3000)
+    local result = outcome('CAnalyzeProject')
+    t.eq(result, true, result:find('partial results (1 error)', 1, true) ~= nil)
+    t.eq(result, true, result:find('clangd timed out', 1, true) ~= nil)
+    t.eq(
+      'temporary database removed',
+      0,
+      vim.fn.isdirectory(vim.fn.readfile(vim.env.C_TEMP_DIR)[1])
+    )
+    t.eq('remaining source', 1, #vim.fn.getqflist())
+    expect_error('CAnalyze', 'clang timed out')
+    vim.env.PATH = path
+    t.eq('next analysis', 'CAnalyze: no findings', outcome('CAnalyze'))
+  end
+)

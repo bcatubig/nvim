@@ -74,6 +74,9 @@ vim.filetype.add({
       for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, 200, false)) do
         if
           line:match('^%s*namespace%f[^%w_]')
+          or line:match('^%s*inline%s+namespace%f[^%w_]')
+          or line:match('^%s*enum%s+class%f[^%w_]')
+          or line:match('^%s*enum%s+struct%f[^%w_]')
           or line:match('^%s*class%f[^%w_]')
           or line:match('^%s*template%f[^%w_]')
           or line:match('^%s*using%f[^%w_]')

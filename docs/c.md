@@ -56,10 +56,12 @@ Completion:
 
 Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
 `extern "C"` wrapper still counts as C. Neovim checks the first 200 lines of a
-`.h` file for C++ declarations such as a namespace, class, template or
-`using` alias. Objective-C interfaces keep Neovim's native detection. If
-the guess is wrong, use `:setlocal filetype=cpp` or `:setlocal filetype=c`. This
-changes editing behaviour and leaves the project's compiler command alone.
+`.h` file for C++ declarations such as namespaces (including inline
+namespaces), classes, templates, `using` aliases and scoped enums
+(`enum class` or `enum struct`). Objective-C interfaces keep Neovim's
+native detection. If the guess is wrong, use `:setlocal filetype=cpp` or
+`:setlocal filetype=c`. This changes editing behaviour and leaves the
+project's compiler command alone.
 
 The `.C`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` and `.hxx` extensions select C++.
 Both languages get Tree-sitter highlighting and folds. Neovim ships the C
@@ -189,9 +191,19 @@ falls back to standalone settings, Neovim uses the YAML parser and system
 `grep` to check which conditional database selections apply.
 
 Keep any `@response` files available relative to the compile command's
-working directory. For a universal build, select a build for each architecture
-in turn or provide separate compilation entries. Analysis rejects a command
-with multiple `-arch` flags because clangd can drop them all.
+working directory. A missing file can change the language or hide code
+behind a macro. Both commands report missing files, including those in
+a command clangd borrows for a new source. If Neovim cannot verify that
+command, regenerate the compilation database with the new source included.
+
+Each clangd inspection and Clang analysis has a two-minute timeout.
+Project analysis records a timeout as a failure and continues with the
+remaining entries. For slow builds, increase the limit in milliseconds
+with `:let g:c_analysis_timeout_ms = 300000` before rerunning.
+
+For a universal build, select a build for each architecture in turn or
+provide separate compilation entries. Analysis rejects a command with
+multiple `-arch` flags because clangd can drop them all.
 
 ### Analyzing the selected build
 
