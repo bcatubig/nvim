@@ -57,3 +57,11 @@ Makefiles and `.mk` files an `indent_style = tab` exception.
 
 Run Make, CMake, tests and programs in your terminal. Editing and saving a
 build file leaves the build alone.
+
+## Indenting C
+
+While you type, native C indentation uses four spaces per level and expands
+tabs. Case labels line up with the switch, their statements indent one level,
+and cleanup labels start in the first column. Use `=` to reindent a selection.
+Set `indent_style`, `indent_size` or `tab_width` in a project's `.editorconfig`
+to override the typing defaults. Formatting on save has its own style settings.
