@@ -86,9 +86,9 @@ terminal. Neovim doesn't run a build or create a database or symlink.
 
 ## Diagnostics while editing
 
-The extra compiler warnings and clang-tidy checks apply only to `.c`
-sources. Headers and C++ files retain clangd's own behaviour. To apply
-the defaults, Neovim gives clangd a temporary copy of your user config.
+The extra compiler warnings, clang-tidy checks and strict include defaults
+apply only to `.c` sources. Headers and C++ files retain clangd's own
+behaviour. Neovim gives clangd a temporary copy of your user config.
 The original stays in place. Restart clangd after changing policy files.
 
 ### Compiler warnings
@@ -116,6 +116,17 @@ for fast checks. The installed version determines which checks run.
 A project `.clang-tidy` or `ClangTidy` section in an ancestor `.clangd` or
 your clangd user config takes over check selection. Saving runs no separate
 linter.
+
+### Include diagnostics
+
+clangd flags unused headers and declarations that come through another
+header instead of a direct include. Press `Space c a` on a finding to
+review the proposed removal or addition. Saving applies neither fix.
+
+Use `// IWYU pragma: keep` on an intentional include. In an umbrella
+header, use `// IWYU pragma: export` on the include that provides a public
+declaration. To disable either warning in a project, set `UnusedIncludes`
+or `MissingIncludes` to `None` under `Diagnostics` in `.clangd`.
 
 ## Analyzing a source
 
