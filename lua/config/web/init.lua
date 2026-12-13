@@ -1,14 +1,5 @@
 local M = {}
 local api = vim.api
-local tools = require('config.web.tools')
-local emmet = {
-  html = true,
-  css = true,
-  scss = true,
-  less = true,
-  javascriptreact = true,
-  typescriptreact = true,
-}
 local templates = {
   html = 'html',
   htm = 'html',
@@ -29,7 +20,6 @@ end
 local group = api.nvim_create_augroup('config.web', { clear = true })
 
 function M.setup()
-  tools.install()
   local edit = require('config.web.edit')
 
   api.nvim_create_autocmd('FileType', {
@@ -56,14 +46,6 @@ function M.setup()
       vim.bo[buf].expandtab = true
       vim.bo[buf].shiftwidth = 2
       vim.bo[buf].softtabstop = 2
-      if emmet[ft] then
-        vim.keymap.set(
-          'i',
-          '<C-g>e',
-          edit.expand,
-          { buffer = buf, desc = 'Expand Emmet abbreviation' }
-        )
-      end
       if ft ~= 'less' then
         vim.b[buf].miniai_config = { custom_textobjects = { x = edit.block } }
       end
