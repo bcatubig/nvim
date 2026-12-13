@@ -14,11 +14,8 @@ the page. Press `Space w s` when you're done.
 | `\f` | Toggle formatting on save |
 | `Space c a` | Show code actions, including available lint fixes |
 | `Space r r` | Run the saved script in a terminal split |
-| `Space d b` | Toggle a breakpoint |
-| `Space d c` | Choose a debug target or continue execution |
-| `Space d q` | Stop debugging |
 
-## Preview and debug a site
+## Preview a site
 
 `:WebPreview` searches upward for the nearest `index.html` within the repository.
 It falls back to the current file's directory. Use `:WebPreview ./public` to
@@ -29,10 +26,6 @@ One preview runs at a time on a free loopback port. Choose a directory
 containing public assets. Other local applications can read served files.
 `:WebPreviewRestart` reopens the same page. `:WebPreviewStop` and quitting
 Neovim both stop the server.
-
-Set a breakpoint in a script and choose **Debug web preview in Chrome**.
-For a framework project, start its development server separately and choose
-**Launch Chrome at URL**. Both targets use a separate Chrome profile.
 
 ## Tools and project settings
 

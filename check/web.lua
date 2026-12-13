@@ -360,7 +360,6 @@ t.check(
     end
     vim.cmd.WebPreview()
     t.eq('same URL', url, opened)
-    t.eq('debugger target', url, require('dap').configurations.html[1].url())
     opened = nil
     vim.cmd.WebPreview(t.path('web/pages'))
     t.wait('explicit root', function()
@@ -415,20 +414,4 @@ t.check('A saved page sends a reload event and restart keeps the same page', fun
   vim.cmd.WebPreviewRestart()
   local next_url = t.wait('the restarted server', preview.current)
   t.eq('the page after restarting', '/pages/about%20us.html', next_url:match('/pages/.*'))
-end)
-
-t.check('The TypeScript debugger stops at a breakpoint in the original source', function()
-  need_helper('tsx')
-  t.need('js-debug-adapter')
-  local dap = require('dap')
-  local buf = t.open('web/script.ts')
-  t.cleanup_debugger()
-  api.nvim_win_set_cursor(0, { 2, 0 })
-  dap.toggle_breakpoint()
-  dap.run(dap.configurations.typescript[1])
-  t.wait('the TypeScript breakpoint', function()
-    local session = dap.session()
-    return session and session.stopped_thread_id and api.nvim_get_current_buf() == buf
-  end)
-  t.eq('line', 2, vim.fn.line('.'))
 end)
