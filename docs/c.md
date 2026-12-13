@@ -54,7 +54,7 @@ working directories.
 
 clangd looks up the directory tree for `compile_commands.json`, including in
 a conventional `build/` subdirectory. An existing database works regardless
-of how the project generated it. Prepare one in a terminal using the project’s build system.
+of how the project generated it. Prepare one in a terminal.
 
 - For Make, use a tool such as Bear to capture a full build with
   `bear -- make -B`. This runs Make and may rebuild every target.
@@ -83,3 +83,16 @@ For a missing system header, first verify the compiler and SDK or development
 headers are installed. For project headers, check relative include paths
 against the command's working directory and prepare generated files in the
 terminal. Neovim doesn't run a build or create a database or symlink.
+
+## Make and CMake
+
+Tree-sitter highlights and folds Makefiles, `.mk` files, `CMakeLists.txt` and
+`.cmake` modules. CMake uses Tree-sitter indentation with two spaces per level.
+A project's `.editorconfig` can change that width.
+
+Make uses Neovim's native indentation, which inserts a literal tab for a
+recipe. If your project sets `indent_style = space` for every file, give
+Makefiles and `.mk` files an `indent_style = tab` exception.
+
+Run Make, CMake, tests and programs in your terminal. Editing and saving a
+build file leaves the build alone.
