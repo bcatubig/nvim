@@ -103,7 +103,13 @@ function M.setup(plugin)
       snippets.gen_loader.from_lang(),
     },
   })
-  snippets.start_lsp_server()
+  snippets.start_lsp_server({
+    before_attach = function(buf)
+      return api.nvim_buf_is_loaded(buf)
+        and vim.bo[buf].buftype == ''
+        and not vim.b[buf].terraform_private
+    end,
+  })
 end
 
 -- Walk normalized placeholders recursively. Keep byte positions as we go so

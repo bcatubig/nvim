@@ -192,7 +192,7 @@ end)
 t.check('The keys beside them that open no list are mapped', function()
   -- These go to the language server. The git keys that open no list are in
   -- check/git.lua.
-  must_be_mapped('n', { '<leader>ca', '<leader>cr', '<leader>cl', '<leader>cf' })
+  must_be_mapped('n', { '<leader>ca', '<leader>cr', '<leader>cf' })
   must_be_mapped('x', { '<leader>ca' })
 end)
 
@@ -629,7 +629,7 @@ end)
 t.check('In a buffer with a language server, gr replaces with the register', function()
   local buf = open_lua('find/quux.lua')
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
-  -- The solution of a challenge of the editing quiz.
+  -- Replace inside the second pair of quotes and repeat on the third line.
   type_keys('yi"jgri"j.')
   t.eq(
     'the text after replacing inside two pairs of quotes',

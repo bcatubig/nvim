@@ -34,7 +34,7 @@ function M.expand()
   if not language then
     return
   end
-  local cmd = require('config.web.tools').helper('emmet')
+  local cmd = require('config.web.tools').emmet()
   if not cmd then
     return
   end

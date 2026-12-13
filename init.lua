@@ -11,11 +11,9 @@ require('config.autocmds')
 require('config.ansible')
 require('config.plugins')
 require('config.web').setup()
+require('config.terraform').setup()
 require('config.messages')
 require('config.git')
-require('config.quiz')
-require('config.debug')
-require('config.test')
 
 -- Language servers are installed and turned on by Mason, from the install list
 -- under "Tools" in lua/config/plugins.lua. To add one, add its name to that
@@ -26,4 +24,3 @@ require('config.test')
 -- For one server Neovim reads this config's lsp/ first, nvim-lspconfig's file
 -- next and after/lsp/ last, and a later file wins wherever two set the same
 -- thing. So a file in lsp/ cannot change what nvim-lspconfig sets.
-vim.lsp.codelens.enable()
