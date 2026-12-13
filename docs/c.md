@@ -45,6 +45,26 @@ Both languages get Tree-sitter highlighting and folds. Neovim ships the C
 parser and the config installs the C++ parser. C++ keeps its own indentation,
 snippets and compiler settings.
 
+## Memory and resource snippets
+
+| Prefixes | Expansion |
+| --- | --- |
+| `malloc`, `calloc`, `realloc` | An allocation expression without a trailing semicolon |
+| `mallocc`, `callocc`, `reallocc` | An allocation with a `NULL` check and an editable failure action |
+| `openfd`, `closefd`, `fopenc` | Open or close a descriptor, or open a stream, and check for failure |
+| `getopt` | Parse short options with a loop and a switch |
+| `perror`, `errcheck`, `nullcheck` | Report an error or check a return value |
+| `cleanup` | A cleanup label, release action and return statement |
+
+Validate the count before allocating. It must be positive and the byte count
+must fit in `size_t`. Use `reallocc` to keep the original pointer on failure.
+It stores the result in a temporary pointer and assigns it back on success.
+
+Add the required headers and adapt each failure action to your function.
+Initialise resources before any jump to cleanup and release only what you
+own. Pair descriptors with `close`, streams with `fclose` and allocations
+with `free`. The descriptor and option snippets use POSIX APIs.
+
 ## Make and CMake
 
 Tree-sitter highlights and folds Makefiles, `.mk` files, `CMakeLists.txt` and
