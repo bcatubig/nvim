@@ -13,3 +13,8 @@ o.cindent = true
 o.cinoptions = ':0' -- Align case labels with the switch.
 
 vim.b.undo_ftplugin = vim.b.undo_ftplugin .. ' | setlocal et< sw< sts< ts< inde< cin< cino<'
+
+vim.api.nvim_buf_create_user_command(0, 'CAnalyze', function()
+  require('config.c.analysis').run()
+end, { desc = 'Analyze the saved C source with Clang' })
+vim.b.undo_ftplugin = vim.b.undo_ftplugin .. ' | silent! delcommand -buffer CAnalyze'

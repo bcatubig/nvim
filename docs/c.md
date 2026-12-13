@@ -104,6 +104,27 @@ copy of your user config with editor defaults for `.c` files only. This
 keeps C++ and headers of uncertain language on their own policies.
 Restart clangd after changing these files. Saving runs no separate linter.
 
+## Analyzing a source
+
+Save a `.c` file and run `:CAnalyze` for a deeper check with Clang Static
+Analyzer. It follows paths through the code to find problems such as null
+dereferences and leaks. You can keep editing while it runs. Use `:copen`
+to see the results and `:cfirst`, `:cnext` or `:cprevious` to jump to them.
+A clean run clears earlier findings. A failed run reports an error and
+includes any available compiler diagnostics in quickfix.
+
+Install the system `clang` with analyzer support on PATH, such as Apple
+Clang from the Command Line Tools or the Linux distribution's Clang package.
+Check `:echo exepath('clang')` and ensure Mason's clangd is available.
+If analysis fails, inspect the compile command above and check that the
+system Clang supports the requested dialect, target and headers.
+
+Analysis uses the working directory and compilation inputs reported by
+clangd, including include paths, defines, language standard and common
+target flags. It ignores build commands, compiler plugins, output options
+and unrecognized driver flags. The system Clang and clangd may differ on
+compiler-specific extensions. Analysis never runs on save.
+
 ## Memory and resource snippets
 
 | Prefixes | Expansion |
