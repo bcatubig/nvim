@@ -84,7 +84,25 @@ headers are installed. For project headers, check relative include paths
 against the command's working directory and prepare generated files in the
 terminal. Neovim doesn't run a build or create a database or symlink.
 
-## Memory and resource snippets
+## C snippets
+
+Use `Space s i` or `Ctrl-G s` in insert mode to search and preview snippets.
+Press Enter to insert one, or type its prefix and press `Ctrl-J` in insert mode.
+Move between fields with `Ctrl-L` and `Ctrl-H`. These C snippets take precedence
+over matching friendly-snippets entries. Other snippets stay available.
+
+- `main` takes command-line arguments. Replace the two unused-argument casts
+  with your code. Use `mainn` for `int main(void)`.
+- `static_assert` inserts a C17 `_Static_assert` with an editable condition
+  and message.
+- `guard` turns `net-io.h` into `NET_IO_H`. A leading digit or punctuation
+  gets a `HEADER_` prefix. Type an optional project prefix in the first field
+  and edit the derived name in the second. The test, definition and closing
+  comment stay linked. The original `#once` snippet is also available.
+- `externc` wraps declarations for a C API that C++ code will call. Put it
+  inside the include guard, around the declarations that need C linkage.
+
+### Memory and resources
 
 | Prefixes | Expansion |
 | --- | --- |

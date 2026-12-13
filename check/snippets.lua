@@ -57,6 +57,16 @@ local function keys(text)
   api.nvim_feedkeys(vim.keycode(text), 'mx', false)
 end
 
+local function expand(prefix)
+  keys('i' .. prefix .. '<C-j>')
+  t.idle()
+  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+  if MiniSnippets.session.get() then
+    MiniSnippets.session.stop()
+  end
+  return lines
+end
+
 -- Find the preview by its contents. Telescope creates a buffer per selection.
 local function pick(binding, query, first_line)
   local history = require('telescope.actions.state').get_current_history()
@@ -191,10 +201,7 @@ t.check(
       realloc = 'realloc(ptr, count * sizeof *ptr)',
     }) do
       t.open('snippets/' .. prefix .. '.c')
-      keys('i' .. prefix .. '<C-j>')
-      t.idle()
-      t.eq(prefix, expression, api.nvim_get_current_line())
-      MiniSnippets.session.stop()
+      t.eq(prefix, { expression }, expand(prefix))
     end
   end
 )
@@ -220,4 +227,76 @@ t.check('C resource snippets supplement the collection and stay out of C++', fun
     t.eq(prefix .. ' in C++', nil, cpp[prefix])
   end
   t.eq('upstream C printf', true, c.printf ~= nil)
+end)
+
+t.check('C entry points and assertions expand without depending on extra headers', function()
+  for prefix, expected in pairs({
+    main = {
+      'int main(int argc, char *argv[])',
+      '{',
+      '    (void)argc;',
+      '    (void)argv;',
+      '    return 0;',
+      '}',
+    },
+    mainn = { 'int main(void)', '{', '    /* ... */', '    return 0;', '}' },
+    static_assert = { '_Static_assert(1, "message");' },
+  }) do
+    local buf = t.open('snippets/' .. prefix .. '.c')
+    t.eq('empty source', { '' }, api.nvim_buf_get_lines(buf, 0, -1, false))
+    t.eq(prefix, expected, expand(prefix))
+  end
+end)
+
+t.check('A header guard previews the filename and links both the prefix and the macro', function()
+  local items = available('snippets/net-io.h')
+  t.eq('upstream #once', true, items['#once'] ~= nil)
+  t.eq('guard', true, items.guard ~= nil)
+  t.eq('empty header', '', api.nvim_get_current_line())
+  pick('<leader>si', 'optional project prefix', '#ifndef NET_IO_H')
+  keys('<CR>')
+  t.idle()
+  keys('iAPI_')
+  vim.cmd.doautocmd('TextChanged')
+  t.eq('linked guards', {
+    '#ifndef API_NET_IO_H',
+    '#define API_NET_IO_H',
+    '',
+    '',
+    '',
+    '#endif /* API_NET_IO_H */',
+  }, api.nvim_buf_get_lines(0, 0, -1, false))
+  keys('i<C-l>')
+  t.idle()
+  keys('iIO_H')
+  vim.cmd.doautocmd('TextChanged')
+  t.eq('renamed macro', '#endif /* API_IO_H */', vim.fn.getline(6))
+end)
+
+t.check('Guards for leading digits and punctuation avoid reserved names', function()
+  for path, name in pairs({ ['3-d.h'] = 'HEADER_3_D_H', ['.private.h'] = 'HEADER_PRIVATE_H' }) do
+    t.open('snippets/' .. path)
+    t.eq(path, '#ifndef ' .. name, expand('guard')[1])
+  end
+end)
+
+t.check('The optional linkage wrapper is confined to C', function()
+  local c = available('snippets/linkage.h')
+  t.eq('C linkage wrapper', true, c.externc ~= nil)
+  t.eq('conditional linkage', {
+    '#ifdef __cplusplus',
+    'extern "C" {',
+    '#endif',
+    '',
+    '',
+    '',
+    '#ifdef __cplusplus',
+    '}',
+    '#endif',
+  }, expand('externc'))
+  for _, file in ipairs({ 'snippets/example.cpp', 'snippets/example.lua' }) do
+    local items = available(file)
+    t.eq('externc in ' .. file, nil, items.externc)
+    t.eq('guard in ' .. file, nil, items.guard)
+  end
 end)
