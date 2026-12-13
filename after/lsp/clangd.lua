@@ -52,11 +52,25 @@ local function fallbacks(root, user)
     dir = parent ~= dir and parent or nil
   end
 
-  local defaults = {}
-  if not tidy and not policy:find('ClangTidy') then
-    defaults.Diagnostics = { ClangTidy = { Add = checks } }
+  local function configured(key)
+    return policy:find('%f[%w]' .. key .. [[['"]?%s*:]])
   end
-  if not flags and not policy:find('CompileFlags') then
+
+  local diagnostics = {}
+  if not tidy and not configured('ClangTidy') then
+    diagnostics.ClangTidy = { Add = checks }
+  end
+  for _, name in ipairs({ 'MissingIncludes', 'UnusedIncludes' }) do
+    if not configured(name) then
+      diagnostics[name] = 'Strict'
+    end
+  end
+
+  local defaults = {}
+  if next(diagnostics) then
+    defaults.Diagnostics = diagnostics
+  end
+  if not flags and not configured('CompileFlags') then
     defaults.CompileFlags = { Add = warnings }
   end
   return defaults
