@@ -10,6 +10,14 @@ local quoted = peg.P('"') * peg.Cs((escaped + (1 - peg.P('"'))) ^ 0) * '"'
 local word = peg.C((1 - peg.S(' "')) ^ 1)
 local arguments = peg.Ct(((quoted + word) * peg.P(' ') ^ 0) ^ 1) * -peg.P(1)
 
+-- Compilation databases also allow a shell-quoted command instead of an
+-- argument array. Read its words for validation only. Never execute it.
+local space = peg.S(' \t\r\n')
+local single = peg.P("'") * peg.C((1 - peg.P("'")) ^ 0) * "'"
+local bare = peg.C((1 - space - peg.S([["'\]])) ^ 1)
+local token = peg.Ct((quoted + single + escaped + bare) ^ 1) / table.concat
+local command_line = space ^ 0 * peg.Ct((token * space ^ 0) ^ 0) * -peg.P(1)
+
 -- Only carry compilation inputs. Discard the driver itself and options such
 -- as -o, -MF, -Xclang and -fplugin that could write files or load code.
 local paired = {
@@ -193,18 +201,99 @@ local function inspect(file, callback, database)
         return callback(nil, 'Cannot determine the language. Check clangd --check=' .. file)
       end
       local inputs, unsupported = flags(argv)
-      callback({
+      local settings = {
         unsupported = unsupported,
         cwd = cwd,
         flags = inputs,
         database = loaded,
         is_c = language == 'c' or language == 'cpp-output',
-      })
+      }
+      if not loaded and log:find('Generic fallback command', 1, true) then
+        return require('config.c.policy').check_fallback(file, log, function(err)
+          callback(settings, err)
+        end)
+      end
+      callback(settings)
     end)
   )
   if not started then
     callback(nil, tostring(why))
   end
+end
+
+local function original_arguments(entry)
+  if vim.islist(entry.arguments) then
+    return entry.arguments
+  end
+  return command_line:match(entry.command)
+end
+
+-- clangd cannot resolve the language of an absent generated source.
+-- Only skip clear C++ inputs. An explicit -x takes priority over the suffix.
+local function missing_cpp(entry)
+  local argv = original_arguments(entry)
+  if not argv then
+    return false
+  end
+  local language
+  for i, arg in ipairs(argv) do
+    if type(arg) ~= 'string' or arg:sub(1, 1) == '@' then
+      return false
+    elseif arg == '--' then
+      break
+    elseif arg == '-x' then
+      language = argv[i + 1]
+    elseif arg:match('^%-x.') then
+      language = arg:sub(3)
+    end
+  end
+  if language and language ~= 'none' then
+    return language == 'c++' or language == 'c++-cpp-output'
+  end
+  local ext = entry.file:match('%.([^.]+)$')
+  return vim.list_contains({ 'cpp', 'cc', 'cxx', 'C', 'c++', 'CPP' }, ext)
+end
+
+-- clangd can discard missing response files and collapse multiple -arch
+-- targets to the host. Check the original inputs before trusting its result.
+local function validate(entry)
+  local arch
+  local function check(argv, depth)
+    if not argv then
+      return 'Cannot parse the compilation command'
+    end
+    for _, arg in ipairs(argv) do
+      if type(arg) ~= 'string' then
+        return 'Invalid compiler argument'
+      elseif arg == '-arch' then
+        if arch then
+          return 'Unsupported multiple -arch flags. Select a single-architecture build'
+        end
+        arch = true
+      elseif arg:sub(1, 1) == '@' then
+        local path = arg:sub(2)
+        if path:sub(1, 1) ~= '/' then
+          path = vim.fs.joinpath(entry.directory, path)
+        end
+        if depth >= 16 then
+          return 'Too many nested response files: ' .. path
+        end
+        local stat = vim.uv.fs_stat(path)
+        if not stat or stat.type ~= 'file' then
+          return 'Missing response file: ' .. path
+        end
+        local ok, lines = pcall(vim.fn.readfile, path)
+        if not ok then
+          return 'Cannot read response file: ' .. path
+        end
+        local err = check(command_line:match(table.concat(lines, '\n')), depth + 1)
+        if err then
+          return err
+        end
+      end
+    end
+  end
+  return check(original_arguments(entry), 0)
 end
 
 -- Isolate each command so clangd cannot substitute another target's
@@ -217,6 +306,11 @@ function M.inspect(file, callback, entry)
   local database = vim.fs.joinpath(dir, 'compile_commands.json')
   local function done(settings, err)
     vim.fn.delete(dir, 'rf')
+    if settings and settings.is_c then
+      err = validate(entry)
+    elseif err and not vim.uv.fs_stat(file) and missing_cpp(entry) then
+      return callback({ is_c = false })
+    end
     callback(settings, err)
   end
   local ok, err = pcall(function()
@@ -266,6 +360,28 @@ function M.units(database)
     table.insert(units, { file = file, entry = entry })
   end
   return units
+end
+
+function M.input_error(file, database)
+  if not database then
+    return
+  end
+  if vim.fs.basename(database) == 'compile_flags.txt' then
+    local ok, args = pcall(vim.fn.readfile, database)
+    if not ok then
+      return 'Cannot read ' .. database
+    end
+    return validate({ arguments = args, directory = vim.fs.dirname(database) })
+  end
+  local units, err = M.units(database)
+  if not units then
+    return err
+  end
+  for _, unit in ipairs(units) do
+    if unit.file == file then
+      return validate(unit.entry)
+    end
+  end
 end
 
 return M

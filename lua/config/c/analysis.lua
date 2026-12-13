@@ -75,7 +75,8 @@ local function analyze_project(database)
       local message
       if failed > 0 then
         local status = succeeded > 0 and 'partial results' or 'all sources failed'
-        message = ('%s (%d errors). %s'):format(status, failed, first_error)
+        local errors = failed == 1 and '1 error' or failed .. ' errors'
+        message = ('%s (%s). %s'):format(status, errors, first_error)
       elseif succeeded == 0 then
         message = 'No C sources found in ' .. database
       end
@@ -137,6 +138,10 @@ local function run(project)
     end
     if not settings.is_c then
       return finish({}, 'The selected command does not compile this source as C')
+    end
+    local problem = compile.input_error(file, settings.database)
+    if problem then
+      return finish({}, problem)
     end
     analyze(file, settings, finish)
   end)

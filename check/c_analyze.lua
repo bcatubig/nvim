@@ -23,6 +23,12 @@ local function notified(messages, text)
   end)
 end
 
+-- Leave Conform's once-per-filetype missing-tool notice for c_format.lua.
+local function save_source()
+  t.set(vim.g, 'disable_autoformat', true)
+  vim.cmd('silent write')
+end
+
 t.check('CAnalyze finds a null dereference and clears quickfix after a repair', function()
   t.need('clangd')
   t.need('clang')
@@ -37,7 +43,7 @@ t.check('CAnalyze finds a null dereference and clears quickfix after a repair', 
   t.eq('the source', buf, vim.api.nvim_get_current_buf())
   t.eq('the failing line', 4, vim.fn.line('.'))
   vim.api.nvim_buf_set_lines(buf, 2, 3, false, { '    if (value)' })
-  vim.cmd('silent write')
+  save_source()
   vim.cmd.CAnalyze()
   notified(messages, 'no findings')
   t.eq('the clean result', {}, vim.fn.getqflist())
@@ -134,7 +140,7 @@ t.check('Only an explicit CAnalyze starts analysis and editing can continue', fu
   end)
   t.open(root .. '/slow.c')
   vim.api.nvim_set_current_line('int answer;')
-  vim.cmd('silent write')
+  save_source()
   t.idle()
   t.eq('analysis on save', 0, vim.fn.filereadable(vim.env.C_STARTED))
   local messages = t.notified()
@@ -202,7 +208,7 @@ t.check(
 
     vim.fn.writefile({ 'int repaired;' }, t.path(b))
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'int repaired;' })
-    vim.cmd('silent write')
+    save_source()
     vim.cmd.CAnalyzeProject()
     notified(messages, 'no findings')
     t.eq('clean project', {}, vim.fn.getqflist())
@@ -313,3 +319,123 @@ for _, flag in ipairs({ '-fpack-struct=2', '-trigraphs' }) do
     notified(messages, 'Unsupported analysis flag ' .. flag)
   end)
 end
+
+local universal = root .. '/universal'
+t.files({
+  [universal .. '/main.c'] = '#ifdef __x86_64__\n' .. defect .. '#endif\n',
+  [universal .. '/compile_commands.json'] = vim.json.encode({
+    {
+      directory = t.path(universal),
+      file = 'main.c',
+      command = 'clang -arch arm64 -arch "x86_64" -c main.c',
+    },
+  }),
+})
+
+local function outcome(command)
+  local messages = t.notified()
+  vim.cmd(command)
+  return t.wait(command .. ' result', function()
+    for _, message in ipairs(messages()) do
+      if message:find(command .. ':', 1, true) or message:match('^%w+ analysis') then
+        return message
+      end
+    end
+  end)
+end
+
+t.check('Analysis reports incomplete coverage for a multi-architecture command', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(universal .. '/main.c')
+  for _, command in ipairs({ 'CAnalyzeProject', 'CAnalyze' }) do
+    local result = outcome(command)
+    t.eq(result, true, result:find('multiple -arch', 1, true) ~= nil)
+  end
+end)
+
+local response = root .. '/response'
+t.files({
+  [response .. '/main.c'] = '#ifdef FEATURE\n' .. defect .. '#endif\n',
+  [response .. '/compile_commands.json'] = vim.json.encode({
+    {
+      directory = t.path(response),
+      file = 'main.c',
+      arguments = { 'clang', '@compiler flags.rsp', '-c', 'main.c' },
+    },
+  }),
+})
+
+t.check('Analysis requires response files relative to the compilation directory', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(response .. '/main.c')
+  for _, command in ipairs({ 'CAnalyzeProject', 'CAnalyze' }) do
+    local result = outcome(command)
+    t.eq(result, true, result:find('compiler flags.rsp', 1, true) ~= nil)
+  end
+  vim.fn.writefile({ '-DFEATURE' }, t.path(response .. '/compiler flags.rsp'))
+  t.eq('restored build flags', 'CAnalyzeProject: 1 finding', outcome('CAnalyzeProject'))
+end)
+
+local generated = root .. '/generated'
+local build = t.path(generated)
+t.files({
+  [generated .. '/main.c'] = 'int value;\n',
+  [generated .. '/compile_commands.json'] = vim.json.encode({
+    { directory = build, file = 'main.c', command = 'cc -c main.c' },
+    { directory = build, file = 'missing.cpp', command = 'c++ -c missing.cpp' },
+    { directory = build, file = 'missing.c', arguments = { 'cc', '-xc++', '-c', 'missing.c' } },
+    { directory = build, file = 'forced.cpp', command = "cc -x 'c' -c forced.cpp" },
+  }),
+})
+
+t.check('Only missing C inputs count as project failures in a mixed build', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(generated .. '/main.c')
+  local result = outcome('CAnalyzeProject')
+  t.eq(result, true, result:find('partial results (1 error)', 1, true) ~= nil)
+  t.eq('missing source compiled as C', true, result:find('forced.cpp', 1, true) ~= nil)
+  vim.fn.writefile({ 'int generated;' }, t.path(generated .. '/forced.cpp'))
+  t.eq('C++ sources still absent', 'CAnalyzeProject: no findings', outcome('CAnalyzeProject'))
+end)
+
+local selected = root .. '/selected'
+t.files({
+  [selected .. '/.clangd'] = [[
+If: { PathMatch: 'src/.*', PathExclude: 'src/examples/.*' }
+CompileFlags: { CompilationDatabase: out/debug }
+]],
+  [selected .. '/src/main.c'] = '#ifdef FEATURE\n' .. defect .. '#endif\n',
+  [selected .. '/src/examples/demo.c'] = defect,
+  [selected .. '/demo.c'] = defect,
+  [selected .. '/src/standalone/.clangd'] = 'CompileFlags: { CompilationDatabase: None }\n',
+  [selected .. '/src/standalone/demo.c'] = defect,
+  [selected .. '/unconditional/.clangd'] = 'CompileFlags: { CompilationDatabase: missingbuild }\n',
+  [selected .. '/unconditional/main.c'] = 'int answer;\n',
+})
+
+t.check('Both analysis commands report a missing explicit database', function()
+  t.need('clangd')
+  t.need('clang')
+  t.parsers('yaml')
+  t.open(selected .. '/unconditional/main.c')
+  for _, command in ipairs({ 'CAnalyze', 'CAnalyzeProject' }) do
+    local result = outcome(command)
+    t.eq(result, true, result:find('missingbuild', 1, true) ~= nil)
+  end
+end)
+
+t.check('CAnalyze distinguishes a missing selected build from standalone sources', function()
+  t.need('clangd')
+  t.need('clang')
+  t.parsers('yaml')
+  t.open(selected .. '/src/main.c')
+  local result = outcome('CAnalyze')
+  t.eq(result, true, result:find('out/debug', 1, true) ~= nil)
+  for _, name in ipairs({ 'src/examples/demo.c', 'demo.c', 'src/standalone/demo.c' }) do
+    t.open(selected .. '/' .. name)
+    t.eq(name, 'CAnalyze: 1 finding', outcome('CAnalyze'))
+  end
+end)

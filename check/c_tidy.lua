@@ -45,22 +45,14 @@ t.check('Project clang-tidy policies and C++ files keep their own checks', funct
   end
 end)
 
-local record = '#!/bin/sh\necho "$0" >> "$C_TOOL_LOG"\n'
 t.files({
   ['../c-tidy/save.c'] = source,
-  ['../c-tidy-tools/clang-tidy'] = record,
-  ['../c-tidy-tools/clang'] = record,
-  ['../c-tidy-tools/scan-build'] = record,
-  ['../c-tidy-tools/make'] = record,
-  ['../c-tidy-tools/ctest'] = record,
-  ['../c-tidy-tools/a.out'] = record,
 })
 
 t.check('Opening, editing and saving C runs no standalone lint, analysis, build or test', function()
   t.need('clangd')
   t.need('clang-format')
-  t.set(vim.env, 'C_TOOL_LOG', t.path('../c-tool-log'))
-  t.set(vim.env, 'PATH', t.path('../c-tidy-tools') .. ':' .. vim.env.PATH)
+  t.forbid_tools('clang-tidy', 'clang', 'scan-build', 'make', 'ctest', 'a.out')
   local buf = t.open('../c-tidy/save.c')
   t.attached(buf, 'clangd')
   t.eq('integrated warning', true, function()
@@ -68,6 +60,4 @@ t.check('Opening, editing and saving C runs no standalone lint, analysis, build 
   end)
   vim.cmd('normal! Go// edited')
   vim.cmd('silent write')
-  t.idle()
-  t.eq('tool invocation log', 0, vim.fn.filereadable(vim.env.C_TOOL_LOG))
 end)

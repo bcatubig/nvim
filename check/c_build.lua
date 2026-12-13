@@ -46,19 +46,13 @@ t.check('Nested CMake statements use two spaces unless EditorConfig sets the wid
   end
 end)
 
-local record = '#!/bin/sh\necho "$0" >> "$C_BUILD_LOG"\n'
 t.files({
-  ['../c-build-bin/make'] = record,
-  ['../c-build-bin/cmake'] = record,
-  ['../c-build-bin/ctest'] = record,
-  ['../c-build-bin/program'] = record,
   ['c-build/edit/Makefile'] = 'all:\n\tprogram\n',
   ['c-build/edit/CMakeLists.txt'] = 'project(example C)\n',
 })
 
 t.check('Editing build files preserves recipe tabs and runs no build, test or program', function()
-  t.set(vim.env, 'C_BUILD_LOG', t.path('../c-build-log'))
-  t.set(vim.env, 'PATH', t.path('../c-build-bin') .. ':' .. vim.env.PATH)
+  t.forbid_tools('make', 'cmake', 'ctest', 'program')
   t.open('c-build/edit/Makefile')
   vim.cmd('normal! ggoctest')
   vim.cmd('silent write')
@@ -70,6 +64,4 @@ t.check('Editing build files preserves recipe tabs and runs no build, test or pr
   t.open('c-build/edit/CMakeLists.txt')
   vim.cmd('normal! oenable_testing()')
   vim.cmd('silent write')
-  t.idle()
-  t.eq('invocation log', 0, vim.fn.filereadable(vim.env.C_BUILD_LOG))
 end)

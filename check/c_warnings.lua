@@ -113,25 +113,3 @@ t.check('Conditional clangd rules replace C warnings only for matching paths', f
     t.eq(path, false, warned(open(path), '-Wundef'))
   end
 end)
-
-t.files({
-  ['../c-warnings/first-start/.clangd'] = [[
-If:
-  PathMatch: vendor/.*
-  PathExclude: vendor/local/.*
-CompileFlags: { Add: [-Wno-shadow] }
-]],
-  ['../c-warnings/first-start/main.c'] = source,
-})
-
-t.check('Conditional policies leave warnings to clangd without a YAML parser', function()
-  t.need('clangd')
-  local parser = vim.treesitter.get_string_parser
-  t.set(vim.treesitter, 'get_string_parser', function(text, lang, ...)
-    if lang == 'yaml' then
-      error('YAML parser unavailable')
-    end
-    return parser(text, lang, ...)
-  end)
-  t.eq('fallback warnings', false, warned(open('first-start/main.c'), '-Wundef'))
-end)

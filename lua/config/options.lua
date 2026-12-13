@@ -66,20 +66,26 @@ vim.filetype.add({
   extension = { tmpl = 'gotmpl', gotmpl = 'gotmpl', gohtml = 'gotmpl' },
 })
 
--- Let Neovim recognise Objective-C headers and use C for ambiguous ones.
--- An extern "C" wrapper alone is common in C libraries.
-vim.g.c_syntax_for_h = 1
+-- Neovim 0.13 defaults ambiguous headers to C. Older releases default to
+-- C++, so handle plain headers there without forcing all .h files to C.
 vim.filetype.add({
   pattern = {
     ['.*%.h'] = function(_, buf)
       for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, 200, false)) do
         if
-          line:match('^%s*namespace%s')
-          or line:match('^%s*class%s')
-          or line:match('^%s*template%s*<')
+          line:match('^%s*namespace%f[^%w_]')
+          or line:match('^%s*class%f[^%w_]')
+          or line:match('^%s*template%f[^%w_]')
+          or line:match('^%s*using%f[^%w_]')
         then
           return 'cpp'
         end
+        if line:match('^%s*@[%a]+') then
+          return -- Leave Objective-C declarations to the native detector.
+        end
+      end
+      if vim.fn.has('nvim-0.13') == 0 then
+        return 'c'
       end
     end,
   },

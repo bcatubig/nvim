@@ -13,6 +13,8 @@ int answer(void);
 #endif
 ]],
   ['c-types/detail.h'] = 'namespace detail { int answer(); }\n',
+  ['c-types/alias.h'] = 'using Id = unsigned long;\n',
+  ['c-types/widget.h'] = '@interface Widget : NSObject\n@end\n',
   ['c-types/notes.md'] = '# Notes\n',
 })
 
@@ -33,6 +35,16 @@ t.check(
     expect('notes.md', 'markdown')
   end
 )
+
+t.check('C++ aliases and Objective-C interfaces keep their own header editing', function()
+  local alias = t.open('c-types/alias.h')
+  t.eq('alias filetype', 'cpp', vim.bo[alias].filetype)
+  t.eq('C analysis on an alias', 0, vim.fn.exists(':CAnalyze'))
+  local widget = t.open('c-types/widget.h')
+  local ft = vim.bo[widget].filetype
+  t.eq('Objective-C filetype', true, ft == 'objc' or ft == 'objcpp')
+  t.eq('C analysis on an interface', 0, vim.fn.exists(':CAnalyze'))
+end)
 
 for _, lang in ipairs({ 'c', 'cpp' }) do
   local name = 'c-types/answer.' .. lang

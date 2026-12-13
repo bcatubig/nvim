@@ -90,6 +90,8 @@
 --   t.path_without(program, ...)
 --                         Neovim's PATH as it would be if these programs were
 --                         not installed.
+--   t.forbid_tools(...)   Put stand-ins on PATH and fail the check if any
+--                         named program was invoked, even during idle time.
 --   t.set(where, name, value)
 --                         Sets `where[name]` until the check ends: an option
 --                         in `vim.o`, a variable in `vim.env`.
@@ -349,6 +351,27 @@ local function run_checks(root, project)
     where[name] = value
     t.cleanup(function()
       where[name] = kept
+    end)
+  end
+
+  function t.forbid_tools(...)
+    local bin = vim.fn.tempname()
+    vim.fn.mkdir(bin)
+    for _, name in ipairs({ ... }) do
+      local path = vim.fs.joinpath(bin, name)
+      vim.fn.writefile({ '#!/bin/sh', 'echo "$0" >> "$CHECK_TOOL_LOG"' }, path)
+      assert(uv.fs_chmod(path, tonumber('755', 8)))
+    end
+    local log = vim.fs.joinpath(bin, 'invocations')
+    t.set(vim.env, 'CHECK_TOOL_LOG', log)
+    t.set(vim.env, 'PATH', bin .. ':' .. vim.env.PATH)
+    t.cleanup(function()
+      t.idle()
+      t.eq(
+        'unexpected invocations',
+        {},
+        vim.fn.filereadable(log) == 1 and vim.fn.readfile(log) or {}
+      )
     end)
   end
 

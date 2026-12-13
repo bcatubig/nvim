@@ -56,8 +56,9 @@ Completion:
 
 Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
 `extern "C"` wrapper still counts as C. Neovim checks the first 200 lines of a
-`.h` file for C++ declarations such as a namespace, class or template. If the
-guess is wrong, use `:setlocal filetype=cpp` or `:setlocal filetype=c`. This
+`.h` file for C++ declarations such as a namespace, class, template or
+`using` alias. Objective-C interfaces keep Neovim's native detection. If
+the guess is wrong, use `:setlocal filetype=cpp` or `:setlocal filetype=c`. This
 changes editing behaviour and leaves the project's compiler command alone.
 
 The `.C`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` and `.hxx` extensions select C++.
@@ -182,6 +183,16 @@ writes build outputs. If an unsupported compiler switch could affect
 analysis, check the flag named in the error. The system Clang and clangd
 may differ on compiler-specific extensions. Analysis never runs on save.
 
+Both commands report a missing explicitly selected database. Check the
+`CompilationDatabase` directory relative to its `.clangd` file. When clangd
+falls back to standalone settings, Neovim uses the YAML parser and system
+`grep` to check which conditional database selections apply.
+
+Keep any `@response` files available relative to the compile command's
+working directory. For a universal build, select a build for each architecture
+in turn or provide separate compilation entries. Analysis rejects a command
+with multiple `-arch` flags because clangd can drop them all.
+
 ### Analyzing the selected build
 
 Run `:CAnalyzeProject` from a saved C buffer. Both commands use the same
@@ -194,8 +205,11 @@ The command checks each compilation entry in that database, even where
 a nested directory has a different build. A source compiled for several
 targets is checked with each target's settings. Neovim gives clangd one
 entry at a time in a temporary directory outside the project. Analysis
-skips C++ inputs, including `.c` files compiled as C++. Progress
-notifications identify the current source.
+skips C++ inputs, including `.c` files compiled as C++. A missing generated
+C++ source is skipped when its language is clear from the command or suffix.
+An explicit `-x c` takes precedence over a C++ suffix. Progress notifications
+identify the current source.
+
 Partial results mean some sources failed. Quickfix keeps the findings and
 available compiler errors. If all sources fail, inspect the first error
 in the notification and check the database paths and compiler options
