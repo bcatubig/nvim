@@ -63,13 +63,7 @@ local function check_board(root, variant)
   t.attached(buf, 'clangd')
   local log = inspect(source)
   t.eq('the inspected macro', true, log:find('-D' .. variant, 1, true) ~= nil)
-  t.wait('the expected board diagnostic', function()
-    for _, item in ipairs(vim.diagnostic.get(buf)) do
-      if item.message:lower():find('selected_' .. variant) then
-        return true
-      end
-    end
-  end)
+  t.wait_message(buf, 'selected_' .. variant)
   vim.api.nvim_win_set_cursor(0, { 4, 12 })
   vim.api.nvim_feedkeys('gd', 'mx', false)
   t.eq('the selected declaration', t.path(root .. '/' .. variant .. '/board.h'), function()

@@ -35,13 +35,15 @@ end
 -- User config takes precedence over project YAML. Supply only defaults
 -- for settings the user and project have left alone.
 local function fallbacks(root, user)
-  local policy = table.concat(user, '\n')
+  local policy = require('config.c.policy')
+  local rules = {}
+  policy.read(rules, user)
   local tidy, flags
   local dir = root
   while dir do
     local file = vim.fs.joinpath(dir, '.clangd')
     if vim.fn.filereadable(file) == 1 then
-      policy = policy .. '\n' .. table.concat(vim.fn.readfile(file), '\n')
+      policy.read(rules, vim.fn.readfile(file), dir)
     end
     tidy = tidy or vim.uv.fs_stat(vim.fs.joinpath(dir, '.clang-tidy'))
     flags = flags
@@ -52,28 +54,15 @@ local function fallbacks(root, user)
     dir = parent ~= dir and parent or nil
   end
 
-  local function configured(key)
-    return policy:find('%f[%w]' .. key .. [[['"]?%s*:]])
-  end
-
-  local diagnostics = {}
-  if not tidy and not configured('ClangTidy') then
-    diagnostics.ClangTidy = { Add = checks }
+  if not tidy then
+    policy.add(user, rules, 'ClangTidy', { Add = checks })
   end
   for _, name in ipairs({ 'MissingIncludes', 'UnusedIncludes' }) do
-    if not configured(name) then
-      diagnostics[name] = 'Strict'
-    end
+    policy.add(user, rules, name, 'Strict')
   end
-
-  local defaults = {}
-  if next(diagnostics) then
-    defaults.Diagnostics = diagnostics
+  if not flags then
+    policy.add(user, rules, 'CompileFlags', { Add = warnings })
   end
-  if not flags and not configured('CompileFlags') then
-    defaults.CompileFlags = { Add = warnings }
-  end
-  return defaults
 end
 
 -- Leave the actual user config in place. The server alone sees this copy
@@ -84,22 +73,21 @@ local function environment(root)
   local base = mac and vim.env.HOME or vim.env.XDG_CONFIG_HOME or vim.fn.expand('~/.config')
   local file = vim.fs.joinpath(base, path)
   local user = vim.fn.filereadable(file) == 1 and vim.fn.readfile(file) or {}
-  local defaults = fallbacks(root, user)
-  if not next(defaults) then
+  local count = #user
+  fallbacks(root, user)
+  if #user == count then
     return
   end
   local home = vim.fn.tempname()
   local config = vim.fs.joinpath(home, path)
   vim.fn.mkdir(vim.fs.dirname(config), 'p')
-  table.insert(user, '---')
-  defaults.If = { PathMatch = [[.*\.c]] }
-  table.insert(user, vim.json.encode(defaults))
   vim.fn.writefile(user, config)
   return mac and { HOME = home } or { XDG_CONFIG_HOME = home }
 end
 
 ---@type vim.lsp.Config
 return {
+  filetypes = { 'c', 'cpp' },
   root_dir = function(buf, on_dir)
     if vim.fn.executable('clangd') == 1 then
       on_dir(workspace(buf))

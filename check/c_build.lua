@@ -29,11 +29,12 @@ end)
 t.files({
   ['c-build/custom/.editorconfig'] = 'root = true\n[*]\nindent_style = space\nindent_size = 4\n',
   ['c-build/custom/settings.cmake'] = block,
+  ['c-build/indent/CMakeLists.txt'] = block,
 })
 
 t.check('Nested CMake statements use two spaces unless EditorConfig sets the width', function()
   t.parsers('cmake')
-  for name, width in pairs({ ['CMakeLists.txt'] = 2, ['custom/settings.cmake'] = 4 }) do
+  for name, width in pairs({ ['indent/CMakeLists.txt'] = 2, ['custom/settings.cmake'] = 4 }) do
     t.open('c-build/' .. name)
     vim.cmd('silent normal! gg=G')
     t.eq(

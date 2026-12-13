@@ -51,6 +51,8 @@
 --                         function, waits until what it returns is equal.
 --   t.wait(what, fn)      Waits until `fn` returns something other than nil
 --                         or false, and returns that.
+--   t.diagnostic(buf, code) Returns the first diagnostic with that code, or nil.
+--   t.wait_message(buf, text) Waits for a diagnostic containing the given text.
 --   t.need(tool)          Skips the check unless `tool` is on PATH.
 --   t.skip(reason)        Skips the check.
 --   t.project()           The project given on the command line. Skips the
@@ -184,6 +186,24 @@ local function run_checks(root, project)
     local what = ('%s to attach to %s'):format(name, vim.api.nvim_buf_get_name(buf))
     return t.wait(what, function()
       return vim.lsp.get_clients({ bufnr = buf, name = name })[1]
+    end)
+  end
+
+  function t.diagnostic(buf, code)
+    for _, item in ipairs(vim.diagnostic.get(buf)) do
+      if item.code == code then
+        return item
+      end
+    end
+  end
+
+  function t.wait_message(buf, text)
+    return t.wait('diagnostic containing ' .. text, function()
+      for _, item in ipairs(vim.diagnostic.get(buf)) do
+        if item.message:lower():find(text:lower(), 1, true) then
+          return item
+        end
+      end
     end)
   end
 

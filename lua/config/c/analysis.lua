@@ -20,6 +20,9 @@ local function diagnostics(log, cwd)
 end
 
 local function analyze(file, settings, done)
+  if settings.unsupported then
+    return done({}, settings.unsupported)
+  end
   local cmd =
     { 'clang', '--analyze', '-fno-color-diagnostics', '-fno-caret-diagnostics', '-o', '/dev/null' }
   vim.list_extend(cmd, settings.flags)
@@ -57,8 +60,8 @@ local function finish(items, err, project)
 end
 
 local function analyze_project(database)
-  local files, why = compile.sources(database)
-  if not files then
+  local units, why = compile.units(database)
+  if not units then
     return finish({}, why, true)
   end
 
@@ -67,8 +70,8 @@ local function analyze_project(database)
   local first_error
   local function next_file()
     index = index + 1
-    local file = files[index]
-    if not file then
+    local unit = units[index]
+    if not unit then
       local message
       if failed > 0 then
         local status = succeeded > 0 and 'partial results' or 'all sources failed'
@@ -78,6 +81,7 @@ local function analyze_project(database)
       end
       return finish(items, message, true)
     end
+    local file = unit.file
     local function collect(results, err)
       vim.list_extend(items, results)
       if err then
@@ -88,7 +92,7 @@ local function analyze_project(database)
       end
       next_file()
     end
-    vim.notify(('Analyzing %d/%d: %s'):format(index, #files, file))
+    vim.notify(('Analyzing %d/%d: %s'):format(index, #units, file))
     compile.inspect(file, function(settings, err)
       if err then
         return collect({}, err)
@@ -97,12 +101,12 @@ local function analyze_project(database)
         return next_file()
       end
       analyze(file, settings, collect)
-    end, database)
+    end, unit.entry)
   end
   next_file()
 end
 
-function M.run(project)
+local function run(project)
   if running then
     return vim.notify('C analysis is already running', vim.log.levels.WARN)
   end
@@ -136,6 +140,14 @@ function M.run(project)
     end
     analyze(file, settings, finish)
   end)
+end
+
+function M.run()
+  run(false)
+end
+
+function M.run_project()
+  run(true)
 end
 
 return M

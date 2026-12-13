@@ -37,13 +37,7 @@ t.check('One Mason clangd resolves the C library in a standalone source', functi
   -- An undeclared name forces clangd to publish diagnostics before we
   -- check that the corrected call (including its header) has no errors.
   vim.api.nvim_buf_set_lines(buf, 4, 5, false, { '    return puts(missing_message);' })
-  t.wait('the undeclared argument', function()
-    for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
-      if diagnostic.message:find('missing_message') then
-        return true
-      end
-    end
-  end)
+  t.wait_message(buf, 'missing_message')
   vim.api.nvim_buf_set_lines(buf, 4, 5, false, { '    return puts("hello");' })
   t.eq('errors after correction', {}, function()
     return vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR })
@@ -91,3 +85,26 @@ t.check('clangd attaches to C++ but leaves unrelated files alone', function()
   t.idle()
   t.eq('clangd in a text file', {}, vim.lsp.get_clients({ bufnr = notes, name = 'clangd' }))
 end)
+
+t.files({
+  ['../c-lsp/kernel.cu'] = 'int value;\n',
+  ['../c-lsp/source.m'] = '@interface Widget\n@end\n',
+  ['../c-lsp/source.mm'] = '@interface Widget\n@end\n',
+})
+
+t.check(
+  'Installing clangd does not enable editing or save hooks for CUDA or Objective-C',
+  function()
+    t.need('clangd')
+    t.attached(t.open('../c-lsp/main.cpp'), 'clangd')
+    for _, name in ipairs({ 'kernel.cu', 'source.m', 'source.mm' }) do
+      local buf = t.open('../c-lsp/' .. name)
+      t.idle()
+      t.eq(
+        name .. ' clangd client',
+        0,
+        #vim.lsp.get_clients({ bufnr = buf, name = 'clangd', _uninitialized = true })
+      )
+    end
+  end
+)

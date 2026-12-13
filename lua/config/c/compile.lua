@@ -32,6 +32,25 @@ local paired = {
 }
 local plain = {
   '-pthread',
+  '-ffast-math',
+  '-fno-fast-math',
+  '-ffinite-math-only',
+  '-fno-finite-math-only',
+  '-fno-builtin',
+  '-fno-strict-aliasing',
+  '-fstrict-aliasing',
+  '-fwrapv',
+  '-fopenmp',
+  '-fcommon',
+  '-fno-common',
+  '-fno-omit-frame-pointer',
+  '-fomit-frame-pointer',
+  '-fstack-protector',
+  '-fstack-protector-strong',
+  '-fPIC',
+  '-fpic',
+  '-fPIE',
+  '-fpie',
   '-fblocks',
   '-fms-extensions',
   '-fshort-wchar',
@@ -58,6 +77,10 @@ local joined = {
   '--sysroot=',
   '-march=',
   '-mcpu=',
+  '-mtune=',
+  '-mabi=',
+  '-mmacosx-version-min=',
+  '-fvisibility=',
 }
 
 local function flags(argv)
@@ -68,26 +91,32 @@ local function flags(argv)
     if vim.list_contains(paired, flag) then
       local value = argv[i + 1]
       if not value or value:find('^[@%-]') then
-        return nil
+        return nil, 'Invalid value for ' .. flag
       end
       vim.list_extend(inputs, { flag, value })
       i = i + 1
     elseif
       vim.list_contains(plain, flag)
-      or flag:match('^%-O[%dsgz]$')
+      or flag:match('^%-O[%dsgz]?$')
+      or flag == '-Ofast'
       or vim.iter(joined):any(function(prefix)
         return vim.startswith(flag, prefix)
       end)
     then
       table.insert(inputs, flag)
+    elseif flag:match('^%-[fmiXO]') or flag:match('^%-Wp,') or flag:match('^@') then
+      -- A missing semantic switch can hide entire branches. Never present
+      -- an incomplete analysis as clean, or pass through arbitrary options.
+      return nil, 'Unsupported analysis flag ' .. flag
     end
     i = i + 1
   end
   return inputs
 end
 
-function M.inspect(file, callback, database)
-  local cmd = { 'clangd', '--check=' .. file }
+local function inspect(file, callback, database)
+  -- Only the compile command is needed. Limit clangd's per-token self-tests.
+  local cmd = { 'clangd', '--check=' .. file, '--check-lines=1-1' }
   if database then
     -- A nested .clangd may otherwise switch to a different build.
     table.insert(cmd, '--compile-commands-dir=' .. vim.fs.dirname(database))
@@ -101,9 +130,8 @@ function M.inspect(file, callback, database)
       local log = result.stderr
       local cwd, command = log:match('command [^\n]-is: %[(.-)%] ([^\n]+)')
       local argv = command and arguments:match(command)
-      local inputs = argv and flags(argv)
       if
-        not inputs
+        not argv
         or vim.fn.isdirectory(cwd) == 0
         or log:match('Failed to load compilation database')
       then
@@ -119,7 +147,9 @@ function M.inspect(file, callback, database)
       if not language then
         return callback(nil, 'Cannot determine the language. Check clangd --check=' .. file)
       end
+      local inputs, unsupported = flags(argv)
       callback({
+        unsupported = unsupported,
         cwd = cwd,
         flags = inputs,
         database = loaded,
@@ -132,9 +162,29 @@ function M.inspect(file, callback, database)
   end
 end
 
--- Enumerate files only. clangd reads each compile command, including quoted
--- shell syntax in a "command" entry. No command in the database is executed.
-function M.sources(database)
+-- Isolate each command so clangd cannot substitute another target's
+-- settings for a repeated file. Keep the entry's original working directory.
+function M.inspect(file, callback, entry)
+  if not entry then
+    return inspect(file, callback)
+  end
+  local dir = vim.fn.tempname()
+  local database = vim.fs.joinpath(dir, 'compile_commands.json')
+  local function done(settings, err)
+    vim.fn.delete(dir, 'rf')
+    callback(settings, err)
+  end
+  local ok, err = pcall(function()
+    vim.fn.mkdir(dir)
+    vim.fn.writefile({ vim.json.encode({ entry }) }, database)
+  end)
+  if not ok then
+    return done(nil, tostring(err))
+  end
+  inspect(file, done, database)
+end
+
+function M.units(database)
   if not database or vim.fs.basename(database) ~= 'compile_commands.json' then
     return nil, 'Select compile_commands.json with CompileFlags.CompilationDatabase in .clangd'
   end
@@ -144,7 +194,7 @@ function M.sources(database)
   if not ok or not vim.islist(entries) then
     return nil, 'Invalid compilation database: ' .. database
   end
-  local files, seen = {}, {}
+  local units = {}
   for _, entry in ipairs(entries) do
     if
       type(entry) ~= 'table'
@@ -158,20 +208,19 @@ function M.sources(database)
       file = vim.fs.joinpath(entry.directory, file)
     end
     file = vim.fs.normalize(file, { expand_env = false })
-    local command = entry.command
-    if not command and vim.islist(entry.arguments) then
-      local valid, joined_args = pcall(table.concat, entry.arguments, ' ')
-      command = valid and joined_args
-    end
-    if type(command) ~= 'string' or command == '' then
+    if
+      not (type(entry.command) == 'string' and entry.command:find('%S'))
+      and not (
+        vim.islist(entry.arguments)
+        and type(entry.arguments[1]) == 'string'
+        and entry.arguments[1]:find('%S')
+      )
+    then
       return nil, 'Missing compiler command in ' .. database
     end
-    if (file:match('%.[ci]$') or command:match('%-x%s*c%f[%s%z]')) and not seen[file] then
-      table.insert(files, file)
-      seen[file] = true
-    end
+    table.insert(units, { file = file, entry = entry })
   end
-  return files
+  return units
 end
 
 return M

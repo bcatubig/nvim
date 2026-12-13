@@ -13,12 +13,7 @@ int report(int count)
 t.files({ ['../c-warnings/report.c'] = source })
 
 local function warned(buf, code)
-  for _, item in ipairs(vim.diagnostic.get(buf)) do
-    if item.code == code then
-      return true
-    end
-  end
-  return false
+  return t.diagnostic(buf, code) ~= nil
 end
 
 local function open(name)
@@ -77,5 +72,34 @@ t.check('C++ and project commands keep their own warning policy', function()
     local buf = open(name)
     t.eq(name .. ' shadowing', false, warned(buf, '-Wshadow'))
     t.eq(name .. ' undefined macro', false, warned(buf, '-Wundef'))
+  end
+end)
+
+t.files({
+  ['../c-warnings/scoped/.clangd'] = [[
+# CompileFlags: { Add: [-Wno-shadow] }
+If: { PathMatch: ['vendor/.*', 'generated/.*'], PathExclude: vendor/local/.* }
+CompileFlags: { Add: [-Wno-shadow] }
+]],
+  ['../c-warnings/scoped/main.c'] = source,
+  ['../c-warnings/scoped/vendor/main.c'] = source,
+  ['../c-warnings/scoped/vendor/local/main.c'] = source,
+  ['../c-warnings/exclude/.clangd'] = [[
+If:
+  PathExclude: src/.*
+CompileFlags: { Add: [-Wno-shadow] }
+]],
+  ['../c-warnings/exclude/src/main.c'] = source,
+  ['../c-warnings/exclude/vendor/main.c'] = source,
+})
+
+t.check('Conditional clangd rules replace C warnings only for matching paths', function()
+  t.need('clangd')
+  t.parsers('yaml')
+  for _, path in ipairs({ 'scoped/main.c', 'exclude/src/main.c', 'scoped/vendor/local/main.c' }) do
+    t.eq(path, true, warned(open(path), '-Wshadow'))
+  end
+  for _, path in ipairs({ 'scoped/vendor/main.c', 'exclude/vendor/main.c' }) do
+    t.eq(path, false, warned(open(path), '-Wundef'))
   end
 end)

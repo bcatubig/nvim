@@ -100,11 +100,9 @@ t.files({
   [root .. '/bin/clang'] = [[#!/bin/sh
 case "$*" in
   *--analyze*) touch "$C_STARTED"
-    for i in 1 2 3 4 5 6 7 8 9 10; do
-      [ -e "$C_READY" ] && exit 0
+    while [ ! -e "$C_READY" ] && [ -e "$C_STARTED" ]; do
       sleep 0.05
-    done
-    exit 1 ;;
+    done ;;
 esac
 ]],
 })
@@ -127,6 +125,9 @@ t.check('Only an explicit CAnalyze starts analysis and editing can continue', fu
   t.set(vim.env, 'PATH', t.path(root .. '/bin') .. ':' .. vim.env.PATH)
   t.set(vim.env, 'C_STARTED', t.path(root .. '/started'))
   t.set(vim.env, 'C_READY', t.path(root .. '/ready'))
+  t.cleanup(function()
+    vim.fn.writefile({}, vim.env.C_READY)
+  end)
   t.open(root .. '/slow.c')
   vim.api.nvim_set_current_line('int answer;')
   vim.cmd('silent write')
@@ -227,4 +228,63 @@ t.check('CAnalyzeProject explains missing and invalid databases and total failur
     vim.cmd.CAnalyzeProject()
     notified(messages, text)
   end
+end)
+
+local variants = root .. '/variants'
+local dir = t.path(variants)
+t.files({
+  [variants .. '/compile_commands.json'] = vim.json.encode({
+    { directory = dir, file = 'shared.c', command = 'cc -c shared.c' },
+    { directory = dir, file = 'shared.c', command = 'cc -c shared.c -DSECOND' },
+    { directory = dir, file = 'extra.src', command = 'cc -x "c" -c extra.src' },
+  }),
+  [variants .. '/shared.c'] = '#ifdef SECOND\n' .. defect .. '#endif\n',
+  [variants .. '/extra.src'] = defect,
+})
+
+t.check('CAnalyzeProject checks repeated source variants and explicit C language inputs', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(variants .. '/shared.c')
+  local messages = t.notified()
+  vim.cmd.CAnalyzeProject()
+  notified(messages, 'CAnalyzeProject:')
+  local sources = vim.tbl_map(function(item)
+    return vim.fn.bufname(item.bufnr)
+  end, vim.fn.getqflist())
+  t.eq('both defects', { dir .. '/shared.c', dir .. '/extra.src' }, sources)
+end)
+
+local math_mode = root .. '/math'
+t.files({
+  [math_mode .. '/compile_commands.json'] = vim.json.encode({
+    { directory = t.path(math_mode), file = 'math.c', command = 'cc -ffast-math -c math.c' },
+  }),
+  [math_mode .. '/math.c'] = '#ifdef __FAST_MATH__\n' .. defect .. '#endif\n',
+})
+
+t.check('Both analyzers preserve compiler switches that define macros', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(math_mode .. '/math.c')
+  for _, command in ipairs({ 'CAnalyze', 'CAnalyzeProject' }) do
+    local messages = t.notified()
+    vim.cmd(command)
+    notified(messages, command .. ':')
+    t.eq(command .. ' null dereference', 1, #vim.fn.getqflist())
+  end
+end)
+
+t.files({
+  [root .. '/unsupported/compile_flags.txt'] = '-fpack-struct=2\n',
+  [root .. '/unsupported/main.c'] = 'int value;\n',
+})
+
+t.check('CAnalyze reports unsupported semantic flags instead of reporting a clean run', function()
+  t.need('clangd')
+  t.need('clang')
+  t.open(root .. '/unsupported/main.c')
+  local messages = t.notified()
+  vim.cmd.CAnalyze()
+  notified(messages, 'Unsupported analysis flag -fpack-struct')
 end)

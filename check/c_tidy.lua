@@ -8,12 +8,7 @@ int main(void) { return DOUBLE(0); }
 t.files({ ['../c-tidy/main.c'] = source })
 
 local function finding(buf)
-  for _, item in ipairs(vim.diagnostic.get(buf)) do
-    if item.code == 'bugprone-macro-parentheses' then
-      return true
-    end
-  end
-  return false
+  return t.diagnostic(buf, 'bugprone-macro-parentheses') ~= nil
 end
 
 t.check('clangd flags unprotected macro arguments in C until corrected', function()
@@ -44,13 +39,7 @@ t.check('Project clang-tidy policies and C++ files keep their own checks', funct
   for _, path in ipairs({ 'lib/main.c', 'vendor/src/main.c', 'main.cpp', 'api.h' }) do
     local buf = t.open('../c-tidy/' .. path)
     t.attached(buf, 'clangd')
-    t.wait(path .. ' parsed', function()
-      for _, item in ipairs(vim.diagnostic.get(buf)) do
-        if item.message:lower():find('parsed_source') then
-          return true
-        end
-      end
-    end)
+    t.wait_message(buf, 'parsed_source')
     t.eq(path .. ' macro warning', false, finding(buf))
   end
 end)

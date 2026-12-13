@@ -30,13 +30,7 @@ local function open(dir)
   end)
   local buf = t.open(dir .. '/main.c')
   t.attached(buf, 'clangd')
-  t.wait('incomplete variable', function()
-    for _, d in ipairs(vim.diagnostic.get(buf)) do
-      if d.message:find('sensor_cou') then
-        return true
-      end
-    end
-  end)
+  t.wait_message(buf, 'sensor_cou')
   return buf
 end
 

@@ -41,8 +41,10 @@ end
 
 t.check('The editor starts with editing keys and no project execution controls', check_editing_keys)
 
+t.files({ ['../standalone/startup.c'] = 'int main(void) { return 0; }\n' })
+
 for _, case in ipairs({
-  { '../standalone/main.c', 'clangd', 'clangd' },
+  { '../standalone/startup.c', 'clangd', 'clangd' },
   { 'tf-nav/main.tf', 'terraformls', 'terraform-ls' },
   { 'go/main.go', 'gopls', 'gopls' },
   { 'python/tidy.py', 'ruff', 'ruff' },

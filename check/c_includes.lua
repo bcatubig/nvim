@@ -16,17 +16,9 @@ t.files({
   ['../c-includes/main.c'] = source,
 })
 
-local function finding(buf, code)
-  for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
-    if diagnostic.code == code then
-      return diagnostic
-    end
-  end
-end
-
 local function apply(buf, code, fix)
   local d = t.wait(code, function()
-    return finding(buf, code)
+    return t.diagnostic(buf, code)
   end)
   vim.api.nvim_win_set_cursor(0, { d.lnum + 1, d.col })
   vim.api.nvim_feedkeys(vim.keycode('<leader>ca'), 'mx', false)
@@ -50,7 +42,7 @@ local function apply(buf, code, fix)
   end)
   vim.api.nvim_feedkeys(vim.keycode('<CR>'), 'mx', false)
   t.eq('cleared ' .. code, nil, function()
-    return finding(buf, code)
+    return t.diagnostic(buf, code)
   end)
 end
 
@@ -60,7 +52,7 @@ t.check('C include warnings offer explicit fixes and leave headers alone on save
   local buf = t.open('../c-includes/main.c')
   t.attached(buf, 'clangd')
   t.wait('unused header', function()
-    return finding(buf, 'unused-includes')
+    return t.diagnostic(buf, 'unused-includes')
   end)
   vim.cmd('silent write')
   t.eq(
@@ -99,16 +91,10 @@ t.check('clangd respects exported and kept headers, project include policies and
   for _, name in ipairs({ 'disabled/main.c', 'intentional/main.c', 'main.cpp' }) do
     local buf = t.open('../c-includes/' .. name)
     t.attached(buf, 'clangd')
-    t.wait(name .. ' parsed', function()
-      for _, item in ipairs(vim.diagnostic.get(buf)) do
-        if item.message:lower():find('include_check') then
-          return true
-        end
-      end
-    end)
-    t.eq(name .. ' missing includes', nil, finding(buf, 'missing-includes'))
+    t.wait_message(buf, 'include_check')
+    t.eq(name .. ' missing includes', nil, t.diagnostic(buf, 'missing-includes'))
     if name ~= 'main.cpp' then
-      t.eq(name .. ' unused includes', nil, finding(buf, 'unused-includes'))
+      t.eq(name .. ' unused includes', nil, t.diagnostic(buf, 'unused-includes'))
     end
   end
 end)

@@ -111,6 +111,11 @@ apply only to `.c` sources. Headers and C++ files retain clangd's own
 behaviour. Neovim gives clangd a temporary copy of your user config.
 The original stays in place. Restart clangd after changing policy files.
 
+Neovim uses the automatically installed YAML parser to read conditional
+rules in your clangd configuration. Before that parser is ready, or when
+several rules for one setting have overlapping path exceptions, Neovim
+may leave the setting to clangd across a broader set of files.
+
 ### Compiler warnings
 
 Without compilation settings, Neovim adds `-Wall`, `-Wextra`, `-Wshadow`,
@@ -118,6 +123,11 @@ Without compilation settings, Neovim adds `-Wall`, `-Wextra`, `-Wshadow`,
 An existing compilation database, `compile_flags.txt` or a `CompileFlags`
 section in clangd configuration replaces that fallback. The standalone
 `clangd --check` command above shows the base command before editor defaults.
+
+To inspect the exact command used in the editor, open the LSP log with
+`:lua vim.cmd.tabnew(vim.fn.fnameescape(vim.lsp.log.get_filename()))`.
+Search for the latest `ASTWorker building file` entry for your source.
+It includes the working directory and flags, including standalone warnings.
 
 ### clang-tidy
 
@@ -165,9 +175,10 @@ system Clang supports the requested dialect, target and headers.
 
 Analysis uses the working directory and compilation inputs reported by
 clangd, including include paths, defines, language standard and common
-target flags. It ignores build commands, compiler plugins, output options
-and unrecognized driver flags. The system Clang and clangd may differ on
-compiler-specific extensions. Analysis never runs on save.
+target flags. It never replays build commands, loads compiler plugins or
+writes build outputs. If an unsupported compiler switch could affect
+analysis, check the flag named in the error. The system Clang and clangd
+may differ on compiler-specific extensions. Analysis never runs on save.
 
 ### Analyzing the selected build
 
@@ -177,15 +188,16 @@ analysis needs a valid `compile_commands.json` because `compile_flags.txt`
 doesn't list the sources. Select a database as described above if clangd
 can't find it or reports the wrong build.
 
-The command checks one source at a time from that database, even where
-a nested directory has a different build. Repeated paths count once, using
-the command clangd selects for that file. C++ inputs are skipped, including
-`.c` files compiled as C++. Progress notifications identify the current source.
+The command checks each compilation entry in that database, even where
+a nested directory has a different build. A source compiled for several
+targets is checked with each target's settings. Neovim gives clangd one
+entry at a time in a temporary directory outside the project. Analysis
+skips C++ inputs, including `.c` files compiled as C++. Progress
+notifications identify the current source.
 Partial results mean some sources failed. Quickfix keeps the findings and
 available compiler errors. If all sources fail, inspect the first error
 in the notification and check the database paths and compiler options
 before rerunning.
-
 
 ## C snippets
 
