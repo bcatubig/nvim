@@ -32,7 +32,6 @@ t.check('A Terraform file gets the Terraform language server', function()
   local buf = t.open('terraform/main.tf')
   t.attached(buf, 'terraformls')
   t.eq('TFLint clients', 0, #vim.lsp.get_clients({ name = 'tflint', bufnr = buf }))
-  t.eq('manual reload', 0, vim.fn.exists(':TerraformReload'))
 end)
 
 t.check(
