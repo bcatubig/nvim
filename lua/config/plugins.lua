@@ -298,6 +298,7 @@ do
 
   local parsers = {
     'bash',
+    'cpp', -- Neovim already ships C.
     'python',
     'toml',
     'terraform',

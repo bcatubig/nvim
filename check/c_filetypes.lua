@@ -1,0 +1,48 @@
+local t = ...
+
+t.files({
+  ['c-types/empty.h'] = '',
+  ['c-types/api.h'] = 'int answer(void);\n',
+  ['c-types/shared.h'] = [[
+#ifdef __cplusplus
+extern "C" {
+#endif
+int answer(void);
+#ifdef __cplusplus
+}
+#endif
+]],
+  ['c-types/detail.h'] = 'namespace detail { int answer(); }\n',
+  ['c-types/notes.md'] = '# Notes\n',
+})
+
+t.check(
+  'Ambiguous headers default to C while C++ declarations and extensions select C++',
+  function()
+    t.parsers('c', 'cpp')
+    local function expect(name, ft)
+      local buf = t.open('c-types/' .. name)
+      t.eq(name .. ' filetype', ft, vim.bo[buf].filetype)
+    end
+    for _, name in ipairs({ 'new.h', 'empty.h', 'api.h', 'shared.h', 'new.c' }) do
+      expect(name, 'c')
+    end
+    for _, name in ipairs({ 'detail.h', 'a.hpp', 'a.hh', 'a.hxx', 'a.cpp', 'a.cc', 'a.cxx' }) do
+      expect(name, 'cpp')
+    end
+    expect('notes.md', 'markdown')
+  end
+)
+
+for _, lang in ipairs({ 'c', 'cpp' }) do
+  local name = 'c-types/answer.' .. lang
+  t.files({ [name] = 'int answer(void)\n{\n    return 42;\n}\n' })
+  t.check(lang .. ' functions have syntax highlighting and folds', function()
+    t.parsers(lang)
+    local buf = t.open(name)
+    t.must_highlight(buf, lang, { 'answer', 'return' })
+    t.eq('function fold', 1, function()
+      return vim.fn.foldlevel(3)
+    end)
+  end)
+end
