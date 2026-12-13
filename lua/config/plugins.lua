@@ -192,6 +192,8 @@ do
       { 'ansiblels', condition = when_on_path('npm') },
       { 'html', condition = when_on_path('npm') },
       { 'cssls', condition = when_on_path('npm') },
+      -- Offers Emmet expansions in the completion menu, as VS Code does.
+      { 'emmet_language_server', condition = when_on_path('npm') },
       { 'tsc', condition = when_on_path('npm') },
       { 'tailwindcss', condition = when_on_path('npm') },
       { 'eslint', condition = when_on_path('npm') },
