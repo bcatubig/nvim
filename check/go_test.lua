@@ -34,8 +34,49 @@ t.files({
   ['go/main.go'] = 'package main\n\nfunc main() {}\n',
   ['go/tests/cursor/cursor_test.go'] = tests('cursor', true),
   ['go/tests/whole/whole_test.go'] = tests('whole', true),
+  ['go/tests/whole/other_test.go'] = [[
+package whole
+
+import "testing"
+
+func TestOther(t *testing.T) {}
+]],
+  ['go/tests/whole/child/child_test.go'] = [[
+package child
+
+import (
+	"os"
+	"testing"
+)
+
+func TestChild(t *testing.T) {
+	if err := os.WriteFile("ran", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+]],
+  ['../standalone/example_test.go'] = tests('standalone', false),
   ['go/tests/output/output_test.go'] = tests('output', true),
-  ['go/tests/stops/stops_test.go'] = tests('stops', false),
+  ['go/tests/stops/stops_test.go'] = [[
+package stops
+
+import (
+	"os"
+	"testing"
+)
+
+func TestSelected(t *testing.T) {
+	if err := os.WriteFile("selected", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOther(t *testing.T) {
+	if err := os.WriteFile("other", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+]],
   -- A test that fails where it is run with the race detector: Go builds the
   -- first of the two files below with the detector, and the second without.
   ['go/tests/plain/plain_test.go'] = table.concat({
@@ -56,26 +97,9 @@ t.files({
     .. 'package plain\n\nconst raceDetector = false\n',
 })
 
--- Every check here needs `go`, which runs the tests.
-local function need_go()
-  t.need('go')
-end
-
 -- Types keys in the window that is shown.
 local function press(keys)
   vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
-end
-
--- The signs in a buffer, as the lines each sign is on: `neotest_passed` and
--- `neotest_failed` for a test that was run, `DapStopped` for the line a
--- program is stopped at.
-local function signs(buf)
-  local lines = {}
-  for _, sign in ipairs(vim.fn.sign_getplaced(buf, { group = '*' })[1].signs) do
-    lines[sign.name] = lines[sign.name] or {}
-    table.insert(lines[sign.name], sign.lnum)
-  end
-  return lines
 end
 
 -- The floating windows that show the output of a test.
@@ -121,7 +145,7 @@ local function wait_for_run_to_end()
 end
 
 t.check('The test key runs the test under the cursor and shows how it went', function()
-  need_go()
+  t.need('go')
   close_output_window()
   local buf = t.open('go/tests/cursor/cursor_test.go')
   vim.api.nvim_win_set_cursor(0, { 16, 0 })
@@ -144,9 +168,9 @@ t.check('The test key runs the test under the cursor and shows how it went', fun
 
   -- The other test of the file was not run.
   t.eq('the lines of the tests that failed', { 15 }, function()
-    return signs(buf).neotest_failed
+    return t.signs(buf).neotest_failed
   end)
-  t.eq('the lines of the tests that passed', nil, signs(buf).neotest_passed)
+  t.eq('the lines of the tests that passed', nil, t.signs(buf).neotest_passed)
 
   t.eq('what is reported on the line that failed', { 'sum(2, 2) = 4, want 5' }, function()
     return vim.tbl_map(function(diagnostic)
@@ -163,37 +187,58 @@ t.check('The test key runs the test under the cursor and shows how it went', fun
   )
 end)
 
-t.check('The package key runs every test of the package', function()
-  need_go()
+t.check('The package key runs all files in the package and skips child packages', function()
+  t.need('go')
   close_output_window()
+  local other = t.open('go/tests/whole/other_test.go')
+  local child = t.open('go/tests/whole/child/child_test.go')
   local buf = t.open('go/tests/whole/whole_test.go')
   -- On a line that is in no test.
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
   press('<leader>tp')
 
   t.eq('the lines of the tests that passed', { 9 }, function()
-    return signs(buf).neotest_passed
+    return t.signs(buf).neotest_passed
   end)
   t.eq('the lines of the tests that failed', { 15 }, function()
-    return signs(buf).neotest_failed
+    return t.signs(buf).neotest_failed
+  end)
+  wait_for_run_to_end()
+  t.eq('the test in the second file', { 5 }, function()
+    return t.signs(other).neotest_passed
+  end)
+  t.eq('whether the child package ran', 0, vim.fn.filereadable(t.path('go/tests/whole/child/ran')))
+  -- The test is still marked as discovered and unrun.
+  t.eq('the unrun test in the child package', { 8 }, function()
+    return t.signs(child).neotest_test
+  end)
+end)
+
+t.check('The package key reports a missing Go module', function()
+  t.need('go')
+  t.open('../standalone/example_test.go')
+  local notified = t.notified()
+  press('<leader>tp')
+  t.wait('a message about the missing go.mod', function()
+    return vim.list_contains(notified(), 'No go.mod found for this file')
   end)
 end)
 
 t.check('A test is run without the race detector', function()
-  need_go()
+  t.need('go')
   close_output_window()
   local buf = t.open('go/tests/plain/plain_test.go')
   vim.api.nvim_win_set_cursor(0, { 6, 0 })
   press('<leader>tt')
 
   t.eq('the lines of the tests that passed', { 5 }, function()
-    return signs(buf).neotest_passed
+    return t.signs(buf).neotest_passed
   end)
-  t.eq('the lines of the tests that failed', nil, signs(buf).neotest_failed)
+  t.eq('the lines of the tests that failed', nil, t.signs(buf).neotest_failed)
 end)
 
 t.check('The output key puts the cursor in a window with the output of the test', function()
-  need_go()
+  t.need('go')
   close_output_window()
   local buf = t.open('go/tests/output/output_test.go')
   -- On the line below the tests, where the keys take the test above it. A
@@ -203,9 +248,9 @@ t.check('The output key puts the cursor in a window with the output of the test'
   vim.api.nvim_win_set_cursor(0, { 21, 0 })
   press('<leader>tt')
   t.eq('the lines of the tests that failed', { 15 }, function()
-    return signs(buf).neotest_failed
+    return t.signs(buf).neotest_failed
   end)
-  t.eq('the lines of the tests that passed', nil, signs(buf).neotest_passed)
+  t.eq('the lines of the tests that passed', nil, t.signs(buf).neotest_passed)
   wait_for_run_to_end()
   t.eq('the windows with the output after the run', {}, output_windows())
 
@@ -223,28 +268,23 @@ t.check('The output key puts the cursor in a window with the output of the test'
 end)
 
 t.check('The debug key stops at a breakpoint in the test under the cursor', function()
-  need_go()
+  t.need('go')
   t.need('dlv')
-  local dap = require('dap')
-  -- The checks that follow run in the same Neovim, so when the check ends
-  -- the test is stopped, and the breakpoint and the panels are taken away.
-  t.cleanup(function()
-    dap.terminate()
-    t.wait('the session to end', function()
-      return dap.session() == nil
-    end)
-    dap.clear_breakpoints()
-    require('dapui').close()
-  end)
+  t.cleanup_debugger()
 
   local buf = t.open('go/tests/stops/stops_test.go')
-  vim.api.nvim_win_set_cursor(0, { 10, 0 })
+  vim.api.nvim_win_set_cursor(0, { 9, 0 })
   press('<leader>db')
   press('<leader>td')
 
-  t.eq('the line the test is stopped at', { 10 }, function()
-    return signs(buf).DapStopped
+  t.eq('the line the test is stopped at', { 9 }, function()
+    return t.signs(buf).DapStopped
   end)
-  -- The other test of the file is not run.
-  t.eq('the test that is debugged', { '-test.run', '^TestPasses$' }, dap.session().config.args)
+  local dap = require('dap')
+  dap.continue()
+  t.wait('the debug session to end', function()
+    return dap.session() == nil
+  end)
+  t.eq('whether the selected test ran', 1, vim.fn.filereadable(t.path('go/tests/stops/selected')))
+  t.eq('whether the other test ran', 0, vim.fn.filereadable(t.path('go/tests/stops/other')))
 end)

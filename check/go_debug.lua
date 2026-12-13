@@ -29,18 +29,6 @@ local function need_debugger()
   t.need('dlv')
 end
 
--- The signs the debugger has placed in a buffer, as the lines each sign is
--- on: `DapBreakpoint` for a breakpoint, `DapStopped` for the line the program
--- is stopped at.
-local function signs(buf)
-  local lines = {}
-  for _, sign in ipairs(vim.fn.sign_getplaced(buf, { group = '*' })[1].signs) do
-    lines[sign.name] = lines[sign.name] or {}
-    table.insert(lines[sign.name], sign.lnum)
-  end
-  return lines
-end
-
 t.check('The Go debug adapter is the copy that Mason installed', function()
   need_debugger()
   -- Mason links the programs it has installed here, and Neovim looks here
@@ -52,17 +40,7 @@ end)
 
 t.check('Starting a Go program stops at a breakpoint, with the panels open', function()
   need_debugger()
-  local dap = require('dap')
-  -- The checks that follow run in the same Neovim, so when the check ends
-  -- the program is stopped, and the breakpoint and the panels are taken away.
-  t.cleanup(function()
-    dap.terminate()
-    t.wait('the session to end', function()
-      return dap.session() == nil
-    end)
-    dap.clear_breakpoints()
-    require('dapui').close()
-  end)
+  t.cleanup_debugger()
 
   local buf = t.open('../go_debug/main.go')
   vim.api.nvim_win_set_cursor(0, { 10, 0 })
@@ -79,7 +57,7 @@ t.check('Starting a Go program stops at a breakpoint, with the panels open', fun
   end
 
   t.eq('the signs of the debugger', { DapBreakpoint = { 10 }, DapStopped = { 10 } }, function()
-    return signs(buf)
+    return t.signs(buf)
   end)
   local shown = vim.iter(vim.api.nvim_tabpage_list_wins(0)):any(function(win)
     return vim.bo[vim.api.nvim_win_get_buf(win)].filetype == 'dapui_scopes'

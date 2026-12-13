@@ -17,6 +17,9 @@ t.files({
   [templates .. 'app.yaml.gotmpl'] = 'replicas: {{ .Replicas }}\n',
   [templates .. 'nginx.conf.tmpl'] = '[server]\nport={{ .Port }}\n',
   [templates .. 'page.gohtml'] = '<p class="note">{{ .Note }}</p>\n',
+  [templates .. 'comment.html.tmpl'] = '<h1>{{ .Title }}</h1>\n',
+  [templates .. 'comment.gohtml'] = '<h1>{{ .Title }}</h1>\n',
+  [templates .. 'comment.yaml.gotmpl'] = 'replicas: {{ .Replicas }}\n',
   -- Named after no language.
   [templates .. 'motd.tmpl'] = 'Welcome to {{ .Host }}.\n',
   -- The value of `href` has a `{{ }}` part in the middle.
@@ -47,6 +50,7 @@ local function languages(buf, text)
 end
 
 t.check('A file ending in .tmpl, .gotmpl or .gohtml is a Go template', function()
+  t.parsers('gotmpl', 'html', 'yaml')
   for _, name in ipairs({ 'index.html.tmpl', 'app.yaml.gotmpl', 'page.gohtml', 'motd.tmpl' }) do
     local buf = t.open(templates .. name)
     t.eq('the filetype of ' .. name, 'gotmpl', vim.bo[buf].filetype)
@@ -103,12 +107,21 @@ t.check('A mistake in a Go template is reported by the Go language server', func
   end)
 end)
 
-t.check('The comment key comments a line of a Go template out', function()
-  local buf = t.open(templates .. 'comment.tmpl')
-  vim.api.nvim_feedkeys('gcc', 'mx', false)
-  t.eq(
-    'the line',
-    { '{{/* Welcome to the site. */}}' },
-    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  )
+t.check('Commenting a line disables Go template actions even in HTML and YAML', function()
+  for _, name in ipairs({
+    'comment.tmpl',
+    'comment.html.tmpl',
+    'comment.gohtml',
+    'comment.yaml.gotmpl',
+  }) do
+    local buf = t.open(templates .. name)
+    local line = vim.api.nvim_get_current_line()
+    -- Put the cursor in the host language after its highlighting is active.
+    vim.treesitter.get_parser(buf):parse(true)
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_feedkeys('gcc', 'mx', false)
+    t.eq('the comment in ' .. name, '{{/* ' .. line .. ' */}}', vim.api.nvim_get_current_line())
+    vim.api.nvim_feedkeys('gcc', 'mx', false)
+    t.eq('the restored line in ' .. name, line, vim.api.nvim_get_current_line())
+  end
 end)
