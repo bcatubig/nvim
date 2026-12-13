@@ -32,6 +32,21 @@ default dialect and extensions. Projects can choose a different standard.
 For a declaration, use `:lua vim.lsp.buf.declaration()` where supported.
 Allow time for clangd to index a project before searching across files.
 
+### Header insertion
+
+In the completion menu, a `•` before a symbol means accepting it will also
+add an include. Use `Ctrl-Space` to request completion, `Ctrl-N` and `Ctrl-P`
+to browse, `Ctrl-Y` to accept and `Ctrl-E` to cancel. Stay in insert mode
+while the edit is applied. Cancelling restores your text.
+
+clangd uses Include What You Use by default. To keep completion from adding
+headers in a project, put this in its `.clangd` file.
+
+```yaml
+Completion:
+  HeaderInsertion: Never
+```
+
 ## Source files and headers
 
 Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
@@ -84,7 +99,22 @@ headers are installed. For project headers, check relative include paths
 against the command's working directory and prepare generated files in the
 terminal. Neovim doesn't run a build or create a database or symlink.
 
-## clang-tidy while editing
+## Diagnostics while editing
+
+The extra compiler warnings and clang-tidy checks apply only to `.c`
+sources. Headers and C++ files retain clangd's own behaviour. To apply
+the defaults, Neovim gives clangd a temporary copy of your user config.
+The original stays in place. Restart clangd after changing policy files.
+
+### Compiler warnings
+
+Without compilation settings, Neovim adds `-Wall`, `-Wextra`, `-Wshadow`,
+`-Wformat=2`, `-Wstrict-prototypes`, `-Wmissing-prototypes` and `-Wundef`.
+An existing compilation database, `compile_flags.txt` or a `CompileFlags`
+section in clangd configuration replaces that fallback. The standalone
+`clangd --check` command above shows the base command before editor defaults.
+
+### clang-tidy
 
 clangd runs selected checks in C sources and keeps its default strict filter
 for fast checks. The installed version determines which checks run.
@@ -99,10 +129,8 @@ for fast checks. The installed version determines which checks run.
 | `readability-redundant-control-flow` | Unneeded jumps or returns |
 
 A project `.clang-tidy` or `ClangTidy` section in an ancestor `.clangd` or
-your clangd user config takes over check selection. clangd sees a temporary
-copy of your user config with editor defaults for `.c` files only. This
-keeps C++ and headers of uncertain language on their own policies.
-Restart clangd after changing these files. Saving runs no separate linter.
+your clangd user config takes over check selection. Saving runs no separate
+linter.
 
 ## Analyzing a source
 
