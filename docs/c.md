@@ -117,6 +117,22 @@ Makefiles and `.mk` files an `indent_style = tab` exception.
 Run Make, CMake, tests and programs in your terminal. Editing and saving a
 build file leaves the build alone.
 
+## Formatting
+
+Conform runs Mason’s standalone `clang-format` on save. Toggle that behaviour
+with `\f`. Press `Space c f` to format the buffer without writing it, even
+when automatic formatting is off.
+
+The nearest `.clang-format` or `_clang-format` controls C and C++ formatting.
+With neither file, C uses [the fallback style](../lua/config/c/clang-format.yaml)
+and C++ stays unchanged. The C style uses four spaces and a 100-column limit.
+Function braces start on a new line, control braces stay attached, pointer
+stars sit by the name, and include order stays intact.
+
+If Conform reports an unavailable formatter, saving still works. Check
+`:echo exepath('clang-format')` and reinstall it with `:MasonInstall clang-format`
+if missing.
+
 ## Indenting C
 
 While you type, native C indentation uses four spaces per level and expands
