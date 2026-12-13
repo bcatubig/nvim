@@ -186,7 +186,6 @@ do
       'terraformls',
       -- TFLint runs once per module from config.terraform, never as an LSP.
       'tflint',
-      'trivy',
       'ruff',
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
@@ -283,7 +282,11 @@ do
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
     -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
     format_on_save = function(buf)
-      if not vim.g.disable_autoformat and not vim.b[buf].disable_autoformat then
+      if
+        not vim.g.disable_autoformat
+        and not vim.b[buf].disable_autoformat
+        and not require('config.terraform.project').downloaded(buf)
+      then
         return {}
       end
     end,

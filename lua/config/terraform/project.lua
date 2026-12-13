@@ -55,6 +55,11 @@ function M.cache(path)
   return path:find('/.terraform/', 1, true) ~= nil
 end
 
+function M.downloaded(buf)
+  local path = api.nvim_buf_get_name(buf)
+  return M.cache(path) and M.kind(path) ~= nil
+end
+
 function M.root(path)
   local dir = vim.fs.dirname(path)
   local kind = M.kind(path)
@@ -80,15 +85,6 @@ function M.config(root, name)
       break
     end
     dir = vim.fs.dirname(dir)
-  end
-end
-
-function M.modified(root)
-  for _, buf in ipairs(api.nvim_list_bufs()) do
-    local path = api.nvim_buf_get_name(buf)
-    if vim.bo[buf].modified and M.kind(path) and M.root(path) == root then
-      return path
-    end
   end
 end
 
@@ -138,21 +134,6 @@ function M.files(root, kind)
   local paths = vim.tbl_keys(files)
   table.sort(paths)
   return paths
-end
-
-function M.reload(root)
-  for _, client in ipairs(vim.lsp.get_clients({ name = 'terraformls' })) do
-    if client.root_dir == root then
-      client:notify('workspace/didChangeWatchedFiles', {
-        changes = {
-          {
-            uri = vim.uri_from_fname(root .. '/.terraform.lock.hcl'),
-            type = vim.lsp.protocol.FileChangeType.Changed,
-          },
-        },
-      })
-    end
-  end
 end
 
 return M
