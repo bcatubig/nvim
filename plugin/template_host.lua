@@ -7,20 +7,13 @@
 -- the language, and a template with another ending there, or with none, is
 -- highlighted as a template only. A `.gohtml` file is a page whatever comes
 -- before its ending.
---
--- This is this file, queries/jinja/injections.scm and
--- queries/gotmpl/injections.scm, the four parsers it adds to the list under
--- "Treesitter" in lua/config/plugins.lua, and check/template_host.lua. This
--- file is in plugin/, where Neovim loads it by itself, so that all of it can
--- be removed without a change to init.lua.
 
--- The parser for each ending.
+-- Web languages come from config.web. These are the remaining endings.
 local languages = {
   properties = 'properties',
   yaml = 'yaml',
   yml = 'yaml',
   xml = 'xml',
-  html = 'html',
   sh = 'bash',
   service = 'ini',
   conf = 'ini',
@@ -43,13 +36,14 @@ vim.treesitter.query.add_directive(
     if filetype ~= 'jinja' and filetype ~= 'gotmpl' then
       return
     end
-    local name = vim.api.nvim_buf_get_name(source)
-    if name:match('%.gohtml$') then
+    local file = vim.api.nvim_buf_get_name(source)
+    if file:match('%.gohtml$') then
       metadata['injection.language'] = 'html'
       return
     end
-    local ending = name:match('%.([^./]+)%.[^./]+$')
-    metadata['injection.language'] = languages[ending]
+    local ft, ending = require('config.web').template_type(file)
+    metadata['injection.language'] = ft and vim.treesitter.language.get_lang(ft)
+      or languages[ending]
   end,
   -- Loading this file again replaces the directive.
   { force = true }

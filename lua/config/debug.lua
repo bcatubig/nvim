@@ -1,6 +1,4 @@
--- Debugger: nvim-dap, with the panels of nvim-dap-ui. Python and Go are the
--- languages set up, and nothing in the keys or the panels is specific to
--- either.
+-- Python, Go, Node.js and Chrome share the nvim-dap-ui panels and keys.
 local map = vim.keymap.set
 
 local dap = require('dap')
@@ -11,6 +9,7 @@ local dapui = require('dapui')
 -- interpreter nvim-dap-python finds: that of an active virtual environment,
 -- or else of a `.venv` in the working directory.
 require('dap-python').setup('debugpy-adapter')
+require('config.web.debug')
 
 -- Every Go session runs through the delve that Mason installed, as `dlv`.
 -- The start key offers the package of the current file, with or without
