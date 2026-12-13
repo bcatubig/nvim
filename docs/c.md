@@ -45,6 +45,45 @@ Both languages get Tree-sitter highlighting and folds. Neovim ships the C
 parser and the config installs the C++ parser. C++ keeps its own indentation,
 snippets and compiler settings.
 
+## Matching the build
+
+For a small project, put one argument per line in `compile_flags.txt` at its
+root. For example, `-Iinclude`, `-DDEBUG` and `-std=c23` on separate lines
+apply to every source. Use a compilation database for per-file settings and
+working directories.
+
+clangd looks up the directory tree for `compile_commands.json`, including in
+a conventional `build/` subdirectory. An existing database works regardless
+of how the project generated it. Prepare one in a terminal.
+
+- For Make, use a tool such as Bear to capture a full build with
+  `bear -- make -B`. This runs Make and may rebuild every target.
+- For CMake, use the Ninja or Makefiles generator with
+  `cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`.
+
+For multiple builds, select the directory containing the intended database
+in the project's `.clangd`. A relative path starts at the directory holding
+that configuration. This selects `out/debug/compile_commands.json`.
+
+```yaml
+CompileFlags:
+  CompilationDatabase: out/debug
+```
+
+Save the source and run `:!clangd --check=%:p:S` in Neovim. Look for
+`Loaded compilation database from`, then `Compile command from CDB`.
+Check the working directory in brackets, the language standard, defines
+and include paths. A `Generic fallback command` means clangd couldn't use
+a project command. Check the selected path, look for `Failed to load`
+errors and verify that the database contains the intended source. clangd
+doesn't search arbitrary build directories. Regenerate stale settings
+in the terminal and restart clangd with `:lsp restart clangd`.
+
+For a missing system header, first verify the compiler and SDK or development
+headers are installed. For project headers, check relative include paths
+against the command's working directory and prepare generated files in the
+terminal. Neovim doesn't run a build or create a database or symlink.
+
 ## Make and CMake
 
 Tree-sitter highlights and folds Makefiles, `.mk` files, `CMakeLists.txt` and
