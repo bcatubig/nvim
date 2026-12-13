@@ -44,3 +44,16 @@ The `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` and `.hxx` extensions select C++.
 Both languages get Tree-sitter highlighting and folds. Neovim ships the C
 parser and the config installs the C++ parser. C++ keeps its own indentation,
 snippets and compiler settings.
+
+## Make and CMake
+
+Tree-sitter highlights and folds Makefiles, `.mk` files, `CMakeLists.txt` and
+`.cmake` modules. CMake uses Tree-sitter indentation with two spaces per level.
+A project's `.editorconfig` can change that width.
+
+Make uses Neovim's native indentation, which inserts a literal tab for a
+recipe. If your project sets `indent_style = space` for every file, give
+Makefiles and `.mk` files an `indent_style = tab` exception.
+
+Run Make, CMake, tests and programs in your terminal. Editing and saving a
+build file leaves the build alone.
