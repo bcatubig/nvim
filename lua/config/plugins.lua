@@ -187,6 +187,7 @@ do
       -- TFLint runs once per module from config.terraform, never as an LSP.
       'tflint',
       'ruff',
+      'clangd',
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
       { 'html', condition = when_on_path('npm') },
