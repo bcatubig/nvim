@@ -32,6 +32,21 @@ default dialect and extensions. Projects can choose a different standard.
 For a declaration, use `:lua vim.lsp.buf.declaration()` where supported.
 Allow time for clangd to index a project before searching across files.
 
+### Header insertion
+
+In the completion menu, a `•` before a symbol means accepting it will also
+add an include. Use `Ctrl-Space` to request completion, `Ctrl-N` and `Ctrl-P`
+to browse, `Ctrl-Y` to accept and `Ctrl-E` to cancel. Stay in insert mode
+while the edit is applied. Cancelling restores your text.
+
+clangd uses Include What You Use by default. To keep completion from adding
+headers in a project, put this in its `.clangd` file.
+
+```yaml
+Completion:
+  HeaderInsertion: Never
+```
+
 ## Source files and headers
 
 Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
