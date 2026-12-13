@@ -629,7 +629,7 @@ end)
 t.check('In a buffer with a language server, gr replaces with the register', function()
   local buf = open_lua('find/quux.lua')
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
-  -- The solution of a challenge of the editing quiz.
+  -- Replace inside the second pair of quotes and repeat on the third line.
   type_keys('yi"jgri"j.')
   t.eq(
     'the text after replacing inside two pairs of quotes',

@@ -14,7 +14,6 @@ require('config.web').setup()
 require('config.terraform').setup()
 require('config.messages')
 require('config.git')
-require('config.quiz')
 require('config.debug')
 require('config.test')
 
