@@ -1,8 +1,7 @@
 # Editing Terraform
 
-Open a `.tf` file, including an empty one. Press `\a` to browse the module,
-`\M` to find another module in the checkout, and `Space c d` on a resource to
-read its documentation. Use `K` for the language server's hover information.
+Open a new or existing `.tf` file. Use `K` on a name to see hover information
+from `terraform-ls` and `gd` on a reference to jump to its definition.
 
 Mason installs `terraform-ls`, TFLint and Prettier. Install Node.js 24 or
 newer with npm for Prettier. Put HashiCorp's `terraform` on PATH for HCL
@@ -37,9 +36,9 @@ list characters, relative numbers and spelling. Use `\t` to toggle inlay hints.
 
 | Keys | Action |
 | --- | --- |
-| `\a`, `\R`, `\V`, `\o`, `\m` | Find declarations, resources and data sources, variables, outputs or module calls |
-| `\T`, `\M` | Find test files and run blocks, or browse module roots |
-| `Space c d`, `Space c D` | Read documentation in Neovim or open it in the browser |
+| `Space s f`, `Space s g` | Find files by path or grep the project with Telescope |
+| `gO`, `gW` | List symbols in the current file or search workspace symbols |
+| `K`, `gd`, `Space c R` | Show hover information, go to a definition or list references |
 | `ix`, `ax` | Select inside or around the nearest block |
 | `iR`, `aR` | Select inside or around the top-level declaration |
 | `iA`, `aA` | Select an attribute value or the whole assignment |
@@ -47,11 +46,8 @@ list characters, relative numbers and spelling. Use `\t` to toggle inlay hints.
 | `[X`, `]X` | Jump to the previous or next top-level declaration |
 
 For example, use `ciA` to change a value, `dax` to delete a nested block and
-`yaR` to copy the enclosing resource. Picker results include unsaved changes.
-Documentation requests use public Registry identifiers or language reference
-paths and are cached in memory. Provider lookups read HCL and JSON declarations
-and prefer the lock file version. For private providers, the shortcut opens
-the language reference instead.
+`yaR` to copy the enclosing resource. The text objects and block motions
+work on HCL syntax. Symbol lists and hover depend on language server support.
 
 ## Editing tests and mocks
 
@@ -60,7 +56,8 @@ and `terraform fmt`. Their JSON equivalents use JSON highlighting and
 Prettier. Saving either format schedules TFLint for the module. Files directly
 inside `tests/` belong to the parent module.
 
-Use `\T` to jump to a test file or run block. Run tests from a terminal or CI.
+Use `Space s f` to find a test file by name or `Space s g` to search for a
+run block such as `run "example"`. Run tests from a terminal or CI.
 Opening, editing and saving these files never starts a test.
 
 ## Sensitive files

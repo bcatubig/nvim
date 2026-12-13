@@ -2,34 +2,6 @@ local M = {}
 local api = vim.api
 local project = require('config.terraform.project')
 
-local function commands(buf)
-  local function command(key, name, description, action)
-    name = 'Terraform' .. name
-    api.nvim_buf_create_user_command(buf, name, action, { desc = description })
-    vim.keymap.set('n', key, '<Cmd>' .. name .. '<CR>', { buffer = buf, desc = description })
-  end
-
-  for _, entry in ipairs({
-    { 'a', 'Declarations', 'module declarations' },
-    { 'R', 'Resources', 'resources and data sources' },
-    { 'V', 'Variables', 'variables' },
-    { 'o', 'Outputs', 'outputs' },
-    { 'm', 'Modules', 'module calls' },
-    { 'M', 'Roots', 'module roots in repository' },
-    { 'T', 'Tests', 'test files and runs' },
-  }) do
-    command('<localleader>' .. entry[1], entry[2], 'Find ' .. entry[3], function()
-      require('config.terraform.pick').open(project.root(api.nvim_buf_get_name(buf)), entry[2])
-    end)
-  end
-  command('<leader>cd', 'Docs', 'Read Terraform documentation', function()
-    require('config.terraform.docs').open(false)
-  end)
-  command('<leader>cD', 'DocsBrowser', 'Open Terraform documentation in browser', function()
-    require('config.terraform.docs').open(true)
-  end)
-end
-
 local function protect(buf, kind)
   local bo = vim.bo[buf]
   if kind == 'vars' or kind == 'backend' or kind == 'state' or kind == 'plan' then
@@ -110,7 +82,7 @@ function M.setup()
   )
   api.nvim_create_autocmd('FileType', {
     group = group,
-    pattern = { 'terraform', 'terraform-vars', 'hcl', 'json', 'terraform-template' },
+    pattern = { 'terraform', 'terraform-vars', 'hcl' },
     callback = function(ev)
       local buf = ev.buf
       local path = api.nvim_buf_get_name(buf)
@@ -125,10 +97,7 @@ function M.setup()
         return
       end
       vim.b[buf].terraform_setup = true
-      commands(buf)
-      if ev.match ~= 'json' and kind ~= 'template' then
-        require('config.terraform.edit').setup(buf)
-      end
+      require('config.terraform.edit').setup(buf)
     end,
   })
   -- A rename can move a buffer into or out of the downloaded module cache.

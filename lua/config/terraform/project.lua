@@ -69,12 +69,8 @@ function M.root(path)
   return dir
 end
 
-function M.repo(root)
-  return vim.fs.root(root, '.git') or root
-end
-
 function M.config(root, name)
-  local repo = M.repo(root)
+  local repo = vim.fs.root(root, '.git') or root
   local dir = root
   while dir do
     local file = dir .. '/' .. name
@@ -86,54 +82,6 @@ function M.config(root, name)
     end
     dir = vim.fs.dirname(dir)
   end
-end
-
-function M.read(path)
-  local buf = vim.fn.bufnr(path)
-  if buf > 0 and api.nvim_buf_is_loaded(buf) then
-    return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-  end
-  local file = io.open(path, 'r')
-  if file then
-    local text = file:read('*a')
-    file:close()
-    return text
-  end
-end
-
--- Terraform only discovers direct children of the module and tests/.
-function M.files(root, kind)
-  local files = {}
-  local function add(path)
-    local name = vim.fs.basename(path)
-    if
-      not name:match('^%.')
-      and not name:match('~$')
-      and M.kind(path) == kind
-      and M.root(path) == root
-    then
-      files[path] = true
-    end
-  end
-  local function scan(dir)
-    for file, entry in vim.fs.dir(dir) do
-      if entry ~= 'directory' then
-        add(dir .. '/' .. file)
-      end
-    end
-  end
-  scan(root)
-  if kind == 'test' then
-    scan(root .. '/tests')
-  end
-  for _, buf in ipairs(api.nvim_list_bufs()) do
-    if api.nvim_buf_is_loaded(buf) then
-      add(api.nvim_buf_get_name(buf))
-    end
-  end
-  local paths = vim.tbl_keys(files)
-  table.sort(paths)
-  return paths
 end
 
 return M

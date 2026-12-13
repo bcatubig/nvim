@@ -27,7 +27,7 @@ for _, source in ipairs(sources) do
   t.files({ [root .. 'tests/' .. source[1]] = source[2] .. '\n' })
 end
 
-t.check('Terraform test discovery remains available without execution commands', function()
+t.check('Terraform source, tests and mocks have no custom commands or test shortcuts', function()
   t.need('terraform-ls')
   t.set(vim.env, 'PATH', t.path(bin) .. ':' .. vim.env.PATH)
   local buf = t.open(root .. 'main.tf')
@@ -40,12 +40,8 @@ t.check('Terraform test discovery remains available without execution commands',
     'tests/example.tfmock.json',
   }) do
     t.open(root .. name)
-    t.eq(
-      name .. ' commands',
-      { 'TerraformTests' },
-      vim.fn.getcompletion('TerraformTest', 'command')
-    )
-    t.eq(name .. ' picker key', '<Cmd>TerraformTests<CR>', vim.fn.maparg('\\T', 'n'))
+    t.eq(name .. ' commands', {}, vim.fn.getcompletion('Terraform', 'command'))
+    t.eq(name .. ' picker key', {}, vim.fn.maparg('\\T', 'n', false, true))
     for _, key in ipairs({ 'tt', 'tf', 'tp', 'td', 'tl', 'to', 'ts', 'tx' }) do
       t.eq(name .. ' test key ' .. key, {}, vim.fn.maparg('<leader>' .. key, 'n', false, true))
     end

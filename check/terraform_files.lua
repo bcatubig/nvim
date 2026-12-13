@@ -2,17 +2,18 @@ local t = ...
 local api = vim.api
 
 local cases = {
-  -- Name, filetype, whether to keep undo on disk, whether navigation applies.
+  -- Name, filetype, whether to keep undo on disk, whether HCL block motions apply.
   { 'empty.tf', 'terraform', true, true },
   { 'dev.tfvars', 'terraform-vars', false, true },
   { 'prod.auto.tfvars', 'terraform-vars', false, true },
-  { 'variables.tf.json', 'json', true, true },
-  { 'dev.tfvars.json', 'json', false, true },
-  { 'tests/check.tftest.json', 'json', true, true },
+  { 'variables.tf.json', 'json', true, false },
+  { 'dev.tfvars.json', 'json', false, false },
+  { 'tests/check.tftest.json', 'json', true, false },
+  { 'tests/local.tfmock.json', 'json', true, false },
   { 'tests/check.tftest.hcl', 'hcl', true, true },
   { 'tests/local.tfmock.hcl', 'hcl', true, true },
   { 'dev.tfbackend', 'hcl', false, true },
-  { 'hello.tftpl', 'terraform-template', true, true },
+  { 'hello.tftpl', 'terraform-template', true, false },
   { 'main.tfstate', 'terraform-state', false, false },
   { 'main.tfstate.backup', 'terraform-state', false, false },
   { 'binary.plan', 'terraform-plan', false, false },
@@ -39,7 +40,7 @@ t.check('Terraform file handling is local to the file and protects values on dis
     return vim.tbl_contains(visits.list_paths(''), t.path('tf-files/' .. path))
   end
   for _, case in ipairs(cases) do
-    local name, ft, undo, commands = unpack(case)
+    local name, ft, undo, motions = unpack(case)
     local buf = t.open('tf-files/' .. name)
     local bo = vim.bo[buf]
     if name == 'empty.tf' then
@@ -49,14 +50,13 @@ t.check('Terraform file handling is local to the file and protects values on dis
     end
     t.eq(name .. ' filetype', ft, bo.filetype)
     t.eq(name .. ' persistent undo', undo, bo.undofile)
-    t.eq(name .. ' navigation', commands, vim.fn.exists(':TerraformDeclarations') == 2)
-    for action in
-      ('Init InitBackend Reload Lint LintInit LintFix Validate Scan Check'):gmatch('%S+')
-    do
-      t.eq(name .. ' ' .. action, 0, vim.fn.exists(':Terraform' .. action))
-    end
-    for key in ('I L F v ui ur ul us uc'):gmatch('%S+') do
+    t.eq(name .. ' block motion', motions, vim.fn.maparg(']x', 'n', false, true).buffer == 1)
+    t.eq(name .. ' commands', {}, vim.fn.getcompletion('Terraform', 'command'))
+    for key in ('I L F v ui ur ul us uc a R V o m M T'):gmatch('%S+') do
       t.eq(name .. ' retired key ' .. key, {}, vim.fn.maparg('\\' .. key, 'n', false, true))
+    end
+    for _, key in ipairs({ '<leader>cd', '<leader>cD' }) do
+      t.eq(name .. ' documentation key ' .. key, {}, vim.fn.maparg(key, 'n', false, true))
     end
     for key in ('irlsc'):gmatch('.') do
       local mapping = vim.fn.maparg('\\' .. key, 'n', false, true)
@@ -132,72 +132,6 @@ for _, file in ipairs({
     t.eq('saved file', { 'name="unaligned"' }, vim.fn.readfile(api.nvim_buf_get_name(buf)))
   end)
 end
-
-t.files({
-  ['tf-picker/main.tf'] = 'variable "old_name" {}\n',
-  ['tf-picker/other.tf'] = 'variable "disk_name" {}\n',
-  ['tf-picker/nested/main.tf'] = 'variable "nested_name" {}\n',
-  ['tf-picker/.terraform/modules/cache/main.tf'] = 'variable "cached_name" {}\n',
-})
-
-t.check('The variables picker reads unsaved declarations and stays within one module', function()
-  t.parsers('terraform')
-  local buf = t.open('tf-picker/main.tf')
-  t.cleanup(function()
-    if vim.bo.filetype == 'TelescopePrompt' then
-      api.nvim_feedkeys(vim.keycode('<Esc><Esc>'), 'mx', false)
-    end
-    api.nvim_buf_delete(buf, { force = true })
-  end)
-  api.nvim_buf_set_lines(buf, 0, -1, false, { 'variable "edited_name" {}' })
-  api.nvim_feedkeys(vim.keycode('<LocalLeader>V'), 'mx', false)
-  local rows = t.wait('the variables from both files', function()
-    for _, win in ipairs(api.nvim_list_wins()) do
-      local results = api.nvim_win_get_buf(win)
-      if vim.bo[results].filetype == 'TelescopeResults' then
-        local text = table.concat(api.nvim_buf_get_lines(results, 0, -1, false), '\n')
-        if text:find('edited_name') and text:find('disk_name') then
-          return text
-        end
-      end
-    end
-  end)
-  for _, name in ipairs({ 'old_name', 'nested_name', 'cached_name' }) do
-    t.eq(name .. ' in variables', false, rows:find(name, 1, true) ~= nil)
-  end
-end)
-
-t.files({
-  ['../tf-roots/.gitignore'] = 'ignored/\n',
-  ['../tf-roots/dev/main.tf'] = 'locals {}\n',
-  ['../tf-roots/examples/basic/main.tf.json'] = '{}\n',
-  ['../tf-roots/ignored/main.tf'] = 'locals {}\n',
-  ['../tf-roots/dev/.terraform/modules/hidden/main.tf'] = 'locals {}\n',
-})
-
-t.check('Project roots include nested examples and skip ignored files and dependencies', function()
-  t.need('git')
-  local root = t.path('../tf-roots')
-  t.eq('git init', 0, vim.system({ 'git', 'init', '-q' }, { cwd = root }):wait().code)
-  t.open('../tf-roots/dev/main.tf')
-  t.cleanup(function()
-    api.nvim_feedkeys(vim.keycode('<Esc><Esc>'), 'mx', false)
-  end)
-  vim.cmd.TerraformRoots()
-  local rows = t.wait('the two module roots', function()
-    for _, win in ipairs(api.nvim_list_wins()) do
-      local buf = api.nvim_win_get_buf(win)
-      if vim.bo[buf].filetype == 'TelescopeResults' then
-        local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-        if text:find('dev/main.tf', 1, true) and text:find('examples/basic', 1, true) then
-          return text
-        end
-      end
-    end
-  end)
-  t.eq('ignored module', nil, rows:find('ignored', 1, true))
-  t.eq('downloaded module', nil, rows:find('.terraform', 1, true))
-end)
 
 t.check('First saves and renames disable persistent undo for Terraform secrets', function()
   t.set(vim.g, 'disable_autoformat', true)
