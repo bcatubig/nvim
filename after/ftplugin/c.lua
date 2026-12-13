@@ -18,3 +18,8 @@ vim.api.nvim_buf_create_user_command(0, 'CAnalyze', function()
   require('config.c.analysis').run()
 end, { desc = 'Analyze the saved C source with Clang' })
 vim.b.undo_ftplugin = vim.b.undo_ftplugin .. ' | silent! delcommand -buffer CAnalyze'
+
+vim.api.nvim_buf_create_user_command(0, 'CAnalyzeProject', function()
+  require('config.c.analysis').run(true)
+end, { desc = 'Analyze C sources in the selected compilation database' })
+vim.b.undo_ftplugin = vim.b.undo_ftplugin .. ' | silent! delcommand -buffer CAnalyzeProject'

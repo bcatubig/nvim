@@ -1,3 +1,4 @@
+local compile = require('config.c.compile')
 local M = {}
 local running = false
 
@@ -40,23 +41,77 @@ local function analyze(file, settings, done)
   end
 end
 
-local function finish(items, err)
+local function finish(items, err, project)
   running = false
-  vim.fn.setqflist({}, ' ', { title = 'CAnalyze', items = items })
+  local title = project and 'CAnalyzeProject' or 'CAnalyze'
+  vim.fn.setqflist({}, ' ', { title = title, items = items })
   if err then
-    return vim.notify('C analysis failed: ' .. err, vim.log.levels.ERROR)
+    return vim.notify(
+      (project and 'Project analysis: ' or 'C analysis failed: ') .. err,
+      vim.log.levels.ERROR
+    )
   end
   local count = #items == 0 and 'no findings'
     or #items .. (#items == 1 and ' finding' or ' findings')
-  vim.notify('CAnalyze: ' .. count)
+  vim.notify(title .. ': ' .. count)
 end
 
-function M.run()
+local function analyze_project(database)
+  local files, why = compile.sources(database)
+  if not files then
+    return finish({}, why, true)
+  end
+
+  -- Run one analyzer at a time, keeping findings even if a later unit fails.
+  local items, index, succeeded, failed = {}, 0, 0, 0
+  local first_error
+  local function next_file()
+    index = index + 1
+    local file = files[index]
+    if not file then
+      local message
+      if failed > 0 then
+        local status = succeeded > 0 and 'partial results' or 'all sources failed'
+        message = ('%s (%d errors). %s'):format(status, failed, first_error)
+      elseif succeeded == 0 then
+        message = 'No C sources found in ' .. database
+      end
+      return finish(items, message, true)
+    end
+    local function collect(results, err)
+      vim.list_extend(items, results)
+      if err then
+        failed = failed + 1
+        first_error = first_error or file .. ': ' .. err
+      else
+        succeeded = succeeded + 1
+      end
+      next_file()
+    end
+    vim.notify(('Analyzing %d/%d: %s'):format(index, #files, file))
+    compile.inspect(file, function(settings, err)
+      if err then
+        return collect({}, err)
+      end
+      if not settings.is_c then
+        return next_file()
+      end
+      analyze(file, settings, collect)
+    end, database)
+  end
+  next_file()
+end
+
+function M.run(project)
   if running then
     return vim.notify('C analysis is already running', vim.log.levels.WARN)
   end
   local file = vim.api.nvim_buf_get_name(0)
-  if vim.bo.modified or not file:match('%.c$') or vim.fn.filereadable(file) == 0 then
+  if
+    vim.bo.modified
+    or (not project and not file:match('%.c$'))
+    or vim.fn.filereadable(file) == 0
+  then
     return vim.notify('Save and open a .c source before analysis', vim.log.levels.WARN)
   end
   for _, tool in ipairs({ 'clang', 'clangd' }) do
@@ -69,9 +124,15 @@ function M.run()
   end
   running = true
   vim.notify('Analyzing ' .. file)
-  require('config.c.compile').inspect(file, function(settings, err)
+  compile.inspect(file, function(settings, err)
     if err then
-      return finish({}, err)
+      return finish({}, err, project)
+    end
+    if project then
+      return analyze_project(settings.database)
+    end
+    if not settings.is_c then
+      return finish({}, 'The selected command does not compile this source as C')
     end
     analyze(file, settings, finish)
   end)

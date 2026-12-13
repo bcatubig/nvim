@@ -142,3 +142,89 @@ t.check('Only an explicit CAnalyze starts analysis and editing can continue', fu
   notified(messages, 'no findings')
   t.eq('the later edit', 'int changed;', vim.api.nvim_get_current_line())
 end)
+
+local repo = root .. '/multi'
+local function unit(dir, file, macro)
+  return {
+    directory = t.path(repo .. '/' .. dir),
+    file = file,
+    command = 'cc -Iinc -D' .. macro .. ' -c ' .. file,
+  }
+end
+
+t.files({
+  [repo .. '/.clangd'] = 'CompileFlags: { CompilationDatabase: selected }\n',
+  [repo .. '/selected/compile_commands.json'] = vim.json.encode({
+    unit('first', 'a.c', 'ALPHA'),
+    unit('second', 'b.c', 'BETA'),
+    unit('second', 'other.cpp', 'CPP'),
+    {
+      directory = t.path(repo .. '/second'),
+      file = 'cpp.c',
+      arguments = { 'cc', '-x', 'c++', '-c', 'cpp.c' },
+    },
+  }),
+  [repo .. '/second/compile_commands.json'] = vim.json.encode({ unit('second', 'b.c', 'WRONG') }),
+  [repo .. '/second/.clangd'] = 'CompileFlags: { CompilationDatabase: . }\n',
+  [repo .. '/first/inc/condition.h'] = '#define ENABLED ALPHA\n',
+  [repo .. '/second/inc/condition.h'] = '#define ENABLED BETA\n',
+  [repo .. '/first/a.c'] = '#include "condition.h"\n#if ENABLED\n' .. defect .. '#endif\n',
+  [repo .. '/second/b.c'] = '#include "condition.h"\n#if ENABLED\n' .. defect .. '#endif\n',
+  [repo .. '/second/other.cpp'] = '#error C++ should be skipped\n',
+  [repo .. '/second/cpp.c'] = '#error compiled as C++\n',
+})
+
+t.check(
+  'CAnalyzeProject follows one database across nested builds and reports partial failures',
+  function()
+    t.need('clangd')
+    t.need('clang')
+    local a, b = repo .. '/first/a.c', repo .. '/second/b.c'
+    t.open(a)
+    local messages = t.notified()
+    vim.cmd.CAnalyzeProject()
+    notified(messages, '2 findings')
+    vim.cmd('silent cfirst')
+    t.eq('first source', t.path(a), vim.api.nvim_buf_get_name(0))
+    vim.cmd('silent cnext')
+    t.eq('second source', t.path(b), vim.api.nvim_buf_get_name(0))
+
+    t.open(a)
+    vim.fn.writefile({ 'int broken = ;' }, t.path(b))
+    vim.cmd.CAnalyzeProject()
+    notified(messages, 'partial')
+    t.eq('error and finding', 2, #vim.fn.getqflist())
+
+    vim.fn.writefile({ 'int repaired;' }, t.path(b))
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'int repaired;' })
+    vim.cmd('silent write')
+    vim.cmd.CAnalyzeProject()
+    notified(messages, 'no findings')
+    t.eq('clean project', {}, vim.fn.getqflist())
+  end
+)
+
+t.files({
+  [root .. '/none/main.c'] = 'int main(void) { return 0; }\n',
+  [root .. '/broken/main.c'] = 'int main(void) { return 0; }\n',
+  [root .. '/broken/compile_commands.json'] = 'not JSON\n',
+  [root .. '/failed/main.c'] = '#error cannot compile\n',
+  [root .. '/failed/compile_commands.json'] = vim.json.encode({
+    { directory = t.path(root .. '/failed'), file = 'main.c', command = 'cc -c main.c' },
+  }),
+})
+
+t.check('CAnalyzeProject explains missing and invalid databases and total failure', function()
+  t.need('clangd')
+  t.need('clang')
+  for scenario, text in pairs({
+    none = 'Select compile_commands.json',
+    broken = 'Check the compilation database',
+    failed = 'all sources failed',
+  }) do
+    t.open(root .. '/' .. scenario .. '/main.c')
+    local messages = t.notified()
+    vim.cmd.CAnalyzeProject()
+    notified(messages, text)
+  end
+end)
