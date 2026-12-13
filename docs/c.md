@@ -84,6 +84,26 @@ headers are installed. For project headers, check relative include paths
 against the command's working directory and prepare generated files in the
 terminal. Neovim doesn't run a build or create a database or symlink.
 
+## clang-tidy while editing
+
+clangd runs selected checks in C sources and keeps its default strict filter
+for fast checks. The installed version determines which checks run.
+
+| Check | What it looks for |
+| --- | --- |
+| `bugprone-macro-parentheses` | Unprotected macro arguments or expressions |
+| `bugprone-sizeof-expression` | Suspicious sizes in allocations and other expressions |
+| `bugprone-suspicious-memset-usage` | Mistaken byte values or lengths |
+| `cert-msc30-c` | Reliance on the weak randomness of `rand()` |
+| `portability-simd-intrinsics` | Architecture-specific SIMD calls with portable alternatives |
+| `readability-redundant-control-flow` | Unneeded jumps or returns |
+
+A project `.clang-tidy` or `ClangTidy` section in an ancestor `.clangd` or
+your clangd user config takes over check selection. clangd sees a temporary
+copy of your user config with editor defaults for `.c` files only. This
+keeps C++ and headers of uncertain language on their own policies.
+Restart clangd after changing these files. Saving runs no separate linter.
+
 ## Analyzing a source
 
 Save a `.c` file and run `:CAnalyze` for a deeper check with Clang Static
@@ -122,7 +142,26 @@ available compiler errors. If all sources fail, inspect the first error
 in the notification and check the database paths and compiler options
 before rerunning.
 
-## Memory and resource snippets
+
+## C snippets
+
+Use `Space s i` or `Ctrl-G s` in insert mode to search and preview snippets.
+Press Enter to insert one, or type its prefix and press `Ctrl-J` in insert mode.
+Move between fields with `Ctrl-L` and `Ctrl-H`. These C snippets take precedence
+over matching friendly-snippets entries. Other snippets stay available.
+
+- `main` takes command-line arguments. Replace the two unused-argument casts
+  with your code. Use `mainn` for `int main(void)`.
+- `static_assert` inserts a C17 `_Static_assert` with an editable condition
+  and message.
+- `guard` turns `net-io.h` into `NET_IO_H`. A leading digit or punctuation
+  gets a `HEADER_` prefix. Type an optional project prefix in the first field
+  and edit the derived name in the second. The test, definition and closing
+  comment stay linked. The original `#once` snippet is also available.
+- `externc` wraps declarations for a C API that C++ code will call. Put it
+  inside the include guard, around the declarations that need C linkage.
+
+### Memory and resources
 
 | Prefixes | Expansion |
 | --- | --- |

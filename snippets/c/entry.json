@@ -1,0 +1,27 @@
+{
+  "Main with command-line arguments": {
+    "prefix": "main",
+    "body": [
+      "int main(int argc, char *argv[])",
+      "{",
+      "    ${1:(void)argc;",
+      "    (void)argv;}",
+      "    return ${2:0};",
+      "}"
+    ]
+  },
+  "Main without arguments": {
+    "prefix": "mainn",
+    "body": [
+      "int main(void)",
+      "{",
+      "    ${1:/* ... */}",
+      "    return ${2:0};",
+      "}"
+    ]
+  },
+  "Compile-time assertion for C17": {
+    "prefix": "static_assert",
+    "body": "_Static_assert(${1:1}, \"${2:message}\");"
+  }
+}
