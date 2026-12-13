@@ -1,7 +1,7 @@
 {
   "Allocate an array": {
     "prefix": "malloc",
-    "body": "malloc(${1:count} * sizeof *${2:ptr})"
+    "body": "malloc((${1:count}) * sizeof *${2:ptr})"
   },
   "Allocate a zeroed array": {
     "prefix": "calloc",
@@ -9,12 +9,12 @@
   },
   "Resize an array": {
     "prefix": "realloc",
-    "body": "realloc(${1:ptr}, ${2:count} * sizeof *$1)"
+    "body": "realloc(${1:ptr}, (${2:count}) * sizeof *$1)"
   },
   "Allocate an array and check for failure": {
     "prefix": "mallocc",
     "body": [
-      "${1:int} *${2:ptr} = malloc(${3:count} * sizeof *$2);",
+      "${1:int} *${2:ptr} = malloc((${3:count}) * sizeof *$2);",
       "if ($2 == NULL) {",
       "    ${4:goto cleanup;}",
       "}"
@@ -32,7 +32,7 @@
   "Resize an array without losing the original on failure": {
     "prefix": "reallocc",
     "body": [
-      "void *${1:tmp} = realloc(${2:ptr}, ${3:count} * sizeof *$2);",
+      "void *${1:tmp} = realloc(${2:ptr}, (${3:count}) * sizeof *$2);",
       "if ($1 == NULL) {",
       "    ${4:goto cleanup;}",
       "} else {",

@@ -60,7 +60,7 @@ Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
 guess is wrong, use `:setlocal filetype=cpp` or `:setlocal filetype=c`. This
 changes editing behaviour and leaves the project's compiler command alone.
 
-The `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` and `.hxx` extensions select C++.
+The `.C`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` and `.hxx` extensions select C++.
 Both languages get Tree-sitter highlighting and folds. Neovim ships the C
 parser and the config installs the C++ parser. C++ keeps its own indentation,
 snippets and compiler settings.
@@ -108,7 +108,9 @@ terminal. Neovim doesn't run a build or create a database or symlink.
 
 The extra compiler warnings, clang-tidy checks and strict include defaults
 apply only to `.c` sources. Headers and C++ files retain clangd's own
-behaviour. Neovim gives clangd a temporary copy of your user config.
+behaviour. On macOS, clangd matches paths case-insensitively, so Neovim
+uses a separate clangd client for uppercase `.C` files in a mixed project.
+For C defaults, Neovim gives clangd a temporary copy of your user config.
 The original stays in place. Restart clangd after changing policy files.
 
 Neovim uses the automatically installed YAML parser to read conditional

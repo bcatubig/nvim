@@ -49,25 +49,30 @@ function M.read(rules, lines, dir)
     return
   end
   local text = table.concat(lines, '\n')
+  local parsed = {}
   local ok = pcall(function()
     local parser = vim.treesitter.get_string_parser(text, 'yaml')
     local stream = parser:parse()[1]:root()
     assert(not stream:has_error())
     for node in stream:iter_children() do
       if node:type() == 'document' then
-        table.insert(rules, fragment(node, text, dir))
+        table.insert(parsed, fragment(node, text, dir))
       end
     end
   end)
-  -- On a first start the parser might still be installing. Defer to any
-  -- explicit policy rather than overriding it with a user-level default.
-  if not ok then
-    local keys = {}
-    for key in text:gmatch('(%w+)[\'"]?%s*:') do
+  if ok then
+    vim.list_extend(rules, parsed)
+    return
+  end
+  -- Before the parser is ready, treat explicit policies as unconditional.
+  -- Only parsed fragments can supply lists of path patterns.
+  local keys = {}
+  for key in text:gmatch('(%w+)[\'"]?%s*:') do
+    if key ~= 'PathMatch' and key ~= 'PathExclude' then
       keys[key] = true
     end
-    table.insert(rules, keys)
   end
+  table.insert(rules, keys)
 end
 
 -- Invert the paths covered by project rules. For "match vendor except

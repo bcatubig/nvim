@@ -47,6 +47,8 @@ t.files({
   ['../c-warnings/report.cpp'] = source,
   ['../c-warnings/mixed/.clangd'] = 'Diagnostics: { UnusedIncludes: None }\n',
   ['../c-warnings/mixed/.clang-tidy'] = "Checks: '-*,bugprone-sizeof-expression'\n",
+  ['../c-warnings/mixed/upper.C'] = source,
+  ['../c-warnings/mixed/lower.c'] = source,
   ['../c-warnings/mixed/flags/compile_flags.txt'] = '-Wno-shadow\n',
   ['../c-warnings/mixed/flags/report.c'] = source,
   ['../c-warnings/mixed/custom/.clangd'] = 'CompileFlags: { Add: [-Wno-shadow] }\n',
@@ -60,6 +62,14 @@ t.files({
   }),
   ['../c-warnings/mixed/db/report.c'] = source,
 })
+
+t.check('Opening a C++ .C source first keeps warnings separate in a mixed project', function()
+  t.need('clangd')
+  local cpp = open('mixed/upper.C')
+  t.eq('uppercase .C filetype', 'cpp', vim.bo[cpp].filetype)
+  t.eq('C++ undefined macro', false, warned(cpp, '-Wundef'))
+  t.eq('C undefined macro', true, warned(open('mixed/lower.c'), '-Wundef'))
+end)
 
 t.check('C++ and project commands keep their own warning policy', function()
   t.need('clangd')
@@ -102,4 +112,26 @@ t.check('Conditional clangd rules replace C warnings only for matching paths', f
   for _, path in ipairs({ 'scoped/vendor/main.c', 'exclude/vendor/main.c' }) do
     t.eq(path, false, warned(open(path), '-Wundef'))
   end
+end)
+
+t.files({
+  ['../c-warnings/first-start/.clangd'] = [[
+If:
+  PathMatch: vendor/.*
+  PathExclude: vendor/local/.*
+CompileFlags: { Add: [-Wno-shadow] }
+]],
+  ['../c-warnings/first-start/main.c'] = source,
+})
+
+t.check('Conditional policies leave warnings to clangd without a YAML parser', function()
+  t.need('clangd')
+  local parser = vim.treesitter.get_string_parser
+  t.set(vim.treesitter, 'get_string_parser', function(text, lang, ...)
+    if lang == 'yaml' then
+      error('YAML parser unavailable')
+    end
+    return parser(text, lang, ...)
+  end)
+  t.eq('fallback warnings', false, warned(open('first-start/main.c'), '-Wundef'))
 end)

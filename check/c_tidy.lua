@@ -31,12 +31,13 @@ t.files({
   ['../c-tidy/vendor/.clangd'] = 'Diagnostics: { ClangTidy: { Add: [bugprone-sizeof-expression] } }\n',
   ['../c-tidy/vendor/src/main.c'] = source,
   ['../c-tidy/main.cpp'] = source,
+  ['../c-tidy/upper.C'] = source,
   ['../c-tidy/api.h'] = 'namespace api {}\n' .. source,
 })
 
 t.check('Project clang-tidy policies and C++ files keep their own checks', function()
   t.need('clangd')
-  for _, path in ipairs({ 'lib/main.c', 'vendor/src/main.c', 'main.cpp', 'api.h' }) do
+  for _, path in ipairs({ 'lib/main.c', 'vendor/src/main.c', 'main.cpp', 'upper.C', 'api.h' }) do
     local buf = t.open('../c-tidy/' .. path)
     t.attached(buf, 'clangd')
     t.wait_message(buf, 'parsed_source')

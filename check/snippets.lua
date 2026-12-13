@@ -170,11 +170,12 @@ t.check(
   'A checked C reallocation previews the failure path and links edits to both pointers',
   function()
     local buf = t.open('snippets/resize.c')
-    local preview = pick('<leader>si', 'reallocc', 'void *tmp = realloc(ptr, count * sizeof *ptr);')
+    local preview =
+      pick('<leader>si', 'reallocc', 'void *tmp = realloc(ptr, (count) * sizeof *ptr);')
     t.eq('default failure action', '    goto cleanup;', vim.fn.getbufline(preview, 3)[1])
     keys('<CR>')
     t.idle()
-    for _, field in ipairs({ 'new_items', 'items', 'size', 'return false;' }) do
+    for _, field in ipairs({ 'new_items', 'items', 'n + 1', 'return false;' }) do
       keys('i' .. field)
       -- Feedkeys returns before Neovim would announce the edit and sync linked fields.
       vim.cmd.doautocmd('TextChanged')
@@ -182,7 +183,7 @@ t.check(
       t.idle()
     end
     t.eq('checked reallocation', {
-      'void *new_items = realloc(items, size * sizeof *items);',
+      'void *new_items = realloc(items, (n + 1) * sizeof *items);',
       'if (new_items == NULL) {',
       '    return false;',
       '} else {',
@@ -196,15 +197,20 @@ t.check(
   'C allocation expressions use the pointed-to type and compose without a semicolon',
   function()
     for prefix, expression in pairs({
-      malloc = 'malloc(count * sizeof *ptr)',
+      malloc = 'malloc((count) * sizeof *ptr)',
       calloc = 'calloc(count, sizeof *ptr)',
-      realloc = 'realloc(ptr, count * sizeof *ptr)',
+      realloc = 'realloc(ptr, (count) * sizeof *ptr)',
     }) do
       t.open('snippets/' .. prefix .. '.c')
       t.eq(prefix, { expression }, expand(prefix))
     end
   end
 )
+
+t.check('Checked C allocation multiplies the whole count by the element size', function()
+  t.open('snippets/mallocc.c')
+  t.eq('allocation', 'int *ptr = malloc((count) * sizeof *ptr);', expand('mallocc')[1])
+end)
 
 t.check('C resource snippets supplement the collection and stay out of C++', function()
   t.parsers('cpp')

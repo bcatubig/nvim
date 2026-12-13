@@ -85,16 +85,37 @@ local function environment(root)
   return mac and { HOME = home } or { XDG_CONFIG_HOME = home }
 end
 
+local command = { 'clangd', '--clang-tidy' }
+
+local function reuse_client(client, config)
+  return client.name == config.name
+    and not client:is_stopped()
+    and client.config.root_dir == config.root_dir
+    and vim.deep_equal(client.config.cmd, config.cmd)
+end
+
 ---@type vim.lsp.Config
 return {
   filetypes = { 'c', 'cpp' },
+  reuse_client = reuse_client,
   root_dir = function(buf, on_dir)
-    if vim.fn.executable('clangd') == 1 then
-      on_dir(workspace(buf))
+    if vim.fn.executable('clangd') == 0 then
+      return
     end
+    local root = workspace(buf)
+    -- clangd matches .c and .C alike on macOS. Keep uppercase C++ sources
+    -- on a client using the original user config, even in a shared root.
+    if vim.fn.has('mac') == 1 and vim.api.nvim_buf_get_name(buf):match('%.C$') then
+      local config = vim.deepcopy(vim.lsp.config.clangd)
+      config.root_dir = root
+      config.cmd = command
+      vim.lsp.start(config, { bufnr = buf, reuse_client = reuse_client })
+      return
+    end
+    on_dir(root)
   end,
   cmd = function(dispatchers, config)
-    return vim.lsp.rpc.start({ 'clangd', '--clang-tidy' }, dispatchers, {
+    return vim.lsp.rpc.start(command, dispatchers, {
       cwd = config.root_dir,
       env = environment(config.root_dir),
     })

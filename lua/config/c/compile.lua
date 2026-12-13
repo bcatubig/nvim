@@ -19,6 +19,7 @@ local paired = {
   '-F',
   '-isystem',
   '-isysroot',
+  '-resource-dir',
   '-iquote',
   '-idirafter',
   '-include',
@@ -27,10 +28,12 @@ local paired = {
   '-target',
   '--target',
   '--sysroot',
+  '--std',
   '-arch',
   '-x',
 }
 local plain = {
+  '-undef',
   '-pthread',
   '-ffast-math',
   '-fno-fast-math',
@@ -71,6 +74,8 @@ local joined = {
   '-I',
   '-F',
   '-std=',
+  '--std=',
+  '-resource-dir=',
   '-isystem',
   '-iquote',
   '--target=',
@@ -83,17 +88,55 @@ local joined = {
   '-fvisibility=',
 }
 
+-- Skip only known build outputs, diagnostics and debug settings.
+local output = { '-o', '-MF', '-MT', '-MQ', '-MJ' }
+local ignored = {
+  '-c',
+  '-pipe',
+  '-MD',
+  '-MMD',
+  '-MP',
+  '-W',
+  '-w',
+  '-pedantic',
+  '-pedantic-errors',
+  '-fcolor-diagnostics',
+  '-fno-color-diagnostics',
+}
+
+local function ignorable(flag)
+  return vim.list_contains(ignored, flag)
+    or flag:match('^%-M[FTQJ].')
+    or flag:match('^%-o.+%.o$')
+    or flag:match('^%-W[%w%-]+$')
+    or flag:match('^%-W[%w%-]+=')
+    or flag:match('^%-g[0-3]?$')
+    or flag:match('^%-ggdb[0-3]?$')
+    or flag:match('^%-gdwarf%-%d$')
+end
+
+-- clangd injects its bundled headers when the project supplies no resource
+-- directory. In that case the analyzer should use system Clang's headers.
+local function clangd_resources(flag)
+  local prefix = flag:match('^%-resource%-dir=(.+)/lib/clang/[%d.]+$')
+  local server = prefix and vim.uv.fs_realpath(vim.fn.exepath('clangd'))
+  return server and vim.fs.dirname(vim.fs.dirname(server)) == prefix
+end
+
 local function flags(argv)
   local inputs = {}
   local i = 2
   while i <= #argv and argv[i] ~= '--' do
     local flag = argv[i]
-    if vim.list_contains(paired, flag) then
+    local discard = vim.list_contains(output, flag)
+    if discard or vim.list_contains(paired, flag) then
       local value = argv[i + 1]
       if not value or value:find('^[@%-]') then
         return nil, 'Invalid value for ' .. flag
       end
-      vim.list_extend(inputs, { flag, value })
+      if not discard then
+        vim.list_extend(inputs, { flag, value })
+      end
       i = i + 1
     elseif
       vim.list_contains(plain, flag)
@@ -103,8 +146,10 @@ local function flags(argv)
         return vim.startswith(flag, prefix)
       end)
     then
-      table.insert(inputs, flag)
-    elseif flag:match('^%-[fmiXO]') or flag:match('^%-Wp,') or flag:match('^@') then
+      if not clangd_resources(flag) then
+        table.insert(inputs, flag)
+      end
+    elseif not ignorable(flag) then
       -- A missing semantic switch can hide entire branches. Never present
       -- an incomplete analysis as clean, or pass through arbitrary options.
       return nil, 'Unsupported analysis flag ' .. flag

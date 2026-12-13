@@ -64,7 +64,11 @@ _Static_assert(sizeof(TITLE) == 10, "include the space");
         '../include dir',
         '-c',
         '../source.c',
+        '-Wall',
+        '-g',
         '-MD',
+        '-MF',
+        'build.d',
         '-o',
         'build.o',
       },
@@ -255,36 +259,57 @@ t.check('CAnalyzeProject checks repeated source variants and explicit C language
   t.eq('both defects', { dir .. '/shared.c', dir .. '/extra.src' }, sources)
 end)
 
-local math_mode = root .. '/math'
-t.files({
-  [math_mode .. '/compile_commands.json'] = vim.json.encode({
-    { directory = t.path(math_mode), file = 'math.c', command = 'cc -ffast-math -c math.c' },
-  }),
-  [math_mode .. '/math.c'] = '#ifdef __FAST_MATH__\n' .. defect .. '#endif\n',
-})
-
-t.check('Both analyzers preserve compiler switches that define macros', function()
-  t.need('clangd')
-  t.need('clang')
-  t.open(math_mode .. '/math.c')
-  for _, command in ipairs({ 'CAnalyze', 'CAnalyzeProject' }) do
-    local messages = t.notified()
-    vim.cmd(command)
-    notified(messages, command .. ':')
-    t.eq(command .. ' null dereference', 1, #vim.fn.getqflist())
+local function guarded(name, flag, condition, shared)
+  local dir = root .. '/' .. name
+  t.files({ [dir .. '/main.c'] = '#if ' .. condition .. '\n' .. defect .. '#endif\n' })
+  if shared then
+    t.files({ [dir .. '/compile_flags.txt'] = flag .. '\n' })
+  else
+    t.files({
+      [dir .. '/compile_commands.json'] = vim.json.encode({
+        { directory = t.path(dir), file = 'main.c', command = 'cc ' .. flag .. ' -c main.c' },
+      }),
+    })
   end
-end)
 
-t.files({
-  [root .. '/unsupported/compile_flags.txt'] = '-fpack-struct=2\n',
-  [root .. '/unsupported/main.c'] = 'int value;\n',
-})
+  for _, command in ipairs(shared and { 'CAnalyze' } or { 'CAnalyze', 'CAnalyzeProject' }) do
+    t.check(command .. ' preserves ' .. flag .. ' for guarded code', function()
+      t.need('clangd')
+      t.need('clang')
+      t.open(dir .. '/main.c')
+      local messages = t.notified()
+      vim.cmd(command)
+      notified(messages, command .. ':')
+      local entry = vim.fn.getqflist()[1]
+      t.eq(
+        'null dereference',
+        true,
+        entry ~= nil and entry.text:find('core.NullDereference', 1, true) ~= nil
+      )
+    end)
+  end
+end
 
-t.check('CAnalyze reports unsupported semantic flags instead of reporting a clean run', function()
-  t.need('clangd')
-  t.need('clang')
-  t.open(root .. '/unsupported/main.c')
-  local messages = t.notified()
-  vim.cmd.CAnalyze()
-  notified(messages, 'Unsupported analysis flag -fpack-struct')
-end)
+guarded('math', '-ffast-math', 'defined(__FAST_MATH__)')
+guarded('dialect', '--std=c11', '__STDC_VERSION__ == 201112L', true)
+guarded('standard', '--std c11', '__STDC_VERSION__ == 201112L')
+guarded('predefined', '-undef', '!defined(__clang__)')
+t.files({ [root .. '/resource/custom/include/feature.h'] = '\n' })
+guarded('resource', '-resource-dir=custom', '__has_include(<feature.h>)')
+
+for _, flag in ipairs({ '-fpack-struct=2', '-trigraphs' }) do
+  local dir = root .. '/unsupported' .. flag
+  t.files({
+    [dir .. '/compile_flags.txt'] = flag .. '\n',
+    [dir .. '/main.c'] = 'int value;\n',
+  })
+
+  t.check('CAnalyze reports unsupported semantic flag ' .. flag, function()
+    t.need('clangd')
+    t.need('clang')
+    t.open(dir .. '/main.c')
+    local messages = t.notified()
+    vim.cmd.CAnalyze()
+    notified(messages, 'Unsupported analysis flag ' .. flag)
+  end)
+end
