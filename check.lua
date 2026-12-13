@@ -44,9 +44,6 @@
 --                         starts with `../` is beside the project: a second
 --                         project, a folder of tools.
 --   t.open(path)          Edits a project file and returns its buffer.
---   t.signs(buf)          Lists the lines of each sign by name.
---   t.cleanup_debugger()  Stops the session and clears breakpoints and panels
---                         at the end of the check.
 --   t.attached(buf, name) Waits until the language server `name` is attached
 --                         to the buffer and returns it.
 --   t.eq(what, expected, actual)
@@ -155,27 +152,6 @@ local function run_checks(root, project)
   function t.open(path)
     vim.cmd.edit(vim.fn.fnameescape(t.path(path)))
     return vim.api.nvim_get_current_buf()
-  end
-
-  function t.signs(buf)
-    local lines = {}
-    for _, sign in ipairs(vim.fn.sign_getplaced(buf, { group = '*' })[1].signs) do
-      lines[sign.name] = lines[sign.name] or {}
-      table.insert(lines[sign.name], sign.lnum)
-    end
-    return lines
-  end
-
-  function t.cleanup_debugger()
-    local dap = require('dap')
-    t.cleanup(function()
-      dap.terminate({ all = true })
-      t.wait('the debug session to end', function()
-        return dap.session() == nil
-      end)
-      dap.clear_breakpoints()
-      require('dapui').close()
-    end)
   end
 
   function t.wait(what, fn)

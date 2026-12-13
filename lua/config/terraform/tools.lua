@@ -1,67 +1,13 @@
 local project = require('config.terraform.project')
 local M = {}
 local jobs, pending, previous = {}, {}, {}
-local fixing, initialized = {}, {}
-local sources = { Lint = 'tflint', Validate = 'terraform validate', Scan = 'trivy' }
+local ns = vim.api.nvim_create_namespace('config.terraform.Lint')
 local severity = vim.diagnostic.severity
-local levels = {
-  error = severity.ERROR,
-  high = severity.ERROR,
-  critical = severity.ERROR,
-  warning = severity.WARN,
-  medium = severity.WARN,
-  low = severity.INFO,
-  notice = severity.INFO,
-}
+local levels = { error = severity.ERROR, warning = severity.WARN, notice = severity.INFO }
 
-local function command(root, action)
-  if action == 'Scan' then
-    local args = {
-      'trivy',
-      'config',
-      '--misconfig-scanners',
-      'terraform',
-      '--tf-exclude-downloaded-modules',
-      '--skip-dirs',
-      '.terraform',
-      '--format',
-      'json',
-    }
-    for option, name in pairs({ ['--config'] = 'trivy.yaml', ['--ignorefile'] = '.trivyignore' }) do
-      local path = project.config(root, name)
-      if path then
-        table.insert(args, option .. '=' .. path)
-      end
-    end
-    table.insert(args, '.')
-    return args
-  elseif action == 'Validate' then
-    return { 'terraform', 'validate', '-json' }
-  elseif action == 'Init' or action == 'InitBackend' then
-    return {
-      'terraform',
-      'init',
-      '-input=false',
-      '-no-color',
-      action == 'Init' and '-backend=false' or nil,
-    }
-  end
-  local config = project.config(root, '.tflint.hcl')
-  local args = { 'tflint', action == 'LintInit' and '--init' or '--format=json' }
-  if config then
-    table.insert(args, '--config=' .. config)
-  end
-  if action == 'LintFix' then
-    -- A fix must never change files in another local module.
-    table.insert(args, '--call-module-type=none')
-    table.insert(args, '--fix')
-  end
-  return args
-end
-
-local function parse(root, source, text)
+local function parse(root, text)
   local report = vim.json.decode(text, { luanil = { object = true, array = true } })
-  local diagnostics, errors, count = {}, {}, 0
+  local diagnostics, errors = {}, {}
   local function add(file, start, level, message, code)
     if not file then
       table.insert(errors, message)
@@ -85,63 +31,49 @@ local function parse(root, source, text)
       lnum = math.max((start.line or 1) - 1, 0),
       col = math.max((start.column or 1) - 1, 0),
       severity = levels[(level or 'warning'):lower()] or severity.WARN,
-      source = source,
+      source = 'tflint',
       message = message,
       code = code,
     })
-    count = count + 1
   end
-  if source == 'tflint' then
-    for _, item in ipairs(report.issues or {}) do
-      local rule, range = item.rule or {}, item.range or {}
-      if not item.fixed then
-        add(range.filename, range.start, rule.severity, item.message, rule.name)
-      end
+  for _, item in ipairs(report.issues or {}) do
+    local rule, range = item.rule or {}, item.range or {}
+    if not item.fixed then
+      add(range.filename, range.start, rule.severity, item.message, rule.name)
     end
-    for _, err in ipairs(report.errors or {}) do
-      local range = err.range or {}
-      add(range.filename, range.start, err.severity or 'error', err.message)
-    end
-  elseif source == 'terraform validate' then
-    for _, item in ipairs(report.diagnostics or {}) do
-      local range = item.range or {}
-      add(
-        range.filename,
-        range.start,
-        item.severity,
-        vim.trim(item.summary .. '\n' .. (item.detail or ''))
-      )
-    end
-  else
-    for _, file in ipairs(report.Results or {}) do
-      for _, item in ipairs(file.Misconfigurations or {}) do
-        if not item.Status or item.Status == 'FAIL' then
-          local cause = item.CauseMetadata or {}
-          add(
-            file.Target,
-            { line = cause.StartLine },
-            item.Severity,
-            table.concat({ item.Message or item.Title, item.Resolution }, '\n'),
-            item.ID
-          )
+  end
+  for _, err in ipairs(report.errors or {}) do
+    local range = err.range or {}
+    add(range.filename, range.start, err.severity or 'error', err.message)
+  end
+  return diagnostics, errors
+end
+
+-- A rename preserves the buffer number. Drop the old module's claim on it
+-- before that module's next lint run can clear findings for the new path.
+vim.api.nvim_create_autocmd('BufFilePost', {
+  group = 'config.terraform',
+  callback = function(ev)
+    for root, buffers in pairs(previous) do
+      if buffers[ev.buf] then
+        vim.diagnostic.reset(ns, ev.buf)
+        buffers[ev.buf] = nil
+        if not next(buffers) then
+          previous[root] = nil
         end
       end
     end
-  end
-  return diagnostics, errors, count
-end
+  end,
+})
 
--- Each command owns its diagnostics, even on buffers outside the current
--- window. One module completing must not erase findings in a sibling.
-local function publish(root, action, diagnostics)
-  local ns = vim.api.nvim_create_namespace('config.terraform.' .. action)
-  local key = root .. '/' .. action
-  for buf in pairs(previous[key] or {}) do
+-- Replace findings across the module without clearing those of its siblings.
+local function publish(root, diagnostics)
+  for buf in pairs(previous[root] or {}) do
     if vim.api.nvim_buf_is_valid(buf) then
       vim.diagnostic.reset(ns, buf)
     end
   end
-  previous[key] = next(diagnostics) and diagnostics or nil
+  previous[root] = next(diagnostics) and diagnostics or nil
   for buf, items in pairs(diagnostics) do
     if not vim.bo[buf].modified then
       vim.diagnostic.set(ns, buf, items)
@@ -149,108 +81,34 @@ local function publish(root, action, diagnostics)
   end
 end
 
-local function finish(root, action, out, quiet)
-  local source = sources[action]
-  local label = (source or 'Terraform' .. action) .. ' (' .. vim.fs.basename(root) .. ')'
-  if source then
-    local ok, diagnostics, errors, count = pcall(parse, root, source, out.stdout)
-    publish(root, action, ok and diagnostics or {})
-    if ok and #errors > 0 then
-      local message = label .. ': ' .. table.concat(errors, '\n')
-      return (quiet and vim.notify_once or vim.notify)(message, vim.log.levels.WARN)
+local function finish(root, out)
+  local ok, diagnostics, errors = pcall(parse, root, out.stdout)
+  local label = 'tflint (' .. vim.fs.basename(root) .. ')'
+  if ok then
+    publish(root, diagnostics)
+    if #errors > 0 then
+      return vim.notify_once(label .. ': ' .. table.concat(errors, '\n'), vim.log.levels.WARN)
     end
-    if ok and (out.code == 0 or count > 0) then
-      if not quiet then
-        vim.notify(('%s: %d diagnostics'):format(label, count))
-      end
+    -- TFLint also exits nonzero when it reports findings.
+    if out.code == 0 or next(diagnostics) then
       return
     end
   end
-  if action == 'LintFix' then
-    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      local path = vim.api.nvim_buf_get_name(buf)
-      if
-        project.kind(path) == 'module'
-        and project.root(path) == root
-        and not vim.bo[buf].modified
-      then
-        vim.cmd.checktime(buf)
-      end
-    end
-    M.run(root, 'Lint', true)
-    if out.code == 2 then
-      return
-    end
-  end
-  if out.code ~= 0 or source then
-    local detail = vim.trim(out.stderr or ''):match('[^\n]+') or 'No usable output'
-    local message = ('%s failed (%d): %s'):format(label, out.code, detail)
-    return (quiet and vim.notify_once or vim.notify)(message, vim.log.levels.WARN)
-  end
-  if action == 'Init' or action == 'InitBackend' then
-    -- A module without dependencies may not get a .terraform directory.
-    initialized[root] = true
-    project.reload(root)
-    M.run(root, 'Validate', true)
-  end
-  vim.notify(label .. ' completed')
+  local detail = vim.trim(out.stderr or ''):match('[^\n]+') or 'No usable output'
+  vim.notify_once(('%s failed (%d): %s'):format(label, out.code, detail), vim.log.levels.WARN)
 end
 
--- TFLint writes the module on disk. Preserve edits made after it started
--- and prevent a concurrent save from being overwritten by --fix.
-vim.api.nvim_create_autocmd({ 'BufWritePre', 'FileWritePre', 'FileAppendPre' }, {
-  pattern = { '*.tf', '*.tf.json' },
-  callback = function(ev)
-    if fixing[project.root(vim.fn.fnamemodify(ev.file, ':p'))] then
-      error('Wait for TFLint to finish fixing this module before saving')
-    end
-  end,
-})
-
-local function cancel(root, action)
-  local key = root .. '/' .. action
-  if jobs[key] then
-    pcall(jobs[key].kill, jobs[key], 15)
-    jobs[key] = nil
-  end
-end
-
-function M.run(root, action, quiet)
-  if action == 'Reload' then
-    return project.reload(root)
-  end
-  if action == 'Check' then
-    for _, step in ipairs({ 'Lint', 'Validate', 'Scan' }) do
-      M.run(root, step)
-    end
+local function lint(root)
+  if vim.fn.executable('tflint') == 0 then
     return
   end
-  local key = root .. '/' .. action
-  local mutable = not sources[action]
-  if mutable then
-    key = root .. '/write'
-    if jobs[key] then
-      return vim.notify('A Terraform setup or fix is still running', vim.log.levels.WARN)
-    end
-    local modified = project.modified(root)
-    if modified then
-      return vim.notify('Save ' .. modified .. ' first', vim.log.levels.WARN)
-    end
-  else
-    cancel(root, action)
-  end
-  local cmd = command(root, action)
-  if vim.fn.executable(cmd[1]) == 0 then
-    if sources[action] then
-      publish(root, action, {})
-    end
-    if not quiet then
-      vim.notify(cmd[1] .. ' is missing from PATH', vim.log.levels.WARN)
-    end
-    return
+  local cmd = { 'tflint', '--format=json' }
+  local config = project.config(root, '.tflint.hcl')
+  if config then
+    table.insert(cmd, '--config=' .. config)
   end
   local progress = require('fidget.progress').handle.create({
-    title = action,
+    title = 'Lint',
     message = vim.fs.basename(root),
     lsp_client = { name = 'Terraform' },
   })
@@ -261,46 +119,35 @@ function M.run(root, action, quiet)
     { cwd = root, text = true },
     vim.schedule_wrap(function(out)
       progress:finish()
-      if jobs[key] ~= job then
+      if jobs[root] ~= job then
         return
       end
-      jobs[key] = nil
-      if action == 'LintFix' then
-        fixing[root] = nil
-      end
-      finish(root, action, out, quiet)
+      jobs[root] = nil
+      finish(root, out)
     end)
   )
   if ok then
-    jobs[key] = job
-    if action == 'LintFix' then
-      fixing[root] = true
-    end
+    jobs[root] = job
   else
     progress:finish()
-    if sources[action] then
-      publish(root, action, {})
-    end
-    (quiet and vim.notify_once or vim.notify)(tostring(job), vim.log.levels.WARN)
+    vim.notify_once(tostring(job), vim.log.levels.WARN)
   end
 end
 
 function M.saved(root)
-  for action in pairs(sources) do
-    cancel(root, action)
-    publish(root, action, {})
+  if jobs[root] then
+    pcall(jobs[root].kill, jobs[root], 15)
+    jobs[root] = nil
   end
+  publish(root, {})
   if pending[root] then
     pending[root]:stop()
     pending[root]:close()
   end
   pending[root] = vim.defer_fn(function()
     pending[root] = nil
-    M.run(root, 'Lint', true)
-    -- Lock files are often checked in, even in a freshly cloned project.
-    if initialized[root] or vim.fn.isdirectory(root .. '/.terraform') == 1 then
-      M.run(root, 'Validate', true)
-    end
+    lint(root)
   end, 500)
 end
+
 return M

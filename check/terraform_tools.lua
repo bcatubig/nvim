@@ -1,200 +1,227 @@
 local t = ...
-
--- The tools have no access to a backend. Each leaves its arguments in its
--- working directory and reports a finding in a file other than the one saved.
-local root = '../tf-tools/modules/example'
+local api = vim.api
+local repo = '../tf-tools'
+local root = repo .. '/modules/example'
+local nested = root .. '/examples/basic'
+local fresh = root .. '/fresh'
 local bin = '../tf-tools-bin'
-local files = {
-  ['../tf-tools/.git/HEAD'] = 'ref: refs/heads/main\n',
-  ['../tf-tools/.tflint.hcl'] = '',
-  ['../tf-tools/.trivyignore'] = '',
-  [root .. '/main.tf'] = 'locals { name = "example" }\n',
-  [root .. '/variables.tf'] = '# Inputs\nvariable "count" {}\n',
-  [root .. '/tests/main.tftest.hcl'] = 'run "example" { command = plan }\n',
-  [root .. '/examples/basic/main.tf'] = 'locals { name = "child" }\n',
-  [root .. '/examples/basic/.tflint.hcl'] = '',
-  [root .. '/examples/basic/.terraform.lock.hcl'] = '',
+
+-- Record the working directory and arguments without contacting a backend.
+t.files({
+  [repo .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [repo .. '/.tflint.hcl'] = '',
   [root .. '/.terraform/placeholder'] = '',
-  [bin .. '/terraform'] = [=[
-#!/bin/sh
+  [nested .. '/.tflint.hcl'] = '',
+  [nested .. '/.terraform.lock.hcl'] = '',
+  [bin .. '/terraform'] = [=[#!/bin/sh
 case "$1" in
-  init) echo "$*" >> init.args ;;
-  validate)
-    echo "$*" >> validate.args
-    echo '{"diagnostics":[{"severity":"error","summary":"Bad input","detail":"Missing value","range":{"filename":"variables.tf","start":{"line":2,"column":4}}}]}'
-    exit 1 ;;
+  providers|version|-version) exit 0 ;;
+  fmt) pwd >> fmt.cwd; sed 's/=/ = /' ;;
+  *) echo "terraform $*" >> "$TF_CHECK_OPERATIONS" ;;
 esac
 ]=],
-  [bin .. '/tflint'] = [=[
-#!/bin/sh
+  [bin .. '/trivy'] = [=[#!/bin/sh
+echo "trivy $*" >> "$TF_CHECK_OPERATIONS"
+]=],
+  [bin .. '/tflint'] = [=[#!/bin/sh
 echo "$*" >> lint.args
-case "$*" in
-  *--fix*) echo fixed > fixed ;;
-  *--init*) echo installed > installed ;;
-esac
-if [ -e fixed ]; then
+if [ -e slow ]; then
+  trap '' TERM
+  touch started
+  while [ ! -e release ] && [ -e main.tf ]; do sleep 0.05; done
+  touch finished
+elif [ -e clean ]; then
   echo '{"issues":[],"errors":[]}'
-else
-  echo '{"issues":[{"rule":{"name":"unused","severity":"warning"},"message":"Unused input","range":{"filename":"variables.tf","start":{"line":2,"column":1}}}]}'
-  exit 2
+  touch cleaned
+  exit 0
 fi
+echo '{"issues":[{"rule":{"name":"unused","severity":"warning"},"message":"Unused input","range":{"filename":"variables.tf","start":{"line":2,"column":4}}}]}'
+exit 2
 ]=],
-  [bin .. '/trivy'] = [=[
-#!/bin/sh
-echo "$*" >> scan.args
-echo '{"Results":[{"Target":"variables.tf","Misconfigurations":[{"ID":"TEST-1","Severity":"HIGH","Message":"Unsafe input","Resolution":"Restrict access","Status":"FAIL","CauseMetadata":{"StartLine":2}}]}]}'
-]=],
-}
-t.files(files)
+})
 
-local function tools()
+local function tools(dir)
+  t.set(vim.env, 'TF_CHECK_OPERATIONS', t.path(dir .. '/operations'))
   t.set(vim.env, 'PATH', t.path(bin) .. ':' .. vim.env.PATH)
-  t.set(vim.g, 'disable_autoformat', true)
+  t.set(vim.g, 'disable_autoformat', false)
 end
 
-local function runs(name)
-  local path = t.path(root .. '/' .. name)
-  return vim.fn.filereadable(path) == 1 and vim.fn.readfile(path) or {}
-end
-
-local function finding(buf, source)
+local function finding(buf)
   for _, item in ipairs(vim.diagnostic.get(buf)) do
-    if item.source == source then
+    if item.source == 'tflint' then
       return item
     end
   end
 end
 
-t.check('Saving twice checks one initialized module once, without scanning it', function()
-  tools()
-  local other = t.open(root .. '/variables.tf')
-  t.open(root .. '/main.tf')
-  vim.cmd('silent write')
-  vim.cmd('silent write')
-  local lint = t.wait('lint warning', function()
-    return finding(other, 'tflint')
+local function wait_for_file(path)
+  t.wait(path, function()
+    return vim.fn.filereadable(t.path(path)) == 1
   end)
-  local invalid = t.wait('validation error', function()
-    return finding(other, 'terraform validate')
-  end)
-  t.eq('lint line and severity', { 1, vim.diagnostic.severity.WARN }, { lint.lnum, lint.severity })
-  t.eq('validation location', { 1, 3 }, { invalid.lnum, invalid.col })
-  t.eq('lint runs', 1, #runs('lint.args'))
-  t.eq(
-    'shared config',
-    true,
-    runs('lint.args')[1]:find(t.path('../tf-tools/.tflint.hcl'), 1, true) ~= nil
-  )
-  t.eq('validation runs', { 'validate -json' }, runs('validate.args'))
-  t.eq('no scan', {}, runs('scan.args'))
-  t.eq('no init', {}, runs('init.args'))
-end)
+end
 
-t.check(
-  'A nested example uses its own linter config and a lock file alone does not trigger validation',
-  function()
-    tools()
-    local dir = 'examples/basic/'
-    t.open(root .. '/' .. dir .. 'main.tf')
+for _, case in ipairs({
+  { 'an initialized module', root, repo },
+  { 'a fresh module', fresh, repo },
+  { 'a nested example with only a lock file', nested, nested },
+}) do
+  local description, dir, config = unpack(case)
+  t.files({
+    [dir .. '/main.tf'] = 'locals { example=42 }\n',
+    [dir .. '/variables.tf'] = '# Inputs\nvariable "count" {}\n',
+  })
+  t.check('Rapid saves run TFLint once in ' .. description, function()
+    tools(dir)
+    local other = t.open(dir .. '/variables.tf')
+    local main = t.open(dir .. '/main.tf')
     vim.cmd('silent write')
-    local args = t.wait('nested lint', function()
-      return runs(dir .. 'lint.args')[1]
-    end)
+    api.nvim_set_current_line('locals { example=42 }')
+    vim.cmd('silent write')
     t.eq(
-      'local config',
-      true,
-      args:find(t.path(root .. '/' .. dir .. '.tflint.hcl'), 1, true) ~= nil
+      'formatted on disk',
+      { 'locals { example = 42 }' },
+      vim.fn.readfile(t.path(dir .. '/main.tf'))
     )
-    t.eq('no validation', {}, runs(dir .. 'validate.args'))
+    local lint = t.wait('lint warning in variables.tf', function()
+      return finding(other)
+    end)
+    t.eq('no misplaced warning', nil, finding(main))
+    t.eq(
+      'lint location and severity',
+      { 1, 3, vim.diagnostic.severity.WARN },
+      { lint.lnum, lint.col, lint.severity }
+    )
+    t.eq(
+      'module lint runs',
+      { '--format=json --config=' .. t.path(config .. '/.tflint.hcl') },
+      vim.fn.readfile(t.path(dir .. '/lint.args'))
+    )
+    t.eq('no infrastructure operations', 0, vim.fn.filereadable(t.path(dir .. '/operations')))
+  end)
+end
+
+local race = root .. '/race'
+t.files({
+  [race .. '/example/main.tf'] = 'locals {}\n',
+  [race .. '/example/variables.tf'] = '# Inputs\nvariable "count" {}\n',
+  [race .. '/main.tf'] = 'locals {}\n',
+  [race .. '/variables.tf'] = '# Inputs\nvariable "count" {}\n',
+})
+
+t.check('A clean save clears findings and a superseded lint cannot restore them', function()
+  tools(race)
+  local other = t.open(race .. '/variables.tf')
+  t.open(race .. '/main.tf')
+  vim.cmd('silent write')
+  t.wait('first finding', function()
+    return finding(other)
+  end)
+
+  local function mark(name)
+    vim.fn.writefile({}, t.path(race .. '/' .. name))
   end
-)
-
-t.check('The test directory belongs to its module and Trivy has independent diagnostics', function()
-  tools()
-  local other = t.open(root .. '/variables.tf')
-  t.open(root .. '/tests/main.tftest.hcl')
-  vim.cmd.TerraformScan()
-  local warning = t.wait('Trivy finding', function()
-    return finding(other, 'trivy')
-  end)
-  t.eq('location and code', { 1, 'TEST-1' }, { warning.lnum, warning.code })
-  t.eq('resolution', true, warning.message:find('Restrict access', 1, true) ~= nil)
-  t.eq(
-    'inherited ignore file',
-    true,
-    runs('scan.args')[1]:find(t.path('../tf-tools/.trivyignore'), 1, true) ~= nil
-  )
-  vim.cmd.TerraformLint()
-  t.wait('lint alongside scan', function()
-    return finding(other, 'tflint')
-  end)
-  t.eq('scan preserved', 'TEST-1', finding(other, 'trivy').code)
-end)
-
-t.check('An explicit fix respects unsaved files and clears resolved diagnostics', function()
-  tools()
-  local buf = t.open(root .. '/variables.tf')
   t.cleanup(function()
-    if vim.bo[buf].modified then
-      vim.api.nvim_buf_call(buf, function()
-        vim.cmd('edit!')
-      end)
-    end
+    mark('release')
   end)
-  vim.api.nvim_buf_set_lines(buf, 0, 1, false, { '# Pending edit' })
-  t.open(root .. '/main.tf')
-  local messages = t.notified()
-  vim.cmd.TerraformLintFix()
-  t.wait('a warning about unsaved variables', function()
-    return vim.inspect(messages()):find('variables.tf', 1, true)
+  mark('slow')
+  vim.cmd('silent write')
+  wait_for_file(race .. '/started')
+  vim.fn.delete(t.path(race .. '/slow'))
+  mark('clean')
+  vim.cmd('silent write')
+  wait_for_file(race .. '/cleaned')
+  t.eq('resolved warning', nil, finding(other))
+  mark('release')
+  wait_for_file(race .. '/finished')
+  -- Let another module report a finding while the late process exits.
+  local sibling = t.open(race .. '/example/variables.tf')
+  t.open(race .. '/example/main.tf')
+  vim.cmd('silent write')
+  t.wait('independent example', function()
+    return finding(sibling)
   end)
-  t.eq('no fixes', {}, runs('fixed'))
-  vim.api.nvim_buf_call(buf, function()
-    vim.cmd('edit!')
-  end)
-  vim.cmd.TerraformLintFix()
-  t.eq('fix applied', { 'fixed' }, function()
-    return runs('fixed')
-  end)
-  t.eq('lint cleared', nil, function()
-    return finding(buf, 'tflint')
-  end)
+  t.eq('stale warning', nil, finding(other))
 end)
 
-t.check('Only the explicit backend action permits backend initialization', function()
-  tools()
-  t.open(root .. '/main.tf')
-  local before = #runs('validate.args')
-  vim.cmd.TerraformInit()
-  t.wait('validation after init', function()
-    return #runs('validate.args') > before
-  end)
-  t.eq('default mode', true, runs('init.args')[1]:find('-backend=false', 1, true) ~= nil)
-  vim.cmd.TerraformInitBackend()
-  t.wait('second init', function()
-    return runs('init.args')[2]
-  end)
-  t.eq('normal mode', nil, runs('init.args')[2]:find('-backend=false', 1, true))
+local fmt = 'tf-fmt/nested'
+t.files({
+  [fmt .. '/main.tf'] = 'locals { example=42 }\n',
+  [fmt .. '/tests/plan.tftest.hcl'] = 'run "example" { command=plan }\n',
+  [fmt .. '/.terraform/modules/example/main.tf'] = 'locals { example=42 }\n',
+})
+
+t.check('The format key and save toggle use the module formatter for sources and tests', function()
+  tools(fmt)
+  local log = t.path(fmt .. '/fmt.cwd')
+  t.open(fmt .. '/main.tf')
+  api.nvim_exec2([[call feedkeys('\f', 'mx')]], { output = true })
+  vim.cmd('silent write')
+  t.eq('formatting off', 0, vim.fn.filereadable(log))
+  api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  t.eq('manual formatting', 'locals { example = 42 }', api.nvim_get_current_line())
+  vim.cmd('silent write')
+  api.nvim_exec2([[call feedkeys('\f', 'mx')]], { output = true })
+  t.open(fmt .. '/tests/plan.tftest.hcl')
+  vim.cmd('silent write')
+  t.eq('test formatted', 'run "example" { command = plan }', api.nvim_get_current_line())
+  t.open(fmt .. '/.terraform/modules/example/main.tf')
+  api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  vim.cmd('silent write')
+  t.eq('downloaded module', 'locals { example=42 }', api.nvim_get_current_line())
+  t.eq('formatter directories', { t.path(fmt), t.path(fmt) }, vim.fn.readfile(log))
+  wait_for_file(fmt .. '/lint.args')
+  t.eq(
+    'downloaded module excluded from linting',
+    0,
+    vim.fn.filereadable(t.path(fmt .. '/.terraform/modules/example/lint.args'))
+  )
+end)
+
+local rename = 'tf-rename'
+local cache = rename .. '/.terraform/modules/example'
+t.files({
+  [rename .. '/main.tf'] = 'locals { example=42 }\n',
+  [cache .. '/cached.tf'] = 'locals { cached=42 }\n',
+})
+
+t.check('Renaming across the downloaded module boundary updates formatting and linting', function()
+  tools(rename)
+  t.open(rename .. '/main.tf')
+  vim.cmd.file(vim.fn.fnameescape(t.path(cache .. '/main.tf')))
+  api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  vim.cmd('silent write')
+  t.eq('renamed into cache', 'locals { example=42 }', api.nvim_get_current_line())
+  t.open(cache .. '/cached.tf')
+  vim.cmd.file(vim.fn.fnameescape(t.path(rename .. '/cached.tf')))
+  vim.cmd('silent write')
+  t.eq('renamed out of cache', 'locals { cached = 42 }', api.nvim_get_current_line())
+  wait_for_file(rename .. '/lint.args')
+  t.eq('no lint inside cache', 0, vim.fn.filereadable(t.path(cache .. '/lint.args')))
 end)
 
 t.files({
-  ['../tf-fmt-bin/terraform'] = [=[#!/bin/sh
-if [ "$1" = fmt ]; then
-  pwd >> "$0.cwd"
-  cat
-fi
-]=],
-  ['tf-fmt/nested/main.tf'] = 'locals { example = 42 }\n',
-  ['tf-fmt/nested/tests/plan.tftest.hcl'] = 'run "example" { command = plan }\n',
+  ['tf-move/one/main.tf'] = 'locals {}\n',
+  ['tf-move/one/variables.tf'] = '# Inputs\nvariable "count" {}\n',
+  ['tf-move/two/main.tf'] = 'locals {}\n',
 })
 
-t.check('Terraform formatting selects the module version for sources and tests', function()
-  local shim = t.path('../tf-fmt-bin')
-  t.set(vim.env, 'PATH', shim .. ':' .. vim.env.PATH)
-  local module = t.path('tf-fmt/nested')
-  for _, name in ipairs({ 'main.tf', 'tests/plan.tftest.hcl' }) do
-    t.open('tf-fmt/nested/' .. name)
+t.check('A renamed buffer only shows lint findings from its current module', function()
+  tools('tf-move')
+  local buf = t.open('tf-move/one/variables.tf')
+  local function save_and_wait()
     vim.cmd('silent write')
+    t.wait('warning in variables.tf', function()
+      return finding(buf)
+    end)
   end
-  t.eq('formatter directories', { module, module }, vim.fn.readfile(shim .. '/terraform.cwd'))
+  save_and_wait()
+  vim.cmd.file(vim.fn.fnameescape(t.path('tf-move/two/variables.tf')))
+  t.eq('old warning after rename', nil, finding(buf))
+  save_and_wait()
+  t.open('tf-move/one/main.tf')
+  vim.cmd('silent write')
+  t.eq('second module warning after saving the first', true, finding(buf) ~= nil)
+  vim.api.nvim_set_current_buf(buf)
+  vim.cmd.file(vim.fn.fnameescape(t.path(cache .. '/variables.tf')))
+  t.eq('warning in downloaded module', nil, finding(buf))
 end)

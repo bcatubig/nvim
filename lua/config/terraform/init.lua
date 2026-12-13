@@ -2,74 +2,6 @@ local M = {}
 local api = vim.api
 local project = require('config.terraform.project')
 
-local function commands(buf)
-  local function command(key, name, description, action)
-    name = 'Terraform' .. name
-    api.nvim_buf_create_user_command(buf, name, action, { desc = description })
-    vim.keymap.set('n', key, '<Cmd>' .. name .. '<CR>', { buffer = buf, desc = description })
-  end
-
-  -- Keep access to the five mini.basics toggles these local keys shadow.
-  for key in ('iclsr'):gmatch('.') do
-    local toggle = vim.fn.maparg('\\' .. key, 'n', false, true)
-    if toggle.rhs then
-      vim.keymap.set('n', '<localleader>u' .. key, toggle.rhs, { buffer = buf, desc = toggle.desc })
-    end
-  end
-  vim.b[buf].miniclue_config =
-    { clues = { { mode = 'n', keys = '\\u', desc = '+Option toggles' } } }
-
-  for _, entry in ipairs({
-    { 'i', 'Init', 'Initialize without a backend' },
-    { 'I', 'InitBackend', 'Initialize including the backend' },
-    { 'v', 'Validate', 'Validate module' },
-    { 'l', 'Lint', 'Lint module with TFLint' },
-    { 'L', 'LintInit', 'Install TFLint plugins' },
-    { 'F', 'LintFix', 'Fix module with TFLint' },
-    { 's', 'Scan', 'Scan module with Trivy' },
-    { 'c', 'Check', 'Lint, validate and scan module' },
-    { 'r', 'Reload', 'Reload Terraform provider schemas' },
-  }) do
-    command('<localleader>' .. entry[1], entry[2], entry[3], function()
-      require('config.terraform.tools').run(project.root(api.nvim_buf_get_name(buf)), entry[2])
-    end)
-  end
-
-  for _, entry in ipairs({
-    { 'a', 'Declarations', 'module declarations' },
-    { 'R', 'Resources', 'resources and data sources' },
-    { 'V', 'Variables', 'variables' },
-    { 'o', 'Outputs', 'outputs' },
-    { 'm', 'Modules', 'module calls' },
-    { 'M', 'Roots', 'module roots in repository' },
-    { 'T', 'Tests', 'test files and runs' },
-  }) do
-    command('<localleader>' .. entry[1], entry[2], 'Find ' .. entry[3], function()
-      require('config.terraform.pick').open(project.root(api.nvim_buf_get_name(buf)), entry[2])
-    end)
-  end
-  command('<leader>cd', 'Docs', 'Read Terraform documentation', function()
-    require('config.terraform.docs').open(false)
-  end)
-  command('<leader>cD', 'DocsBrowser', 'Open Terraform documentation in browser', function()
-    require('config.terraform.docs').open(true)
-  end)
-
-  for _, entry in ipairs({
-    { 't', '', 'Run nearest Terraform test (whole file)' },
-    { 'f', 'File', 'Run Terraform test file' },
-    { 'p', 'Module', 'Run module tests' },
-    { 'l', 'Last', 'Rerun last Terraform tests' },
-    { 'o', 'Output', 'Show Terraform test output' },
-    { 's', 'Summary', 'Toggle test summary' },
-    { 'x', 'Stop', 'Interrupt Terraform tests and allow cleanup' },
-  }) do
-    command('<leader>t' .. entry[1], 'Test' .. entry[2], entry[3], function()
-      require('config.terraform.test').action(entry[2], api.nvim_buf_get_name(buf))
-    end)
-  end
-end
-
 local function protect(buf, kind)
   local bo = vim.bo[buf]
   if kind == 'vars' or kind == 'backend' or kind == 'state' or kind == 'plan' then
@@ -81,6 +13,17 @@ local function protect(buf, kind)
     vim.b[buf].disable_autoformat = true
     bo.readonly, bo.modifiable, bo.buflisted, bo.modeline = true, false, false, false
   end
+end
+
+local function hide_plan(buf)
+  local bo = vim.bo[buf]
+  bo.buftype = 'nowrite'
+  bo.modifiable = true
+  bo.undolevels = -1
+  api.nvim_buf_set_lines(buf, 0, -1, false, { 'Saved Terraform plan. Contents hidden.' })
+  bo.modified = false
+  bo.filetype = 'terraform-plan'
+  protect(buf, 'plan')
 end
 
 function M.setup()
@@ -119,13 +62,7 @@ function M.setup()
     group = group,
     pattern = { '*.tfplan', 'tfplan' },
     callback = function(ev)
-      local bo = vim.bo[ev.buf]
-      bo.buftype = 'nowrite'
-      bo.modifiable = true
-      api.nvim_buf_set_lines(ev.buf, 0, -1, false, { 'Saved Terraform plan. Contents hidden.' })
-      bo.modified = false
-      bo.filetype = 'terraform-plan'
-      protect(ev.buf, 'plan')
+      hide_plan(ev.buf)
     end,
   })
   api.nvim_create_autocmd(
@@ -134,7 +71,10 @@ function M.setup()
       group = group,
       callback = function(ev)
         local kind = project.kind(ev.file)
-        if kind then
+        -- Backups and binary .plan files share suffixes with ordinary files.
+        if kind == 'plan' and ev.event == 'BufReadPost' then
+          hide_plan(ev.buf)
+        elseif kind then
           protect(ev.buf, kind)
         end
       end,
@@ -142,7 +82,7 @@ function M.setup()
   )
   api.nvim_create_autocmd('FileType', {
     group = group,
-    pattern = { 'terraform', 'terraform-vars', 'hcl', 'json', 'terraform-template' },
+    pattern = { 'terraform', 'terraform-vars', 'hcl' },
     callback = function(ev)
       local buf = ev.buf
       local path = api.nvim_buf_get_name(buf)
@@ -150,29 +90,27 @@ function M.setup()
       if not kind or vim.bo[buf].buftype ~= '' then
         return
       end
-      if project.cache(path) then
-        vim.b[buf].disable_autoformat = true
-        return
-      end
-      if kind == 'plan' or kind == 'state' then
+      if project.cache(path) or kind == 'plan' or kind == 'state' then
         return
       end
       if vim.b[buf].terraform_setup then
         return
       end
       vim.b[buf].terraform_setup = true
-      commands(buf)
-      if ev.match ~= 'json' and kind ~= 'template' then
-        require('config.terraform.edit').setup(buf)
+      require('config.terraform.edit').setup(buf)
+    end,
+  })
+  -- A rename can move a buffer into or out of the downloaded module cache.
+  api.nvim_create_autocmd('BufWritePost', {
+    group = group,
+    callback = function(ev)
+      local path = api.nvim_buf_get_name(ev.buf)
+      if vim.bo[ev.buf].buftype ~= '' or project.cache(path) then
+        return
       end
+      local kind = project.kind(path)
       if kind == 'module' or kind == 'vars' or kind == 'test' or kind == 'mock' then
-        api.nvim_create_autocmd('BufWritePost', {
-          group = group,
-          buffer = buf,
-          callback = function(event)
-            require('config.terraform.tools').saved(project.root(api.nvim_buf_get_name(event.buf)))
-          end,
-        })
+        require('config.terraform.tools').saved(project.root(path))
       end
     end,
   })

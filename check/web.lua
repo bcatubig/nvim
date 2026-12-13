@@ -1,6 +1,5 @@
 local t = ...
 local api = vim.api
-local inline = '<body><script>const end = "</body>";</script><!-- </body> --></body>'
 local page = table.concat({
   '<style>.box { color: red; }</style>',
   '<main>Hello</main>',
@@ -10,9 +9,6 @@ local page = table.concat({
 
 t.files({
   ['web/index.html'] = page,
-  ['web/inline.html'] = inline,
-  ['web/pages/about us.html'] = '<p>About</p>\n',
-  ['web/.env'] = 'private\n',
   ['web/layout.html.j2'] = page .. '<p>{{ title }}</p>\n',
   ['web/theme.css.j2'] = '.box { color: {{ color }}; }\n',
   ['web/tags.html'] = '\n',
@@ -30,8 +26,6 @@ t.files({
   ['web/style.less'] = '@color: red;\n',
   ['web/checked.js'] = '// @ts-check\n/** @type {number} */\nconst count = "wrong";\n',
   ['web/plain.js'] = '/** @type {number} */\nconst size = "wrong";\n',
-  ['web/local/node_modules/.bin/tsx'] = '#!/bin/sh\necho "local tsx"\n',
-  ['web/local/example.ts'] = 'console.log("wrong runtime")\n',
   ['web/lint/package.json'] = '{"eslintConfig":{},"stylelint":{"rules":{"block-no-empty":true}}}\n',
   ['web/lint/checked.css'] = '.test {}\n',
   ['web/no-lint/plain.css'] = '.test {}\n',
@@ -140,15 +134,15 @@ t.check('Block edits leave the surrounding element or function intact', function
   t.eq('only the void element', '<p>BeforeAfter</p>', api.nvim_get_current_line())
 end)
 
-local function need_helper(name)
+local function need_emmet()
   t.need('node')
-  if not vim.uv.fs_stat(vim.fn.stdpath('data') .. '/web/node_modules/' .. name) then
-    t.skip(name .. ' is not installed')
+  if not vim.uv.fs_stat(vim.fn.stdpath('data') .. '/web/node_modules/emmet') then
+    t.skip('Emmet is not installed')
   end
 end
 
 t.check('Explicit Emmet follows style and script boundaries and creates editable fields', function()
-  need_helper('emmet')
+  need_emmet()
   t.parsers('html', 'javascript', 'css')
   edit('emmet.html')
   keys('1G0fda<Right><C-g>e<Esc>')
@@ -165,11 +159,16 @@ t.check('Explicit Emmet follows style and script boundaries and creates editable
 end)
 
 t.check('JSX uses className and TSX recognizes components', function()
-  need_helper('emmet')
+  need_emmet()
   t.parsers('javascript', 'tsx')
   edit('component.jsx')
   keys('idiv.box<C-g>e<Esc>')
   t.eq('JSX expansion', '<div className="box"></div>', api.nvim_get_current_line())
+  vim.cmd('edit!')
+  keys('iconst C = () => <Card><Esc>')
+  t.eq('closing tag', 'const C = () => <Card></Card>', api.nvim_get_current_line())
+  keys('0f<lciwPanel<Esc>')
+  t.eq('renamed tags', 'const C = () => <Panel></Panel>', api.nvim_get_current_line())
   vim.cmd('edit!')
   local buf = edit('component.tsx')
   t.must_highlight(buf, 'tsx', { 'const' })
@@ -194,6 +193,11 @@ t.check('Standalone web files get language servers and Prettier without project 
   }) do
     local buf = t.open('web/' .. file)
     local client = t.attached(buf, name)
+    t.eq(file .. ' preview commands', {}, vim.fn.getcompletion('WebPreview', 'command'))
+    t.eq(file .. ' code lenses', false, vim.lsp.codelens.is_enabled({ bufnr = buf }))
+    for _, key in ipairs({ 'rr', 'wp', 'ws', 'cl' }) do
+      t.eq(file .. ' execution key ' .. key, {}, vim.fn.maparg('<leader>' .. key, 'n', false, true))
+    end
     if name == 'tsc' then
       t.eq(file .. ' native server', 'typescript-go', client.server_info.name)
       t.eq(
@@ -214,6 +218,23 @@ t.check('Standalone web files get language servers and Prettier without project 
     { 'const answer = 42;', 'console.log(answer);' },
     vim.fn.readfile(t.path('web/main.js'))
   )
+end)
+
+t.check('CSS colors have inline swatches', function()
+  t.need('vscode-css-language-server')
+  local buf = t.open('web/style.css')
+  t.attached(buf, 'cssls')
+  local column = api.nvim_get_current_line():find('#ff00ff', 1, true) - 1
+  t.wait('swatch beside #ff00ff', function()
+    vim.cmd.redraw()
+    local marks = api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })
+    for _, mark in ipairs(marks) do
+      local text = mark[4].virt_text
+      if mark[3] == column and text and text[1][1] == '■ ' then
+        return true
+      end
+    end
+  end)
 end)
 
 t.check('ESLint activation stays local to configured projects', function()
@@ -287,148 +308,4 @@ t.check('Tailwind directives are recognized only in the configured project', fun
   check_directives('web/tw/style.css', '@bad', true)
   check_directives('web/site/plain.css', '@apply', false)
   check_directives('web/site/nested/style.css', '@bad', true)
-end)
-
-t.check('Running scripts reuses one split and prefers the local tsx', function()
-  need_helper('tsx')
-  -- Background checks can open and close notification floats during a run.
-  -- Count the splits the script runner owns independently of those floats.
-  local function splits()
-    return vim.tbl_filter(function(win)
-      return api.nvim_win_get_config(win).relative == ''
-    end, api.nvim_tabpage_list_wins(0))
-  end
-  local start = #splits()
-  local output
-  local terminal
-  t.cleanup(function()
-    if terminal and api.nvim_buf_is_valid(terminal) then
-      api.nvim_buf_delete(terminal, { force = true })
-    end
-  end)
-  local cases = {
-    { 'main.js', '42' },
-    { 'script.ts', '42' },
-    { 'local/example.ts', 'local tsx' },
-  }
-  for _, pair in ipairs(cases) do
-    local buf = t.open('web/' .. pair[1])
-    keys('<leader>rr')
-    t.eq('focused script', buf, api.nvim_get_current_buf())
-    local windows = splits()
-    t.eq('split count', start + 1, #windows)
-    output = output or windows[#windows]
-    t.eq('same output split', output, windows[#windows])
-    terminal = api.nvim_win_get_buf(output)
-    t.eq('the output from ' .. pair[1], pair[2], function()
-      return api.nvim_buf_get_lines(terminal, 0, 1, false)[1]
-    end)
-    t.wait('script exit', function()
-      return vim.fn.jobwait({ vim.b[terminal].terminal_job_id }, 0)[1] ~= -1
-    end)
-  end
-end)
-
-t.check(
-  'Live preview serves the nested page, reuses the port and honors a root override',
-  function()
-    need_helper('mrmime')
-    t.need('curl')
-    local preview = require('config.web.preview')
-    local opened
-    t.set(vim.ui, 'open', function(url)
-      opened = url
-    end)
-    t.cleanup(preview.stop)
-    t.open('web/pages/about us.html')
-    vim.cmd.WebPreview()
-    local url = t.wait('preview URL', function()
-      return opened
-    end)
-    local origin = assert(url:match('^(http://127%.0%.0%.1:%d+)/pages/about%%20us.html$'), url)
-    local function fetch(path)
-      return vim.system({ 'curl', '--max-time', '3', '-fsS', path }, { text = true }):wait()
-    end
-    local body = fetch(url).stdout
-    t.eq('page', true, body:find('<p>About</p>', 1, true) ~= nil)
-    t.eq('reload script', true, body:find('EventSource', 1, true) ~= nil)
-    local served = fetch(origin .. '/inline.html').stdout
-    t.eq('intact inline script and comment', true, served:find(inline, 1, true) ~= nil)
-    t.eq('reload after the page', true, served:find('EventSource', #inline + 1, true) ~= nil)
-    for _, path in ipairs({ '/.env', '/layout.html.j2' }) do
-      t.eq('private file ' .. path, 22, fetch(origin .. path).code)
-    end
-    vim.cmd.WebPreview()
-    t.eq('same URL', url, opened)
-    t.eq('debugger target', url, require('dap').configurations.html[1].url())
-    opened = nil
-    vim.cmd.WebPreview(t.path('web/pages'))
-    t.wait('explicit root', function()
-      return opened
-    end)
-    t.eq('page below override', true, opened:match('/about%%20us.html$') ~= nil)
-    vim.cmd.WebPreviewStop()
-    t.eq('stopped', nil, preview.current())
-  end
-)
-
-t.check('A saved page sends a reload event and restart keeps the same page', function()
-  need_helper('mrmime')
-  t.need('curl')
-  local preview = require('config.web.preview')
-  t.set(vim.ui, 'open', function() end)
-  t.cleanup(preview.stop)
-  t.open('web/pages/about us.html')
-  vim.cmd.WebPreview()
-  local first = t.wait('preview URL', preview.current)
-  local connected, reload
-  local stream = vim.fn.jobstart({
-    'curl',
-    '-NsS',
-    '--max-time',
-    '8',
-    (first:gsub('/pages/.*', '/__nvim_reload')),
-  }, {
-    on_stdout = function(_, lines)
-      for _, line in ipairs(lines) do
-        if line == ': connected' then
-          connected = true
-        end
-        if line == 'data: reload' then
-          reload = true
-        end
-      end
-    end,
-  })
-  t.cleanup(function()
-    if vim.fn.jobwait({ stream }, 0)[1] == -1 then
-      vim.fn.jobstop(stream)
-    end
-  end)
-  t.wait('the browser connection', function()
-    return connected
-  end)
-  vim.cmd('silent write')
-  t.wait('the reload event', function()
-    return reload
-  end)
-  vim.cmd.WebPreviewRestart()
-  local next_url = t.wait('the restarted server', preview.current)
-  t.eq('the page after restarting', '/pages/about%20us.html', next_url:match('/pages/.*'))
-end)
-
-t.check('The TypeScript debugger stops at a breakpoint in the original source', function()
-  need_helper('tsx')
-  t.need('js-debug-adapter')
-  local dap = require('dap')
-  local buf = t.open('web/script.ts')
-  t.cleanup_debugger()
-  api.nvim_win_set_cursor(0, { 2, 0 })
-  dap.toggle_breakpoint()
-  dap.run(dap.configurations.typescript[1])
-  t.wait('the TypeScript breakpoint', function()
-    local session = dap.session()
-    return session and session.stopped_thread_id and api.nvim_get_current_buf() == buf
-  end)
-  t.eq('line', 2, vim.fn.line('.'))
 end)

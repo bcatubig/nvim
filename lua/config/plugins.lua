@@ -174,9 +174,9 @@ do
   --
   -- The system still has to provide:
   -- - Node 24 or newer, with npm, for Ansible, web development and Prettier;
-  -- - Go, to build gopls and delve;
+  -- - Go, to build gopls;
   -- - a C compiler, to build the treesitter parsers;
-  -- - `python3`, with its virtual environment module, for ty and debugpy;
+  -- - `python3`, with its virtual environment module, for ty;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
   --   tools on this list and the parsers.
   require('mason-tool-installer').setup({
@@ -186,7 +186,6 @@ do
       'terraformls',
       -- TFLint runs once per module from config.terraform, never as an LSP.
       'tflint',
-      'trivy',
       'ruff',
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
@@ -198,13 +197,9 @@ do
       -- Two Mason packages map to stylelint_lsp. Only this one provides
       -- the executable used by nvim-lspconfig.
       { 'stylelint-language-server', condition = when_on_path('npm') },
-      { 'js-debug-adapter', condition = when_on_path('node') },
       { 'ty', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
-      -- The debug adapters: for Python, and for Go.
-      { 'debugpy', condition = when_on_path('python3') },
-      { 'delve', condition = when_on_path('go') },
       -- Formatters: see "Formatting" below.
       'shfmt',
       'taplo',
@@ -283,7 +278,11 @@ do
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
     -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
     format_on_save = function(buf)
-      if not vim.g.disable_autoformat and not vim.b[buf].disable_autoformat then
+      if
+        not vim.g.disable_autoformat
+        and not vim.b[buf].disable_autoformat
+        and not require('config.terraform.project').downloaded(buf)
+      then
         return {}
       end
     end,
@@ -444,7 +443,7 @@ do
   -- An icon before each kind (function, variable...) in the completion menu.
   icons.tweak_lsp_kind()
   require('mini.cursorword').setup({ delay = 150 })
-  -- Floating prompts for vim.ui.input(), including rename and breakpoint conditions.
+  -- Floating prompts for vim.ui.input(), including rename.
   require('mini.input').setup({})
   require('mini.notify').setup({
     -- fidget shows language server progress: see below.
@@ -802,32 +801,6 @@ do
 end
 
 -- ============================================================
--- Debugging
--- ============================================================
-do
-  -- Set up in debug.lua. nvim-dap-ui needs nvim-nio.
-  vim.pack.add({
-    gh('mfussenegger/nvim-dap'),
-    gh('mfussenegger/nvim-dap-python'),
-    gh('leoluz/nvim-dap-go'),
-    gh('nvim-neotest/nvim-nio'),
-    gh('rcarriga/nvim-dap-ui'),
-  })
-end
-
--- ============================================================
--- Testing
--- ============================================================
-do
-  -- Set up in test.lua. neotest needs nvim-nio, which "Debugging" adds, and
-  -- neotest-golang needs plenary, which "Libraries" adds.
-  vim.pack.add({
-    gh('nvim-neotest/neotest'),
-    gh('fredrikaverpil/neotest-golang'),
-  })
-end
-
--- ============================================================
 -- Key hints
 -- ============================================================
 do
@@ -854,21 +827,6 @@ do
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
-      { mode = 'n', keys = '<Leader>t', desc = '+Test' },
-      { mode = 'n', keys = '<Leader>w', desc = '+Web' },
-      -- During a debug session the key hints stay on the debug keys after a
-      -- step key, so that the next step is a single key. `<Esc>` leaves them,
-      -- and so does every key that does not step: see `<leader>d` below. The
-      -- `<Ignore>` keeps the keys that bring the hints back from arriving
-      -- together, which would take them to that mapping and not to the hints.
-      --
-      -- The start key brings the hints back by itself: see debug.lua.
-      function()
-        local postkeys = require('dap').session() and '<Leader><Ignore>d' or nil
-        return vim.tbl_map(function(key)
-          return { mode = 'n', keys = '<Leader>d' .. key, postkeys = postkeys }
-        end, { 'n', 'i', 'o', 'h' })
-      end,
       clue.gen_clues.square_brackets(),
       clue.gen_clues.builtin_completion(),
       clue.gen_clues.g(),
@@ -882,8 +840,4 @@ do
       config = { width = 'auto' },
     },
   })
-  -- The debug prefix does nothing by itself, and carries its group's name.
-  -- Unmapped, its `d` would delete when the key hints run a key that is no
-  -- debug key with the prefix before it: two lines for `j` after a step.
-  map({ 'n', 'x' }, '<leader>d', '<Nop>', { desc = '+Debug' })
 end

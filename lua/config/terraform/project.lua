@@ -55,6 +55,11 @@ function M.cache(path)
   return path:find('/.terraform/', 1, true) ~= nil
 end
 
+function M.downloaded(buf)
+  local path = api.nvim_buf_get_name(buf)
+  return M.cache(path) and M.kind(path) ~= nil
+end
+
 function M.root(path)
   local dir = vim.fs.dirname(path)
   local kind = M.kind(path)
@@ -64,12 +69,8 @@ function M.root(path)
   return dir
 end
 
-function M.repo(root)
-  return vim.fs.root(root, '.git') or root
-end
-
 function M.config(root, name)
-  local repo = M.repo(root)
+  local repo = vim.fs.root(root, '.git') or root
   local dir = root
   while dir do
     local file = dir .. '/' .. name
@@ -80,83 +81,6 @@ function M.config(root, name)
       break
     end
     dir = vim.fs.dirname(dir)
-  end
-end
-
-function M.modified(root)
-  for _, buf in ipairs(api.nvim_list_bufs()) do
-    local path = api.nvim_buf_get_name(buf)
-    if vim.bo[buf].modified and M.kind(path) and M.root(path) == root then
-      return path
-    end
-  end
-end
-
-function M.read(path, disk)
-  if not disk then
-    local buf = vim.fn.bufnr(path)
-    if buf > 0 and api.nvim_buf_is_loaded(buf) then
-      return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-    end
-  end
-  local file = io.open(path, 'r')
-  if file then
-    local text = file:read('*a')
-    file:close()
-    return text
-  end
-end
-
--- Terraform only discovers direct children of the module and tests/.
--- Never apply ignore rules to the list used for test safety decisions.
-function M.files(root, kind, disk)
-  local files = {}
-  local function add(path)
-    local name = vim.fs.basename(path)
-    if
-      not name:match('^%.')
-      and not name:match('~$')
-      and M.kind(path) == kind
-      and M.root(path) == root
-    then
-      files[path] = true
-    end
-  end
-  local function scan(dir)
-    for file, entry in vim.fs.dir(dir) do
-      if entry ~= 'directory' then
-        add(dir .. '/' .. file)
-      end
-    end
-  end
-  scan(root)
-  if kind == 'test' then
-    scan(root .. '/tests')
-  end
-  if not disk then
-    for _, buf in ipairs(api.nvim_list_bufs()) do
-      if api.nvim_buf_is_loaded(buf) then
-        add(api.nvim_buf_get_name(buf))
-      end
-    end
-  end
-  local paths = vim.tbl_keys(files)
-  table.sort(paths)
-  return paths
-end
-
-function M.reload(root)
-  for _, client in ipairs(vim.lsp.get_clients({ name = 'terraformls' })) do
-    if client.root_dir == root then
-      client:notify('workspace/didChangeWatchedFiles', {
-        changes = {
-          {
-            uri = vim.uri_from_fname(root .. '/.terraform.lock.hcl'),
-            type = vim.lsp.protocol.FileChangeType.Changed,
-          },
-        },
-      })
-    end
   end
 end
 

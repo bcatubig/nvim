@@ -4,39 +4,33 @@ local main = 'tf-edit/main.tf'
 t.files({
   [main] = [[
 resource "random_password" "example" {
-  provider = alternate.west
-  length = length(["secret"])
+  provider = random.west
+  length = 16
   nested {
     value = "braces } {"
   }
 }
 module "network" {
-  source = "terraform-aws-modules/vpc/aws"
-  version = "5.1.0"
+  source = "./network"
 }
 ]],
-  ['tf-edit/versions.tf'] = [[
-terraform {
-  required_providers {
-    alternate = {
-      source = "hashicorp/random"
-    }
-  }
+  ['tf-nav/main.tf'] = [[
+variable "region_code" {
+  type = string
 }
-]],
-  ['tf-edit/.terraform.lock.hcl'] = [[
-provider "registry.terraform.io/hashicorp/random" {
-  version = "3.7.2"
+output "zone" {
+  value = var.region_code
 }
 ]],
 })
 
+local function press(keys)
+  api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+end
+
 t.check('Terraform objects and motions use parsed blocks, ignoring braces in strings', function()
   t.parsers('terraform')
   t.open(main)
-  local function press(keys)
-    api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
-  end
   t.cleanup(function()
     press('<Esc>')
   end)
@@ -60,72 +54,25 @@ t.check('Terraform objects and motions use parsed blocks, ignoring braces in str
   end
 end)
 
-t.check(
-  'Terraform documentation uses provider aliases, locked versions and public identifiers',
-  function()
-    t.parsers('terraform', 'hcl')
-    t.open(main)
-    local url
-    t.set(vim.ui, 'open', function(value)
-      url = value
-    end)
-    local function browse(row, col)
-      api.nvim_win_set_cursor(0, { row, col })
-      vim.cmd.TerraformDocsBrowser()
-      return url
+t.check('K shows a Terraform variable and gd jumps to its declaration', function()
+  t.need('terraform-ls')
+  local buf = t.open('tf-nav/main.tf')
+  t.attached(buf, 'terraformls')
+  api.nvim_win_set_cursor(0, { 5, 16 })
+  press('K')
+  t.wait('variable hover', function()
+    for _, win in ipairs(api.nvim_list_wins()) do
+      local other = api.nvim_win_get_buf(win)
+      if other ~= buf then
+        local text = table.concat(api.nvim_buf_get_lines(other, 0, -1, false), '\n')
+        if text:find('var.region_code', 1, true) then
+          return true
+        end
+      end
     end
-    t.eq(
-      'locked provider',
-      'https://registry.terraform.io/providers/hashicorp/random/3.7.2/docs/resources/password',
-      browse(1, 1)
-    )
-    t.eq(
-      'function',
-      'https://developer.hashicorp.com/terraform/language/functions/length',
-      browse(3, 12)
-    )
-    t.eq(
-      'module',
-      'https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws/5.1.0',
-      browse(9, 10)
-    )
-  end
-)
-
-t.files({
-  ['tf-sources/versions.tf.json'] = [[
-{
-  "terraform": {
-    "required_providers": {
-      "corp": { "source": "registry.corp.example/team/corp" },
-      "public": { "source": "example/public" }
-    }
-  }
-}
-]],
-  ['tf-sources/main.tf'] = 'resource "corp_secret" "demo" {}\nresource "public_pet" "demo" {}\n',
-  ['tf-sources/more.tf.json'] = '{"resource":{"corp_secret":{"another":{}}}}\n',
-})
-
-t.check('JSON provider declarations keep private names out of Registry requests', function()
-  t.parsers('hcl', 'terraform', 'json')
-  local url
-  t.set(vim.ui, 'open', function(value)
-    url = value
   end)
-  t.open('tf-sources/main.tf')
-  vim.cmd.TerraformDocsBrowser()
-  local fallback = 'https://developer.hashicorp.com/terraform/language/block/resource'
-  t.eq('private provider in HCL', fallback, url)
-  api.nvim_win_set_cursor(0, { 2, 0 })
-  vim.cmd.TerraformDocsBrowser()
-  t.eq(
-    'public provider in JSON',
-    'https://registry.terraform.io/providers/example/public/latest/docs/resources/pet',
-    url
-  )
-  t.open('tf-sources/more.tf.json')
-  api.nvim_win_set_cursor(0, { 1, 30 })
-  vim.cmd.TerraformDocsBrowser()
-  t.eq('private provider in JSON', fallback, url)
+  press('gd')
+  t.eq('definition', 'variable "region_code" {', function()
+    return api.nvim_get_current_line()
+  end)
 end)
