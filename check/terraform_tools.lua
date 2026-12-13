@@ -198,3 +198,30 @@ t.check('Renaming across the downloaded module boundary updates formatting and l
   wait_for_file(rename .. '/lint.args')
   t.eq('no lint inside cache', 0, vim.fn.filereadable(t.path(cache .. '/lint.args')))
 end)
+
+t.files({
+  ['tf-move/one/main.tf'] = 'locals {}\n',
+  ['tf-move/one/variables.tf'] = '# Inputs\nvariable "count" {}\n',
+  ['tf-move/two/main.tf'] = 'locals {}\n',
+})
+
+t.check('A renamed buffer only shows lint findings from its current module', function()
+  tools('tf-move')
+  local buf = t.open('tf-move/one/variables.tf')
+  local function save_and_wait()
+    vim.cmd('silent write')
+    t.wait('warning in variables.tf', function()
+      return finding(buf)
+    end)
+  end
+  save_and_wait()
+  vim.cmd.file(vim.fn.fnameescape(t.path('tf-move/two/variables.tf')))
+  t.eq('old warning after rename', nil, finding(buf))
+  save_and_wait()
+  t.open('tf-move/one/main.tf')
+  vim.cmd('silent write')
+  t.eq('second module warning after saving the first', true, finding(buf) ~= nil)
+  vim.api.nvim_set_current_buf(buf)
+  vim.cmd.file(vim.fn.fnameescape(t.path(cache .. '/variables.tf')))
+  t.eq('warning in downloaded module', nil, finding(buf))
+end)

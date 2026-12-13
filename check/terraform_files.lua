@@ -62,9 +62,6 @@ t.check('Terraform file handling is local to the file and protects values on dis
       local mapping = vim.fn.maparg('\\' .. key, 'n', false, true)
       t.eq(name .. ' local key ' .. key, false, mapping.buffer == 1)
     end
-    for _, clue in ipairs((vim.b[buf].miniclue_config or {}).clues or {}) do
-      t.eq(name .. ' option aliases', false, clue.keys == '\\u')
-    end
     if ft == 'terraform-state' or ft == 'terraform-plan' then
       t.eq(name .. ' read only', true, bo.readonly)
       t.eq(name .. ' modifiable', false, bo.modifiable)

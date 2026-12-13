@@ -9,11 +9,6 @@ local function check_editing_keys(client)
   for _, prefix in ipairs({ 'Dap', 'Neotest', 'Terraform', 'WebPreview' }) do
     t.eq(prefix .. ' commands', 0, vim.fn.exists(':' .. prefix))
   end
-  for _, clue in ipairs(MiniClue.config.clues) do
-    if type(clue) == 'table' and clue.keys then
-      t.eq('retired group ' .. clue.keys, nil, vim.keycode(clue.keys):match('^ [dtw]$'))
-    end
-  end
   -- nvim-lspconfig enables reference counts in Terraform buffers.
   if client and client.name == 'terraformls' then
     local response = assert(client:request_sync('textDocument/codeLens', {
@@ -62,3 +57,37 @@ for _, case in ipairs({
     check_editing_keys(t.attached(t.open(file), server))
   end)
 end
+
+-- The prefix waits for another key. Read the hints while it waits, then
+-- dismiss them even when the expected window never appeared.
+local function hints(prefix, retained)
+  local api = vim.api
+  local lines
+  t.idle()
+  vim.schedule(function()
+    vim.wait(5000, function()
+      for _, win in ipairs(api.nvim_list_wins()) do
+        if api.nvim_win_get_config(win).relative ~= '' then
+          local text = api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false)
+          if table.concat(text, '\n'):find(retained, 1, true) then
+            lines = text
+            return true
+          end
+        end
+      end
+    end, 50)
+    api.nvim_input('<Esc>')
+  end)
+  api.nvim_feedkeys(vim.keycode(prefix), 'mx!', false)
+  return assert(lines, 'missing hints for ' .. retained)
+end
+
+t.check('Key hints show Git and formatting without the retired groups', function()
+  t.open('tf-nav/main.tf')
+  for _, line in ipairs(hints('<leader>', '+Git')) do
+    t.eq('retired leader hint', nil, line:match('^%s*[dtw]%s'))
+  end
+  for _, line in ipairs(hints('\\', 'Toggle format on save')) do
+    t.eq('Terraform toggle aliases', nil, line:match('^%s*u%s'))
+  end
+end)

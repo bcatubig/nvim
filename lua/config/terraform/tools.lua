@@ -49,6 +49,23 @@ local function parse(root, text)
   return diagnostics, errors
 end
 
+-- A rename preserves the buffer number. Drop the old module's claim on it
+-- before that module's next lint run can clear findings for the new path.
+vim.api.nvim_create_autocmd('BufFilePost', {
+  group = 'config.terraform',
+  callback = function(ev)
+    for root, buffers in pairs(previous) do
+      if buffers[ev.buf] then
+        vim.diagnostic.reset(ns, ev.buf)
+        buffers[ev.buf] = nil
+        if not next(buffers) then
+          previous[root] = nil
+        end
+      end
+    end
+  end,
+})
+
 -- Replace findings across the module without clearing those of its siblings.
 local function publish(root, diagnostics)
   for buf in pairs(previous[root] or {}) do
