@@ -155,7 +155,7 @@ do
   -- Enable Mason servers as they finish installing. Older installations may
   -- still have ts_ls or the tsgo preview. Only TypeScript 7's tsc should attach.
   require('mason-lspconfig').setup({
-    automatic_enable = { exclude = { 'ts_ls', 'tsgo' } },
+    automatic_enable = { exclude = { 'ts_ls', 'tsgo', 'tflint' } },
   })
 
   -- A condition for an entry of the install list that needs another tool to
@@ -184,6 +184,9 @@ do
       'lua_ls',
       'stylua',
       'terraformls',
+      -- TFLint runs once per module from config.terraform, never as an LSP.
+      'tflint',
+      'trivy',
       'ruff',
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
@@ -245,8 +248,20 @@ do
       toml = { 'taplo' },
       terraform = { 'terraform_fmt' },
       ['terraform-vars'] = { 'terraform_fmt' },
-      -- Packer, Terragrunt and Terraform's own test and lock files.
-      hcl = { 'terraform_fmt' },
+      hcl = function(buf)
+        local path = vim.api.nvim_buf_get_name(buf)
+        local kind = require('config.terraform.project').kind(path)
+        if
+          kind == 'test'
+          or kind == 'mock'
+          or kind == 'backend'
+          or path:match('%.pkr%.hcl$')
+          or path:match('%.pkrvars%.hcl$')
+        then
+          return { 'terraform_fmt' }
+        end
+        return {}
+      end,
     },
     formatters = {
       prettier = {
@@ -278,6 +293,7 @@ do
     'python',
     'toml',
     'terraform',
+    'hcl',
     'json',
     'html',
     'css',
@@ -612,6 +628,11 @@ do
     return vim.fs.basename(cwd) .. '-' .. vim.fn.sha256(cwd):sub(1, 8) .. '.vim'
   end
   map('n', '<leader>Sw', function()
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.b[vim.api.nvim_win_get_buf(win)].terraform_private then
+        return vim.notify('Close Terraform secrets before saving a session', vim.log.levels.WARN)
+      end
+    end
     sessions.write(project_session())
   end, { desc = 'Save project session' })
   map('n', '<leader>Sr', function()

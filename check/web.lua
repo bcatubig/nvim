@@ -291,7 +291,15 @@ end)
 
 t.check('Running scripts reuses one split and prefers the local tsx', function()
   need_helper('tsx')
-  local start = #api.nvim_tabpage_list_wins(0)
+  -- Background checks can open and close notification floats during a run.
+  -- Count the splits the script runner owns independently of those floats.
+  local function splits()
+    return vim.tbl_filter(function(win)
+      return api.nvim_win_get_config(win).relative == ''
+    end, api.nvim_tabpage_list_wins(0))
+  end
+  local start = #splits()
+  local output
   local terminal
   t.cleanup(function()
     if terminal and api.nvim_buf_is_valid(terminal) then
@@ -307,8 +315,11 @@ t.check('Running scripts reuses one split and prefers the local tsx', function()
     local buf = t.open('web/' .. pair[1])
     keys('<leader>rr')
     t.eq('focused script', buf, api.nvim_get_current_buf())
-    t.eq('window count', start + 1, #api.nvim_tabpage_list_wins(0))
-    terminal = api.nvim_win_get_buf(vim.fn.win_getid(vim.fn.winnr('$')))
+    local windows = splits()
+    t.eq('split count', start + 1, #windows)
+    output = output or windows[#windows]
+    t.eq('same output split', output, windows[#windows])
+    terminal = api.nvim_win_get_buf(output)
     t.eq('the output from ' .. pair[1], pair[2], function()
       return api.nvim_buf_get_lines(terminal, 0, 1, false)[1]
     end)

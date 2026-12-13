@@ -6,7 +6,14 @@ t.files({
   ['../tf-retry/.terraform.lock.hcl'] = '',
   ['../tf-retry/main.tf'] = 'locals {\n  name = "check"\n}\n',
   ['../tf-broken/terraform'] = '#!/removed/interpreter\n',
-  ['../tf-working/terraform'] = '#!/bin/sh\necho "$@" > "$0.args"\n',
+  -- Validation can finish before the schema retry has been observed.
+  -- Keep its output separate from the provider command we are testing.
+  ['../tf-working/terraform'] = [=[#!/bin/sh
+case "$1" in
+  providers) echo "$@" > "$0.args" ;;
+  validate) echo '{"valid":true,"diagnostics":[]}' ;;
+esac
+]=],
 })
 
 t.check('A Terraform file gets the Terraform language server', function()

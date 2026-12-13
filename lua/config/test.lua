@@ -21,7 +21,17 @@ end
 -- packages as failed because they did not produce any output.
 local function package_consumer(client)
   return require('nio').create(function(dir)
-    local tree, adapter = client:get_position(dir)
+    -- The Go and Terraform adapters can both own this directory. Select
+    -- by a Go test file before asking for its enclosing package.
+    local test
+    for name, kind in vim.fs.dir(dir) do
+      if kind == 'file' and name:match('_test%.go$') then
+        test = dir .. '/' .. name
+        break
+      end
+    end
+    local adapter = test and client:get_adapter(test)
+    local tree = adapter and client:get_position(dir, { adapter = adapter })
     local files = {}
     for _, child in ipairs(tree and tree:children() or {}) do
       if child:data().type == 'file' then
@@ -40,9 +50,10 @@ local function package_consumer(client)
   end, 1)
 end
 
+local terraform = require('config.terraform.test')
 neotest.setup({
-  adapters = { require('neotest-golang')({ go_test_args = test_args }) },
-  consumers = { go_package = package_consumer },
+  adapters = { require('neotest-golang')({ go_test_args = test_args }), terraform.adapter },
+  consumers = { go_package = package_consumer, terraform = terraform.consumer },
 })
 
 -- The adapter's search for go.mod stops at $HOME and can loop forever at
