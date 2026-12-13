@@ -297,6 +297,8 @@ do
 
   local parsers = {
     'bash',
+    'make',
+    'cmake',
     'python',
     'toml',
     'terraform',
