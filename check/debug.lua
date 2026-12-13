@@ -55,18 +55,6 @@ local function type_keys(keys)
   typing = false
 end
 
--- The signs the debugger has placed in a buffer, as the lines each sign is
--- on: `DapBreakpoint` for a breakpoint, `DapStopped` for the line the program
--- is stopped at.
-local function signs(buf)
-  local lines = {}
-  for _, sign in ipairs(vim.fn.sign_getplaced(buf, { group = '*' })[1].signs) do
-    lines[sign.name] = lines[sign.name] or {}
-    table.insert(lines[sign.name], sign.lnum)
-  end
-  return lines
-end
-
 -- The panels, by the filetype of what each one shows.
 local panels = {
   'dap-repl',
@@ -137,9 +125,9 @@ end
 -- line gets a breakpoint.
 local function b_must_only_move(buf)
   vim.api.nvim_win_set_cursor(0, { 1, 6 })
-  local before = signs(buf)
+  local before = t.signs(buf)
   press('b')
-  t.eq('the signs of the debugger after `b`', before, signs(buf))
+  t.eq('the signs of the debugger after `b`', before, t.signs(buf))
   t.eq('the column the cursor is in after `b`', 4, vim.api.nvim_win_get_cursor(0)[2])
 end
 
@@ -149,7 +137,7 @@ end
 -- there is no output panel, no program was started.
 local function ended()
   local stopped = vim.iter(vim.api.nvim_list_bufs()):any(function(buf)
-    return signs(buf).DapStopped ~= nil
+    return t.signs(buf).DapStopped ~= nil
   end)
   return not stopped and (exit_message() ~= nil or not panel('dapui_console'))
 end
@@ -203,7 +191,7 @@ local function start(line)
     error('the start key did not offer the target `file`, but ' .. vim.inspect(offered), 0)
   end
   t.eq('the line the program is stopped at', { line }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
   return buf
 end
@@ -223,16 +211,16 @@ t.check('The breakpoint key places a breakpoint sign, and takes it away again', 
   vim.api.nvim_win_set_cursor(0, { 5, 0 })
 
   press('<leader>db')
-  t.eq('the signs of the debugger', { DapBreakpoint = { 5 } }, signs(buf))
+  t.eq('the signs of the debugger', { DapBreakpoint = { 5 } }, t.signs(buf))
   press('<leader>db')
-  t.eq('the signs of the debugger after the key is pressed again', {}, signs(buf))
+  t.eq('the signs of the debugger after the key is pressed again', {}, t.signs(buf))
 end)
 
 t.check('Starting the current file stops at a breakpoint, with the panels open', function()
   need_debugger()
   local buf = start(5)
 
-  t.eq('the signs of the debugger', { DapBreakpoint = { 5 }, DapStopped = { 5 } }, signs(buf))
+  t.eq('the signs of the debugger', { DapBreakpoint = { 5 }, DapStopped = { 5 } }, t.signs(buf))
   t.eq('the panels that are open', panels, shown_panels)
 end)
 
@@ -254,7 +242,7 @@ t.check('The stop key ends the session before the program has run to its end', f
 
   press('<leader>dq')
   t.eq('the line the program is stopped at after the key', nil, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
   t.wait('the output panel to say that the program has ended', exit_message)
   local printed = vim.list_contains(panel_lines('dapui_console'), 'the answer is 42')
@@ -271,7 +259,7 @@ t.check('The step over key moves the stopped line to the next line', function()
 
   press('<leader>dn')
   t.eq('the line the program is stopped at after the step', { 6 }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
 end)
 
@@ -281,11 +269,11 @@ t.check('The step into key enters the function a line calls, the step out key le
 
   press('<leader>di')
   t.eq('the line the program is stopped at after the step into', { 2 }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
   press('<leader>do')
   t.eq('the line the program is stopped at after the step out', { 5 }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
 end)
 
@@ -296,7 +284,7 @@ t.check('The run to cursor key stops at the line the cursor is on', function()
   vim.api.nvim_win_set_cursor(0, { 7, 0 })
   press('<leader>dh')
   t.eq('the signs of the debugger', { DapBreakpoint = { 5 }, DapStopped = { 7 } }, function()
-    return signs(buf)
+    return t.signs(buf)
   end)
 end)
 
@@ -304,7 +292,7 @@ t.check('In a session, single keys go on stepping after a step key, until `<Esc>
   need_debugger()
   local buf = start(5)
   local function stopped()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end
   -- Should the check fail with the key hints waiting for a key, or with keys
   -- waiting for the key hints, both are taken away. A key that the hints did
@@ -361,7 +349,7 @@ t.check('The start key keeps the key hints where it continues, and not where it 
   need_debugger()
   local buf = start(5)
   local function stopped()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end
   -- Should the check fail with the key hints waiting for a key, or with keys
   -- waiting for the key hints, both are taken away.
@@ -401,7 +389,7 @@ t.check('After a step key, a key that is no debug key is what it always is', fun
 
   type_keys('<leader>dn')
   t.eq('the line the program is stopped at after the step key', { 6 }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
   -- The key hints wait for a debug key, and `j` is none. They hand it to the
   -- editor with `<leader>d` before it.
@@ -447,11 +435,11 @@ t.check('A breakpoint with a condition stops the program only if the condition h
   vim.api.nvim_win_set_cursor(0, { 7, 0 })
   press('<leader>dB')
   local expected = { DapBreakpoint = { 5 }, DapBreakpointCondition = { 6, 7 }, DapStopped = { 5 } }
-  t.eq('the signs of the debugger', expected, signs(buf))
+  t.eq('the signs of the debugger', expected, t.signs(buf))
 
   continue()
   t.eq('the line the program is stopped at after it continued', { 7 }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
 end)
 
@@ -503,7 +491,7 @@ t.check('The run last key starts the last target again, without a menu', functio
   t.set(vim.ui, 'select', function() end)
   press('<leader>dl')
   t.eq('the line the program is stopped at in the second run', { 5 }, function()
-    return signs(buf).DapStopped
+    return t.signs(buf).DapStopped
   end)
 end)
 

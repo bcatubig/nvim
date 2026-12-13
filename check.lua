@@ -44,6 +44,9 @@
 --                         starts with `../` is beside the project: a second
 --                         project, a folder of tools.
 --   t.open(path)          Edits a project file and returns its buffer.
+--   t.signs(buf)          Lists the lines of each sign by name.
+--   t.cleanup_debugger()  Stops the session and clears breakpoints and panels
+--                         at the end of the check.
 --   t.attached(buf, name) Waits until the language server `name` is attached
 --                         to the buffer and returns it.
 --   t.eq(what, expected, actual)
@@ -154,6 +157,27 @@ local function run_checks(root, project)
     return vim.api.nvim_get_current_buf()
   end
 
+  function t.signs(buf)
+    local lines = {}
+    for _, sign in ipairs(vim.fn.sign_getplaced(buf, { group = '*' })[1].signs) do
+      lines[sign.name] = lines[sign.name] or {}
+      table.insert(lines[sign.name], sign.lnum)
+    end
+    return lines
+  end
+
+  function t.cleanup_debugger()
+    local dap = require('dap')
+    t.cleanup(function()
+      dap.terminate({ all = true })
+      t.wait('the debug session to end', function()
+        return dap.session() == nil
+      end)
+      dap.clear_breakpoints()
+      require('dapui').close()
+    end)
+  end
+
   function t.wait(what, fn)
     local found
     vim.wait(patience * 1000, function()
@@ -210,10 +234,17 @@ local function run_checks(root, project)
         -- before its rules are, and Neovim reads the rules of a language
         -- once. A file opened between the two has no highlighting, and
         -- neither has any later file of that language.
-        for _, file in ipairs({ 'parser/%s.*', 'queries/%s/highlights.scm' }) do
-          if #vim.api.nvim_get_runtime_file(file:format(lang), false) == 0 then
-            return false
-          end
+        if #vim.api.nvim_get_runtime_file('parser/' .. lang .. '.*', false) == 0 then
+          return false
+        end
+        -- This checkout can extend a query before the base query is installed.
+        local queries = vim.api.nvim_get_runtime_file('queries/' .. lang .. '/highlights.scm', true)
+        if
+          not vim.iter(queries):any(function(path)
+            return not vim.startswith(uv.fs_realpath(path) or path, checkout .. '/')
+          end)
+        then
+          return false
         end
       end
       return true
@@ -242,8 +273,12 @@ local function run_checks(root, project)
 
     local names = {}
     for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
-      -- `spell` marks text for the spelling checker and has no colour.
-      if capture.lang == lang and capture.capture ~= 'spell' then
+      -- Spell checking and private captures such as @_host add no colour.
+      if
+        capture.lang == lang
+        and capture.capture ~= 'spell'
+        and not vim.startswith(capture.capture, '_')
+      then
         names[#names + 1] = capture.capture
       end
     end

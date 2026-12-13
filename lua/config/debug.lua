@@ -1,4 +1,4 @@
--- Python, Node.js and Chrome share the nvim-dap-ui panels and keys.
+-- Python, Go, Node.js and Chrome share the nvim-dap-ui panels and keys.
 local map = vim.keymap.set
 
 local dap = require('dap')
@@ -10,6 +10,11 @@ local dapui = require('dapui')
 -- or else of a `.venv` in the working directory.
 require('dap-python').setup('debugpy-adapter')
 require('config.web.debug')
+
+-- Every Go session runs through the delve that Mason installed, as `dlv`.
+-- The start key offers the package of the current file, with or without
+-- arguments, its tests, and a running process to attach to.
+require('dap-go').setup()
 
 -- The panels: variables, breakpoints, the call stack and watches at the left,
 -- a REPL and the program's output at the bottom. They open when a session

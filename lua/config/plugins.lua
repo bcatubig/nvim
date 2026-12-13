@@ -174,7 +174,7 @@ do
   --
   -- The system still has to provide:
   -- - Node 24 or newer, with npm, for Ansible, web development and Prettier;
-  -- - Go, to build gopls;
+  -- - Go, to build gopls and delve;
   -- - a C compiler, to build the treesitter parsers;
   -- - `python3`, with its virtual environment module, for ty and debugpy;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
@@ -199,8 +199,9 @@ do
       { 'ty', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
-      -- The debug adapter for Python.
+      -- The debug adapters: for Python, and for Go.
       { 'debugpy', condition = when_on_path('python3') },
+      { 'delve', condition = when_on_path('go') },
       -- Formatters: see "Formatting" below.
       'shfmt',
       'taplo',
@@ -290,8 +291,10 @@ do
     'gomod',
     'gosum',
     'gowork',
-    -- For the trial in plugin/template_host.lua: languages that templates
-    -- generate and that nothing else here needs.
+    -- Go templates: see "Filetypes" in options.lua.
+    'gotmpl',
+    -- For plugin/template_host.lua: languages that templates generate and
+    -- that nothing else here needs.
     'properties',
     'xml',
     'ini',
@@ -777,8 +780,21 @@ do
   vim.pack.add({
     gh('mfussenegger/nvim-dap'),
     gh('mfussenegger/nvim-dap-python'),
+    gh('leoluz/nvim-dap-go'),
     gh('nvim-neotest/nvim-nio'),
     gh('rcarriga/nvim-dap-ui'),
+  })
+end
+
+-- ============================================================
+-- Testing
+-- ============================================================
+do
+  -- Set up in test.lua. neotest needs nvim-nio, which "Debugging" adds, and
+  -- neotest-golang needs plenary, which "Libraries" adds.
+  vim.pack.add({
+    gh('nvim-neotest/neotest'),
+    gh('fredrikaverpil/neotest-golang'),
   })
 end
 
@@ -809,6 +825,7 @@ do
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
+      { mode = 'n', keys = '<Leader>t', desc = '+Test' },
       { mode = 'n', keys = '<Leader>w', desc = '+Web' },
       -- During a debug session the key hints stay on the debug keys after a
       -- step key, so that the next step is a single key. `<Esc>` leaves them,
