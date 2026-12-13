@@ -2,6 +2,7 @@ local t = ...
 local api = vim.api
 
 t.files({
+  ['snippets/resize.c'] = '\n',
   ['snippets/example.lua'] = 'abc\n',
   ['snippets/test.sh'] = '#!/bin/sh\n',
   ['snippets/config.yaml'] = '---\n',
@@ -54,6 +55,16 @@ end)
 
 local function keys(text)
   api.nvim_feedkeys(vim.keycode(text), 'mx', false)
+end
+
+local function expand(prefix)
+  keys('i' .. prefix .. '<C-j>')
+  t.idle()
+  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+  if MiniSnippets.session.get() then
+    MiniSnippets.session.stop()
+  end
+  return lines
 end
 
 -- Find the preview by its contents. Telescope creates a buffer per selection.
@@ -153,4 +164,145 @@ t.check('The preview resolves file variables, linked fields, choices and empty f
   end
   t.eq('linked fields', { 'one', 'one' }, fields)
   t.eq('marker for the empty field', true, empty)
+end)
+
+t.check(
+  'A checked C reallocation previews the failure path and links edits to both pointers',
+  function()
+    local buf = t.open('snippets/resize.c')
+    local preview =
+      pick('<leader>si', 'reallocc', 'void *tmp = realloc(ptr, (count) * sizeof *ptr);')
+    t.eq('default failure action', '    goto cleanup;', vim.fn.getbufline(preview, 3)[1])
+    keys('<CR>')
+    t.idle()
+    for _, field in ipairs({ 'new_items', 'items', 'n + 1', 'return false;' }) do
+      keys('i' .. field)
+      -- Feedkeys returns before Neovim would announce the edit and sync linked fields.
+      vim.cmd.doautocmd('TextChanged')
+      keys('i<C-l>')
+      t.idle()
+    end
+    t.eq('checked reallocation', {
+      'void *new_items = realloc(items, (n + 1) * sizeof *items);',
+      'if (new_items == NULL) {',
+      '    return false;',
+      '} else {',
+      '    items = new_items;',
+      '}',
+    }, api.nvim_buf_get_lines(buf, 0, -1, false))
+  end
+)
+
+t.check(
+  'C allocation expressions use the pointed-to type and compose without a semicolon',
+  function()
+    for prefix, expression in pairs({
+      malloc = 'malloc((count) * sizeof *ptr)',
+      calloc = 'calloc(count, sizeof *ptr)',
+      realloc = 'realloc(ptr, (count) * sizeof *ptr)',
+    }) do
+      t.open('snippets/' .. prefix .. '.c')
+      t.eq(prefix, { expression }, expand(prefix))
+    end
+  end
+)
+
+t.check('Checked C allocation multiplies the whole count by the element size', function()
+  t.open('snippets/mallocc.c')
+  t.eq('allocation', 'int *ptr = malloc((count) * sizeof *ptr);', expand('mallocc')[1])
+end)
+
+t.check('C resource snippets supplement the collection and stay out of C++', function()
+  t.parsers('cpp')
+  local c = available('snippets/alloc.c')
+  local cpp = available('snippets/alloc.cpp')
+  for _, prefix in ipairs({
+    'mallocc',
+    'callocc',
+    'reallocc',
+    'openfd',
+    'closefd',
+    'fopenc',
+    'perror',
+    'cleanup',
+    'getopt',
+    'errcheck',
+    'nullcheck',
+  }) do
+    t.eq(prefix .. ' in C', true, c[prefix] ~= nil)
+    t.eq(prefix .. ' in C++', nil, cpp[prefix])
+  end
+  t.eq('upstream C printf', true, c.printf ~= nil)
+end)
+
+t.check('C entry points and assertions expand without depending on extra headers', function()
+  for prefix, expected in pairs({
+    main = {
+      'int main(int argc, char *argv[])',
+      '{',
+      '    (void)argc;',
+      '    (void)argv;',
+      '    return 0;',
+      '}',
+    },
+    mainn = { 'int main(void)', '{', '    /* ... */', '    return 0;', '}' },
+    static_assert = { '_Static_assert(1, "message");' },
+  }) do
+    local buf = t.open('snippets/' .. prefix .. '.c')
+    t.eq('empty source', { '' }, api.nvim_buf_get_lines(buf, 0, -1, false))
+    t.eq(prefix, expected, expand(prefix))
+  end
+end)
+
+t.check('A header guard previews the filename and links both the prefix and the macro', function()
+  local items = available('snippets/net-io.h')
+  t.eq('upstream #once', true, items['#once'] ~= nil)
+  t.eq('guard', true, items.guard ~= nil)
+  t.eq('empty header', '', api.nvim_get_current_line())
+  pick('<leader>si', 'optional project prefix', '#ifndef NET_IO_H')
+  keys('<CR>')
+  t.idle()
+  keys('iAPI_')
+  vim.cmd.doautocmd('TextChanged')
+  t.eq('linked guards', {
+    '#ifndef API_NET_IO_H',
+    '#define API_NET_IO_H',
+    '',
+    '',
+    '',
+    '#endif /* API_NET_IO_H */',
+  }, api.nvim_buf_get_lines(0, 0, -1, false))
+  keys('i<C-l>')
+  t.idle()
+  keys('iIO_H')
+  vim.cmd.doautocmd('TextChanged')
+  t.eq('renamed macro', '#endif /* API_IO_H */', vim.fn.getline(6))
+end)
+
+t.check('Guards for leading digits and punctuation avoid reserved names', function()
+  for path, name in pairs({ ['3-d.h'] = 'HEADER_3_D_H', ['.private.h'] = 'HEADER_PRIVATE_H' }) do
+    t.open('snippets/' .. path)
+    t.eq(path, '#ifndef ' .. name, expand('guard')[1])
+  end
+end)
+
+t.check('The optional linkage wrapper is confined to C', function()
+  local c = available('snippets/linkage.h')
+  t.eq('C linkage wrapper', true, c.externc ~= nil)
+  t.eq('conditional linkage', {
+    '#ifdef __cplusplus',
+    'extern "C" {',
+    '#endif',
+    '',
+    '',
+    '',
+    '#ifdef __cplusplus',
+    '}',
+    '#endif',
+  }, expand('externc'))
+  for _, file in ipairs({ 'snippets/example.cpp', 'snippets/example.lua' }) do
+    local items = available(file)
+    t.eq('externc in ' .. file, nil, items.externc)
+    t.eq('guard in ' .. file, nil, items.guard)
+  end
 end)

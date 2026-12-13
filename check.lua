@@ -51,6 +51,8 @@
 --                         function, waits until what it returns is equal.
 --   t.wait(what, fn)      Waits until `fn` returns something other than nil
 --                         or false, and returns that.
+--   t.diagnostic(buf, code) Returns the first diagnostic with that code, or nil.
+--   t.wait_message(buf, text) Waits for a diagnostic containing the given text.
 --   t.need(tool)          Skips the check unless `tool` is on PATH.
 --   t.skip(reason)        Skips the check.
 --   t.project()           The project given on the command line. Skips the
@@ -88,6 +90,8 @@
 --   t.path_without(program, ...)
 --                         Neovim's PATH as it would be if these programs were
 --                         not installed.
+--   t.forbid_tools(...)   Put stand-ins on PATH and fail the check if any
+--                         named program was invoked, even during idle time.
 --   t.set(where, name, value)
 --                         Sets `where[name]` until the check ends: an option
 --                         in `vim.o`, a variable in `vim.env`.
@@ -184,6 +188,24 @@ local function run_checks(root, project)
     local what = ('%s to attach to %s'):format(name, vim.api.nvim_buf_get_name(buf))
     return t.wait(what, function()
       return vim.lsp.get_clients({ bufnr = buf, name = name })[1]
+    end)
+  end
+
+  function t.diagnostic(buf, code)
+    for _, item in ipairs(vim.diagnostic.get(buf)) do
+      if item.code == code then
+        return item
+      end
+    end
+  end
+
+  function t.wait_message(buf, text)
+    return t.wait('diagnostic containing ' .. text, function()
+      for _, item in ipairs(vim.diagnostic.get(buf)) do
+        if item.message:lower():find(text:lower(), 1, true) then
+          return item
+        end
+      end
     end)
   end
 
@@ -329,6 +351,27 @@ local function run_checks(root, project)
     where[name] = value
     t.cleanup(function()
       where[name] = kept
+    end)
+  end
+
+  function t.forbid_tools(...)
+    local bin = vim.fn.tempname()
+    vim.fn.mkdir(bin)
+    for _, name in ipairs({ ... }) do
+      local path = vim.fs.joinpath(bin, name)
+      vim.fn.writefile({ '#!/bin/sh', 'echo "$0" >> "$CHECK_TOOL_LOG"' }, path)
+      assert(uv.fs_chmod(path, tonumber('755', 8)))
+    end
+    local log = vim.fs.joinpath(bin, 'invocations')
+    t.set(vim.env, 'CHECK_TOOL_LOG', log)
+    t.set(vim.env, 'PATH', bin .. ':' .. vim.env.PATH)
+    t.cleanup(function()
+      t.idle()
+      t.eq(
+        'unexpected invocations',
+        {},
+        vim.fn.filereadable(log) == 1 and vim.fn.readfile(log) or {}
+      )
     end)
   end
 

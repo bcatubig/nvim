@@ -18,7 +18,7 @@ vim.api.nvim_create_autocmd('FileType', {
     end
 
     -- Experimental: indentation
-    if vim.treesitter.query.get(lang, 'indents') then
+    if ev.match ~= 'c' and vim.treesitter.query.get(lang, 'indents') then
       vim.bo[ev.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
     end
   end,
@@ -48,6 +48,32 @@ vim.api.nvim_create_autocmd('LspAttach', {
         '<Cmd>Telescope lsp_dynamic_workspace_symbols<CR>',
         { buffer = ev.buf, desc = 'Symbols in workspace' }
       )
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd({ 'LspAttach', 'LspDetach' }, {
+  group = group,
+  desc = 'Switch between source and header while clangd is attached',
+  callback = function(ev)
+    local client = vim.lsp.get_client_by_id(ev.data.client_id)
+    if not client or client.name ~= 'clangd' then
+      return
+    end
+    local key = '<leader>ch'
+    local command = '<Cmd>LspClangdSwitchSourceHeader<CR>'
+    if ev.event == 'LspDetach' then
+      vim.api.nvim_buf_call(ev.buf, function()
+        local mapping = vim.fn.maparg(key, 'n', false, true)
+        if mapping.buffer == 1 and mapping.rhs == command then
+          vim.keymap.del('n', key, { buffer = ev.buf })
+        end
+      end)
+    elseif vim.bo[ev.buf].filetype == 'c' or vim.bo[ev.buf].filetype == 'cpp' then
+      vim.keymap.set('n', key, command, {
+        buffer = ev.buf,
+        desc = 'Switch source and header',
+      })
     end
   end,
 })
