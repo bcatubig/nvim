@@ -128,15 +128,18 @@ function M.setup()
       protect(ev.buf, 'plan')
     end,
   })
-  api.nvim_create_autocmd({ 'BufReadPre', 'BufNewFile', 'BufReadPost' }, {
-    group = group,
-    callback = function(ev)
-      local kind = project.kind(ev.file)
-      if kind then
-        protect(ev.buf, kind)
-      end
-    end,
-  })
+  api.nvim_create_autocmd(
+    { 'BufReadPre', 'BufNewFile', 'BufReadPost', 'BufFilePost', 'BufWritePre' },
+    {
+      group = group,
+      callback = function(ev)
+        local kind = project.kind(ev.file)
+        if kind then
+          protect(ev.buf, kind)
+        end
+      end,
+    }
+  )
   api.nvim_create_autocmd('FileType', {
     group = group,
     pattern = { 'terraform', 'terraform-vars', 'hcl', 'json', 'terraform-template' },

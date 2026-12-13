@@ -55,7 +55,9 @@ cursor line, ignore case, list characters, relative numbers and spelling.
 For example, use `ciA` to change a value, `dax` to delete a nested block and
 `yaR` to copy the enclosing resource. Picker results include unsaved changes.
 Documentation requests use public Registry identifiers or language reference
-paths and are cached in memory. Provider lookups prefer the lock file version.
+paths and are cached in memory. Provider lookups read HCL and JSON declarations
+and prefer the lock file version. For private providers, the shortcut opens
+the language reference instead.
 
 ## Tests
 
@@ -63,7 +65,13 @@ paths and are cached in memory. Provider lookups prefer the lock file version.
 running it. The nearest test shortcut runs the entire containing file.
 A run without a `command` defaults to apply. Neovim asks for confirmation
 unless it identifies only explicit plans or can verify provider mocking.
-A plan can still read data from providers.
+Ambiguous JSON, including duplicate keys, requires confirmation. A plan can
+still read data from providers.
+
+Selecting `tests/` in the summary runs its files together, excluding tests
+in the module root. The module shortcut includes both locations. Rerunning
+either scope checks the saved files again before passing their paths to
+Terraform.
 
 | Keys | Action |
 | --- | --- |

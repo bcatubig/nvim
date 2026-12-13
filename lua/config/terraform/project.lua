@@ -5,24 +5,8 @@ local api = vim.api
 -- Terragrunt, and several of its formats also have a JSON representation.
 function M.kind(path)
   local file = vim.fs.basename(path)
-  if file:match('%.tfstate$') or file:match('%.tfstate%.') or file:match('%.tfstate~$') then
-    return 'state'
-  end
-  if file:match('%.tfplan$') or file:match('%.tfplan%.') or file == 'tfplan' then
-    return 'plan'
-  end
-  -- A .plan file can just be plain text. Terraform's binary plan is a ZIP
-  -- archive, unlike an unrelated itinerary or a project task list.
-  if file:match('%.plan$') then
-    local handle = io.open(path, 'rb')
-    if handle then
-      local header = handle:read(4)
-      handle:close()
-      if header == 'PK\003\004' then
-        return 'plan'
-      end
-    end
-  end
+  -- Terraform loads source and test files by suffix even when a name
+  -- contains .tfstate. or .tfplan. earlier in the filename.
   if file == '.terraform.lock.hcl' then
     return 'lock'
   end
@@ -46,6 +30,24 @@ function M.kind(path)
   end
   if file:match('%.tf$') or file:match('%.tf%.json$') then
     return 'module'
+  end
+  if file:match('%.tfstate$') or file:match('%.tfstate%.') or file:match('%.tfstate~$') then
+    return 'state'
+  end
+  if file:match('%.tfplan$') or file:match('%.tfplan%.') or file == 'tfplan' then
+    return 'plan'
+  end
+  -- A .plan file can just be plain text. Terraform's binary plan is a ZIP
+  -- archive, unlike an unrelated itinerary or a project task list.
+  if file:match('%.plan$') then
+    local handle = io.open(path, 'rb')
+    if handle then
+      local header = handle:read(4)
+      handle:close()
+      if header == 'PK\003\004' then
+        return 'plan'
+      end
+    end
   end
 end
 

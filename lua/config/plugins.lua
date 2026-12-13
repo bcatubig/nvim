@@ -264,6 +264,14 @@ do
       end,
     },
     formatters = {
+      terraform_fmt = {
+        cwd = function(_, ctx)
+          local project = require('config.terraform.project')
+          if project.kind(ctx.filename) then
+            return project.root(ctx.filename)
+          end
+        end,
+      },
       prettier = {
         -- Prettier cannot infer a parser from this extensionless YAML file.
         -- Keep --stdin-filepath so project overrides still apply.

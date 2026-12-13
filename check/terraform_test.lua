@@ -139,3 +139,98 @@ t.check(
     end)
   end
 )
+
+local scope = 'tf-scope/'
+local scope_bin = '../tf-scope-bin/'
+t.files({
+  [scope .. 'main.tf'] = 'resource "random_pet" "example" {}\n',
+  [scope .. 'extra.tfstate.tf'] = 'resource "other_pet" "example" {}\n',
+  [scope .. 'prod.tfplan.tftest.hcl'] = 'run "apply" {}\n',
+  [scope .. 'tests/a.tftest.hcl'] = 'run "a" { command = plan }\n',
+  [scope .. 'tests/b.tftest.json'] = '{"run":[{"b":{"command":"plan"}}]}\n',
+  [scope_bin .. 'terraform'] = [=[#!/bin/sh
+if [ "$1" = test ]; then
+  echo "$*" >> "$0.args"
+  echo '{"type":"test_run","test_run":{"path":"tests/a.tftest.hcl","run":"a","status":"pass"}}'
+  echo '{"type":"test_run","test_run":{"path":"tests/b.tftest.json","run":"b","status":"pass"}}'
+fi
+]=],
+})
+
+t.check('JSON test safety retains repeated keys and rejects ambiguous commands', function()
+  t.parsers('json')
+  t.set(vim.env, 'TF_CLI_ARGS', nil)
+  t.set(vim.env, 'TF_CLI_ARGS_test', nil)
+  local safe = require('config.terraform.safety').safe
+  local path = t.path('ambiguous.tftest.json')
+  for _, json in ipairs({
+    '{"run":{"first":{}},"run":{"second":{"command":"plan"}}}',
+    '{"run":{"first":{"command":"apply","command":"plan"}}}',
+    '{"run":{"first":[{},{"command":"plan"}]}}',
+    '{"run":[{"first":{}},{"second":{"command":"plan"}}]}',
+  }) do
+    vim.fn.writefile({ json }, path)
+    t.eq('confirmation for ' .. json, false, safe(t.path('.'), { path }))
+  end
+  vim.fn.writefile({ '{"run":{"first":{"command":"plan"}}}' }, path)
+  t.eq('single plan', true, safe(t.path('.'), { path }))
+end)
+
+t.check('Module and summary runs filter exactly the files checked for applies', function()
+  t.parsers('hcl', 'json')
+  t.set(vim.env, 'PATH', t.path(scope_bin) .. ':' .. vim.env.PATH)
+  t.set(vim.env, 'TF_CLI_ARGS', nil)
+  t.set(vim.env, 'TF_CLI_ARGS_test', nil)
+  local args = t.path(scope_bin .. 'terraform.args')
+  local root = t.path('tf-scope')
+  local prompts = 0
+  t.set(vim.fn, 'confirm', function()
+    prompts = prompts + 1
+    return 1
+  end)
+  t.open(scope .. 'main.tf')
+  local safe = require('config.terraform.safety').safe
+  t.eq(
+    'unmocked resource in extra.tfstate.tf',
+    false,
+    safe(root, { t.path('tf-tests/mock.tftest.hcl') })
+  )
+  vim.cmd.TerraformTestModule()
+  t.eq('apply in prod.tfplan.tftest.hcl', 1, function()
+    return prompts
+  end)
+  t.idle()
+  t.eq('no launch on cancel', 0, vim.fn.filereadable(args))
+
+  -- This is the action Neotest binds to running a directory from the summary.
+  require('neotest').run.run({ root .. '/tests', adapter = 'terraform:' .. root })
+  local function commands()
+    return vim.fn.filereadable(args) == 1 and vim.fn.readfile(args) or {}
+  end
+  local tests = 'test -json -filter=tests/a.tftest.hcl -filter=tests/b.tftest.json'
+  t.eq('both files in one command', { tests }, commands)
+  t.eq('no prompt for just plans', 1, prompts)
+  t.wait('summary run to finish', function()
+    return require('neotest').state.status_counts('terraform:' .. root).running == 0
+  end)
+  vim.fn.writefile({ 'run "a" {}' }, root .. '/tests/a.tftest.hcl')
+  vim.cmd.TerraformTestLast()
+  t.eq('directory rerun rechecks the files', 2, function()
+    return prompts
+  end)
+  t.idle()
+  t.eq('cancelled rerun', { tests }, commands())
+  vim.fn.writefile({ 'run "a" { command = plan }' }, root .. '/tests/a.tftest.hcl')
+  vim.cmd.TerraformTestLast()
+  t.eq('rerun excludes the root test', { tests, tests }, commands)
+  t.wait('rerun to finish', function()
+    return require('neotest').state.status_counts('terraform:' .. root).running == 0
+  end)
+  vim.fn.writefile({ 'run "apply" { command = plan }' }, root .. '/prod.tfplan.tftest.hcl')
+  vim.cmd.TerraformTestModule()
+  t.eq('module scope', {
+    tests,
+    tests,
+    'test -json -filter=prod.tfplan.tftest.hcl -filter=tests/a.tftest.hcl -filter=tests/b.tftest.json',
+  }, commands)
+end)

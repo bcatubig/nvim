@@ -11,37 +11,28 @@ local function version(value)
 end
 
 local function provider_source(root, name)
+  local source
   for _, path in ipairs(project.files(root, 'module')) do
-    local blocks, _, src = syntax.parse(path)
+    local blocks, valid, src = syntax.parse(path)
+    if not valid then
+      return
+    end
     for _, block in ipairs(blocks) do
       if block.kind == 'terraform' then
         for _, nested in ipairs(block.children) do
           local attr = nested.kind == 'required_providers' and nested.attrs[name]
           if attr then
-            local function source(node)
-              if node:type() == 'object_elem' then
-                local key = vim.treesitter.get_node_text(node:field('key')[1], src)
-                if key == 'source' or key == '"source"' then
-                  return vim.treesitter.get_node_text(node:field('val')[1], src):match('^"(.-)"$')
-                end
-              end
-              for child in node:iter_children() do
-                local result = source(child)
-                if result then
-                  return result
-                end
-              end
+            local value = syntax.provider_source(attr, src)
+            if source or not value then
+              return
             end
-            local value = source(attr.node)
-            if value then
-              return value:gsub('^registry%.terraform%.io/', '')
-            end
+            source = value:gsub('^registry%.terraform%.io/', '')
           end
         end
       end
     end
   end
-  return 'hashicorp/' .. name
+  return source or 'hashicorp/' .. name
 end
 
 local function provider(root, block)
@@ -55,7 +46,7 @@ local function provider(root, block)
     return
   end
   local source = provider_source(root, name)
-  if not source:match('^[%w_%-]+/[%w_%-]+$') then
+  if not source or not source:match('^[%w_%-]+/[%w_%-]+$') then
     return
   end
   local selected = 'latest'

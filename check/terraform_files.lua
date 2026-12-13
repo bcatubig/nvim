@@ -140,3 +140,19 @@ t.check('Project roots include nested examples and skip ignored files and depend
   t.eq('ignored module', nil, rows:find('ignored', 1, true))
   t.eq('downloaded module', nil, rows:find('.terraform', 1, true))
 end)
+
+t.check('First saves and renames disable persistent undo for Terraform secrets', function()
+  t.set(vim.g, 'disable_autoformat', true)
+  for _, name in ipairs({ 'first.tfvars', 'first.tfvars.json', 'first.tfbackend' }) do
+    vim.cmd.enew()
+    local path = t.path('tf-files/' .. name)
+    t.eq('initial undo setting', true, vim.bo.undofile)
+    api.nvim_buf_set_lines(0, 0, -1, false, { 'secret = "sample"' })
+    vim.cmd('silent saveas ' .. vim.fn.fnameescape(path))
+    t.eq(name .. ' persistent undo', false, vim.bo.undofile)
+    t.eq(name .. ' undo file', 0, vim.fn.filereadable(vim.fn.undofile(path)))
+  end
+  vim.cmd.enew()
+  vim.cmd('file ' .. vim.fn.fnameescape(t.path('tf-files/renamed.tfvars')))
+  t.eq('undo after rename', false, vim.bo.undofile)
+end)

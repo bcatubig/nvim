@@ -176,3 +176,25 @@ t.check('Only the explicit backend action permits backend initialization', funct
   end)
   t.eq('normal mode', nil, runs('init.args')[2]:find('-backend=false', 1, true))
 end)
+
+t.files({
+  ['../tf-fmt-bin/terraform'] = [=[#!/bin/sh
+if [ "$1" = fmt ]; then
+  pwd >> "$0.cwd"
+  cat
+fi
+]=],
+  ['tf-fmt/nested/main.tf'] = 'locals { example = 42 }\n',
+  ['tf-fmt/nested/tests/plan.tftest.hcl'] = 'run "example" { command = plan }\n',
+})
+
+t.check('Terraform formatting selects the module version for sources and tests', function()
+  local shim = t.path('../tf-fmt-bin')
+  t.set(vim.env, 'PATH', shim .. ':' .. vim.env.PATH)
+  local module = t.path('tf-fmt/nested')
+  for _, name in ipairs({ 'main.tf', 'tests/plan.tftest.hcl' }) do
+    t.open('tf-fmt/nested/' .. name)
+    vim.cmd('silent write')
+  end
+  t.eq('formatter directories', { module, module }, vim.fn.readfile(shim .. '/terraform.cwd'))
+end)

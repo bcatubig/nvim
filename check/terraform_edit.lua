@@ -91,3 +91,41 @@ t.check(
     )
   end
 )
+
+t.files({
+  ['tf-sources/versions.tf.json'] = [[
+{
+  "terraform": {
+    "required_providers": {
+      "corp": { "source": "registry.corp.example/team/corp" },
+      "public": { "source": "example/public" }
+    }
+  }
+}
+]],
+  ['tf-sources/main.tf'] = 'resource "corp_secret" "demo" {}\nresource "public_pet" "demo" {}\n',
+  ['tf-sources/more.tf.json'] = '{"resource":{"corp_secret":{"another":{}}}}\n',
+})
+
+t.check('JSON provider declarations keep private names out of Registry requests', function()
+  t.parsers('hcl', 'terraform', 'json')
+  local url
+  t.set(vim.ui, 'open', function(value)
+    url = value
+  end)
+  t.open('tf-sources/main.tf')
+  vim.cmd.TerraformDocsBrowser()
+  local fallback = 'https://developer.hashicorp.com/terraform/language/block/resource'
+  t.eq('private provider in HCL', fallback, url)
+  api.nvim_win_set_cursor(0, { 2, 0 })
+  vim.cmd.TerraformDocsBrowser()
+  t.eq(
+    'public provider in JSON',
+    'https://registry.terraform.io/providers/example/public/latest/docs/resources/pet',
+    url
+  )
+  t.open('tf-sources/more.tf.json')
+  api.nvim_win_set_cursor(0, { 1, 30 })
+  vim.cmd.TerraformDocsBrowser()
+  t.eq('private provider in JSON', fallback, url)
+end)

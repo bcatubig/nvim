@@ -58,12 +58,24 @@ local function warn(message)
   vim.notify(message, vim.log.levels.WARN)
 end
 
+local function test_files(root, target)
+  if target == root then
+    return project.files(root, 'test', true)
+  end
+  if target == root .. '/tests' then
+    return vim.tbl_filter(function(file)
+      return vim.fs.dirname(file) == target
+    end, project.files(root, 'test', true))
+  end
+  return { target }
+end
+
 -- This is the final launch point for every Neotest entry point, including
 -- runs from the summary and reruns. Never reuse a prior safety decision.
 local function strategy(spec)
   nio.scheduler()
-  local root, path = spec.context.root, spec.context.path
-  local files = path and { path } or project.files(root, 'test', true)
+  local root, target = spec.context.root, spec.context.target
+  local files = test_files(root, target)
   local done = nio.control.future()
   local output = vim.fn.tempname()
   local function complete(result)
@@ -113,10 +125,10 @@ local function strategy(spec)
   if modified then
     return cancel('Save ' .. modified .. ' before testing')
   end
-  if path and not vim.uv.fs_stat(path) then
+  if not vim.uv.fs_stat(target) then
     return cancel('Test file no longer exists')
   end
-  local scope = path and vim.fs.relpath(root, path) or 'all tests in this module'
+  local scope = target == root and 'all tests in this module' or vim.fs.relpath(root, target)
   local ok, safe = pcall(require('config.terraform.safety').safe, root, files)
   if not ok or not safe then
     local message = ('Terraform test may apply changes to real infrastructure.\n%s\nRun %s?'):format(
@@ -128,8 +140,10 @@ local function strategy(spec)
     end
   end
   local cmd = { 'terraform', 'test', '-json' }
-  if path then
-    cmd[4] = '-filter=' .. scope
+  -- Run exactly the files checked above, including for a directory selected
+  -- in the summary. A single process handles interruption and cleanup.
+  for _, file in ipairs(files) do
+    table.insert(cmd, '-filter=' .. vim.fs.relpath(root, file))
   end
   local progress = require('fidget.progress').handle.create({
     title = 'Test',
@@ -155,25 +169,19 @@ local function strategy(spec)
     return cancel(tostring(job))
   end
   running = stop
-  last = { path = path, root = root, adapter = spec.context.adapter }
+  last = spec.context
   return process
 end
 
 function adapter.build_spec(args)
   local pos = args.tree:data()
-  local path, root
-  if pos.type == 'dir' then
+  local root = project.root(pos.path)
+  if pos.type == 'dir' and vim.fs.basename(pos.path) ~= 'tests' then
     root = pos.path
-    if vim.fs.basename(root) == 'tests' then
-      return nil
-    end
-  else
-    path = pos.path
-    root = project.root(path)
   end
   return {
     cwd = root,
-    context = { root = root, path = path, adapter = args.adapter },
+    context = { root = root, target = pos.path, adapter = args.adapter },
     strategy = strategy,
   }
 end
@@ -254,13 +262,13 @@ function M.consumer(client)
       if not last then
         return warn('No Terraform tests run yet')
       end
-      root, path = last.root, last.path
+      root, path = last.root, last.target
     elseif action == 'Module' or action == 'Summary' then
-      path = nil
+      path = root
     elseif not adapter.is_test_file(path) then
       return warn('Open a Terraform test file or use :TerraformTestModule')
     end
-    local first = path or project.files(root, 'test', true)[1]
+    local first = test_files(root, path)[1]
     if not first or not vim.uv.fs_stat(first) then
       return warn('No saved Terraform tests found')
     end
@@ -288,7 +296,7 @@ function M.consumer(client)
         'Testing ' .. name .. '. Terraform runs the entire test file, including sibling runs.'
       )
     end
-    local tree = path and file or client:get_position(root, { adapter = id })
+    local tree = client:get_position(path, { adapter = id })
     if not tree then
       return warn('No Terraform test module found')
     end
@@ -311,7 +319,7 @@ function M.action(action, path)
       enter = true,
       auto_close = true,
       adapter = last.adapter,
-      position_id = last.path or last.root,
+      position_id = last.target,
     })
   else
     require('neotest').terraform(action, path)

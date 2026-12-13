@@ -45,30 +45,11 @@ local function safe_file(root, path)
   if not valid then
     return false
   end
-  -- JSON permits escaped keys. Only accept a single explicit command for
-  -- every run, and ask on unfamiliar JSON encodings of repeated blocks.
-  if path:match('%.json$') then
-    if src:find('\\', 1, true) then
-      return false
-    end
-    local doc = vim.json.decode(src)
-    local sets = doc.run
-    if type(sets) ~= 'table' then
-      return false
-    end
-    if not vim.islist(sets) then
-      sets = { sets }
-    end
-    local count = 0
-    for _, set in ipairs(sets) do
-      for _, body in pairs(set) do
-        if type(body) ~= 'table' or body.command ~= 'plan' then
-          return false
-        end
-        count = count + 1
-      end
-    end
-    return count > 0
+  -- Use the same run blocks as discovery. Decoding a JSON object into a
+  -- table would silently drop all but the last occurrence of a repeated key.
+  local json = path:match('%.json$')
+  if json and src:find('\\', 1, true) then
+    return false
   end
   local mocks, all_mocked, runs = {}, true, 0
   for _, block in ipairs(blocks) do
@@ -83,7 +64,7 @@ local function safe_file(root, path)
       runs = runs + 1
       local command = block.attrs.command
       if not command or command.value ~= 'plan' then
-        if not all_mocked or block.attrs.providers then
+        if json or not all_mocked or block.attrs.providers then
           return false
         end
         for _, nested in ipairs(block.children) do
