@@ -2,6 +2,7 @@ local t = ...
 local api = vim.api
 
 t.files({
+  ['snippets/resize.c'] = '\n',
   ['snippets/example.lua'] = 'abc\n',
   ['snippets/test.sh'] = '#!/bin/sh\n',
   ['snippets/config.yaml'] = '---\n',
@@ -153,4 +154,70 @@ t.check('The preview resolves file variables, linked fields, choices and empty f
   end
   t.eq('linked fields', { 'one', 'one' }, fields)
   t.eq('marker for the empty field', true, empty)
+end)
+
+t.check(
+  'A checked C reallocation previews the failure path and links edits to both pointers',
+  function()
+    local buf = t.open('snippets/resize.c')
+    local preview = pick('<leader>si', 'reallocc', 'void *tmp = realloc(ptr, count * sizeof *ptr);')
+    t.eq('default failure action', '    goto cleanup;', vim.fn.getbufline(preview, 3)[1])
+    keys('<CR>')
+    t.idle()
+    for _, field in ipairs({ 'new_items', 'items', 'size', 'return false;' }) do
+      keys('i' .. field)
+      -- Feedkeys returns before Neovim would announce the edit and sync linked fields.
+      vim.cmd.doautocmd('TextChanged')
+      keys('i<C-l>')
+      t.idle()
+    end
+    t.eq('checked reallocation', {
+      'void *new_items = realloc(items, size * sizeof *items);',
+      'if (new_items == NULL) {',
+      '    return false;',
+      '} else {',
+      '    items = new_items;',
+      '}',
+    }, api.nvim_buf_get_lines(buf, 0, -1, false))
+  end
+)
+
+t.check(
+  'C allocation expressions use the pointed-to type and compose without a semicolon',
+  function()
+    for prefix, expression in pairs({
+      malloc = 'malloc(count * sizeof *ptr)',
+      calloc = 'calloc(count, sizeof *ptr)',
+      realloc = 'realloc(ptr, count * sizeof *ptr)',
+    }) do
+      t.open('snippets/' .. prefix .. '.c')
+      keys('i' .. prefix .. '<C-j>')
+      t.idle()
+      t.eq(prefix, expression, api.nvim_get_current_line())
+      MiniSnippets.session.stop()
+    end
+  end
+)
+
+t.check('C resource snippets supplement the collection and stay out of C++', function()
+  t.parsers('cpp')
+  local c = available('snippets/alloc.c')
+  local cpp = available('snippets/alloc.cpp')
+  for _, prefix in ipairs({
+    'mallocc',
+    'callocc',
+    'reallocc',
+    'openfd',
+    'closefd',
+    'fopenc',
+    'perror',
+    'cleanup',
+    'getopt',
+    'errcheck',
+    'nullcheck',
+  }) do
+    t.eq(prefix .. ' in C', true, c[prefix] ~= nil)
+    t.eq(prefix .. ' in C++', nil, cpp[prefix])
+  end
+  t.eq('upstream C printf', true, c.printf ~= nil)
 end)
