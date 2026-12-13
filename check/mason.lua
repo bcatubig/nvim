@@ -1,6 +1,7 @@
 local t = ...
 
 t.files({
+  ['yaml/basic.yaml'] = 'key: value\n',
   ['go/go.mod'] = 'module example.test/check\n\ngo 1.21\n',
   ['go/main.go'] = 'package main\n\nfunc main() {}\n',
   ['lua/stylua.toml'] = 'indent_type = "Spaces"\nindent_width = 2\n',
@@ -26,7 +27,14 @@ local servers = {
   -- Mason builds this one with `go`, and it is started only after asking `go`
   -- where its module cache is.
   { 'The Go language server', 'gopls', 'gopls', 'go/main.go', needs = 'go' },
-  -- Mason installs this one with `npm`.
+  -- Mason installs these two with `npm`.
+  {
+    'The YAML language server',
+    'yamlls',
+    'yaml-language-server',
+    'yaml/basic.yaml',
+    needs = 'npm',
+  },
   {
     'The Ansible language server',
     'ansiblels',
@@ -50,6 +58,12 @@ for _, server in ipairs(servers) do
 end
 
 t.needs()
+
+t.check('The YAML linter is the copy that Mason installed', function()
+  t.need('python3')
+  t.need('yamllint')
+  t.eq('the yamllint on PATH', vim.fs.joinpath(mason_bin, 'yamllint'), vim.fn.exepath('yamllint'))
+end)
 
 t.check("Mason's window has the rounded border of the other floats", function()
   vim.cmd('Mason')

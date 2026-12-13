@@ -112,3 +112,14 @@ vim.api.nvim_create_autocmd('BufWritePre', {
     organize_imports(ev, 'ruff')
   end,
 })
+
+vim.api.nvim_create_autocmd('BufWritePost', {
+  group = group,
+  desc = "Check saved YAML against the project's yamllint rules",
+  callback = function(ev)
+    local bo = vim.bo[ev.buf]
+    if bo.buftype == '' and bo.filetype == 'yaml' then
+      require('config.yamllint').saved(ev.buf)
+    end
+  end,
+})
