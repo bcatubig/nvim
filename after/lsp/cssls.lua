@@ -10,7 +10,7 @@ return {
   on_init = function(client)
     if client.root_dir and project.tailwind_root(client.root_dir) then
       -- The notification takes one positional argument, a list of URIs.
-      local data = vim.uri_from_fname(vim.fn.stdpath('config') .. '/web/tailwind.json')
+      local data = vim.uri_from_fname(vim.fn.stdpath('config') .. '/lua/config/web/tailwind.json')
       client:notify('css/customDataChanged', { { data } })
     end
   end,

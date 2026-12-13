@@ -42,7 +42,7 @@ function M.emmet()
     vim.notify('Emmet needs Node.js', vim.log.levels.WARN)
     return
   end
-  return { 'node', vim.fn.stdpath('config') .. '/web/emmet.cjs', modules }
+  return { 'node', vim.fn.stdpath('config') .. '/lua/config/web/emmet.cjs', modules }
 end
 
 return M
