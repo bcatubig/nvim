@@ -1,6 +1,7 @@
 local M = {}
 local api = vim.api
 local snippets = require('mini.snippets')
+local actions = require('config.github_actions').filetypes
 
 -- Some files serve several languages, and a filename can name a framework
 -- (e.g. kubernetes.json) instead of the language it belongs to (yaml).
@@ -47,6 +48,12 @@ local function collection(path)
       lang = ft
     end
     lang = aliases[lang] or lang
+    -- The YAML of the collection is for Kubernetes and Compose, which a
+    -- workflow or an action has no use for. A script inside one is in another
+    -- language, and keeps the snippets of that language.
+    if lang == 'yaml' and vim.list_contains(actions, ft) then
+      return { languages.global }
+    end
     return { languages.global, languages[lang] or {}, languages[docs[lang] or lang .. 'doc'] or {} }
   end
 end

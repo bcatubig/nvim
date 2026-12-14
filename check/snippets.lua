@@ -335,6 +335,29 @@ local function menu(typed, label)
   return found and rows
 end
 
+-- Workflows and actions, in a repository of their own. A file that is not
+-- there yet is a workflow or an action by its place, like these two.
+t.files({
+  ['snippets/actions/.git/HEAD'] = 'ref: refs/heads/main\n',
+  ['snippets/actions/.github/workflows/build.yml'] = 'name: Build\n',
+  ['snippets/actions/action.yml'] = 'name: Build\n',
+})
+local workflow = 'snippets/actions/.github/workflows/build.yml'
+local action = 'snippets/actions/action.yml'
+
+t.check('YAML snippets for Kubernetes and Compose stay out of workflows and actions', function()
+  local yaml = available('snippets/config.yaml')
+  for _, path in ipairs({ workflow, action }) do
+    local items = available(path)
+    for _, prefix in ipairs({ 'k-ingress-tls', 'volumes' }) do
+      t.eq(prefix .. ' in YAML', true, yaml[prefix] ~= nil)
+      t.eq(prefix .. ' in ' .. path, nil, items[prefix])
+    end
+    t.eq('local date in ' .. path, "Today's date as YYYY-MM-DD", items.date.desc)
+    t.eq('collection time stamp in ' .. path, 'ISO date time stamp', items.diso.desc)
+  end
+end)
+
 t.needs('lua-language-server')
 
 t.check('The completion menu lists snippets below everything else that matches', function()
