@@ -16,7 +16,7 @@ rules:
   ['yaml/nested/repo/.git'] = 'gitdir: ../.git\n',
   ['yaml/nested/repo/plain.yml'] = 'enabled: yes\n',
   ['../yaml-other/.yamllint.yml'] = 'rules:\n  document-start: enable\n',
-  ['../yaml-other/other.yml'] = 'key: value\n',
+  ['../yaml-other/lint.yml'] = 'key: value\n',
   ['yaml/control.yml'] = 'enabled: true\n',
   ['../yaml-watch/yamllint'] = [[#!/bin/sh
 for file do :; done
@@ -32,6 +32,12 @@ local function findings(buf)
   end, vim.diagnostic.get(buf))
 end
 
+local function wait_finding(buf, what)
+  return t.wait(what .. ' in ' .. vim.api.nvim_buf_get_name(buf), function()
+    return findings(buf)[1]
+  end)
+end
+
 local function save(path)
   local buf = t.open(path)
   vim.cmd('silent write')
@@ -45,23 +51,19 @@ t.check(
     t.set(vim.g, 'disable_autoformat', true)
     local first = save('yaml/root.yml')
     local nested = save('yaml/nested/sub/data.yaml')
-    local second = save('../yaml-other/other.yml')
-    local function rule(buf)
-      return t.wait('a yamllint finding', function()
-        return findings(buf)[1]
-      end)
-    end
-    t.eq('first project', 'truthy', rule(first).code)
-    t.eq('nested configuration', 'key-duplicates', rule(nested).code)
-    t.eq('line', 1, rule(nested).lnum)
-    t.eq('duplicate key severity', vim.diagnostic.severity.ERROR, rule(nested).severity)
-    t.eq('second project', 'document-start', rule(second).code)
+    local second = save('../yaml-other/lint.yml')
+    t.eq('first project', 'truthy', wait_finding(first, 'first project finding').code)
+    local duplicate = wait_finding(nested, 'nested project finding')
+    t.eq('nested configuration', 'key-duplicates', duplicate.code)
+    t.eq('line', 1, duplicate.lnum)
+    t.eq('duplicate key severity', vim.diagnostic.severity.ERROR, duplicate.severity)
+    t.eq('second project', 'document-start', wait_finding(second, 'second project finding').code)
     vim.api.nvim_buf_set_lines(second, 0, 0, false, { '---' })
     vim.cmd('silent write')
     t.eq('fixed', {}, function()
       return findings(second)
     end)
-    t.eq('other buffers unaffected', 'truthy', rule(first).code)
+    t.eq('other buffers unaffected', 'truthy', wait_finding(first, 'unaffected finding').code)
   end
 )
 
@@ -70,9 +72,7 @@ t.check('Relative yamllint exclusions take effect on the next save', function()
   local ignore = t.path('yaml/nested/.ignored')
   vim.fn.writefile({}, ignore)
   local buf = save('yaml/nested/sub/generated.yml')
-  t.wait('initial finding', function()
-    return findings(buf)[1]
-  end)
+  wait_finding(buf, 'initial finding')
   vim.fn.writefile({ '/sub/generated.yml' }, ignore)
   vim.cmd('silent write')
   t.eq('ignored', {}, function()
@@ -100,19 +100,16 @@ end)
 t.check('yamllint clears stale findings on rename, filetype change and missing tools', function()
   t.need('yamllint')
   local buf = save('yaml/stale.yml')
-  local function problem()
-    return findings(buf)[1]
-  end
-  t.wait('initial finding', problem)
+  wait_finding(buf, 'initial finding')
   vim.cmd.file(vim.fn.fnameescape(t.path('yaml/moved.yml')))
   t.eq('rename', {}, findings(buf))
   vim.cmd('silent write')
-  t.wait('finding at new name', problem)
+  wait_finding(buf, 'finding at new name')
   vim.bo[buf].filetype = 'yaml.ansible'
   t.eq('type change', {}, findings(buf))
   vim.bo[buf].filetype = 'yaml'
   vim.cmd('silent write')
-  t.wait('finding after restoring YAML', problem)
+  wait_finding(buf, 'finding after restoring YAML')
   t.set(vim.env, 'PATH', t.path_without('yamllint'))
   vim.cmd('silent write')
   t.eq('missing linter', {}, findings(buf))
