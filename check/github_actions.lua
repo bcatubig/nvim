@@ -48,3 +48,89 @@ opens_as('yaml', 'Other files beside action metadata stay plain YAML', {
   ['actions/.github/actions/setup/inputs.yml'] = 'name: Setup\n',
   ['actions/config.yml'] = 'name: Setup\n',
 })
+
+-- An action.yml anywhere else is told by what every action has: a top-level
+-- `runs` that says what the action is run with.
+local composite = [[
+name: Greet
+description: Greets someone
+inputs:
+  who:
+    description: Whom to greet
+    default: World
+runs:
+  using: composite
+  steps:
+    - run: echo "Hello ${{ inputs.who }}"
+      shell: bash
+]]
+
+t.check('An action.yml elsewhere is action metadata when it says what runs it', function()
+  t.parsers('yaml')
+  for path, filetype in pairs({
+    ['actions/tools/greet/action.yml'] = 'yaml.ghaction',
+    ['actions/tools/node/action.yaml'] = 'yaml.ghaction',
+    ['actions/tools/docker/action.yml'] = 'yaml.ghaction',
+    ['actions/tools/settings/action.yml'] = 'yaml',
+    ['actions/tools/nested/action.yml'] = 'yaml',
+    ['actions/tools/blank/action.yaml'] = 'yaml',
+    ['actions/tools/broken/action.yml'] = 'yaml',
+  }) do
+    t.eq('the filetype of ' .. path, filetype, vim.bo[t.open(path)].filetype)
+  end
+end)
+
+t.files({
+  ['actions/tools/greet/action.yml'] = composite,
+  ['actions/tools/node/action.yaml'] = [[
+---
+# A JavaScript action.
+name: Node
+description: Runs a script
+runs:
+  using: node24
+  main: dist/index.js
+]],
+  ['actions/tools/docker/action.yml'] = [[
+name: Docker
+description: Runs a container
+runs:
+  using: docker
+  image: Dockerfile
+]],
+  ['actions/tools/settings/action.yml'] = 'runs: 3\nusing: composite\n',
+  ['actions/tools/nested/action.yml'] = 'job:\n  runs:\n    using: composite\n',
+  ['actions/tools/blank/action.yaml'] = '',
+  ['actions/tools/broken/action.yml'] = 'runs:\n  using: [composite\n',
+})
+
+-- A repository with ansible.cfg at its top, where everything is Ansible that
+-- is not something else: a workflow, the metadata of an action. A task file
+-- that happens to be named action.yml is still a task file.
+t.files({
+  ['mixed/.git/HEAD'] = 'ref: refs/heads/main\n',
+  ['mixed/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
+})
+
+opens_as('yaml.ghworkflow', 'A workflow below ansible.cfg is a workflow', {
+  ['mixed/.github/workflows/lint.yaml'] = 'on: push\n',
+})
+
+t.check('Action metadata below ansible.cfg is action metadata', function()
+  t.parsers('yaml')
+  for _, path in ipairs({ 'mixed/action.yml', 'mixed/deploy/action.yml' }) do
+    t.eq('the filetype of ' .. path, 'yaml.ghaction', vim.bo[t.open(path)].filetype)
+  end
+end)
+
+t.files({
+  ['mixed/action.yml'] = '',
+  ['mixed/deploy/action.yml'] = composite,
+})
+
+opens_as('yaml.ansible', 'Other YAML below ansible.cfg is still Ansible beside actions', {
+  ['mixed/site.yml'] = '---\n',
+  ['mixed/deploy/vars.yml'] = '---\n',
+  ['mixed/roles/web/tasks/main.yml'] = '---\n',
+  ['mixed/roles/web/tasks/action.yml'] = '---\n- name: Act\n  ansible.builtin.ping:\n',
+})

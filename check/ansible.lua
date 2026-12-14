@@ -67,12 +67,19 @@ opens_as('yaml', 'Third-party code inside an Ansible project stays plain YAML', 
   '.venv/lib/python3.12/site-packages/ansible_collections/acme/tools/roles/agent/tasks/main.yml',
 })
 
--- A GitHub workflow, the same one in a project that keeps ansible.cfg at the
--- top of its repository, and a file that a role copies to its hosts.
+-- GitHub's settings, the same ones in a project that keeps ansible.cfg at
+-- the top of its repository, and a file that a role copies to its hosts.
 opens_as('yaml', 'YAML that is not Ansible stays plain YAML', {
+  '.github/dependabot.yml',
+  'ansible/.github/dependabot.yml',
+  'roles/db/files/compose.yaml',
+})
+
+-- A GitHub workflow, and the same one below ansible.cfg. check/github_actions.lua
+-- has the checks of what makes a file a workflow or an action.
+opens_as('yaml.ghworkflow', 'A GitHub workflow is not Ansible, below ansible.cfg either', {
   '.github/workflows/ci.yml',
   'ansible/.github/workflows/ci.yml',
-  'roles/db/files/compose.yaml',
 })
 
 -- The lint configuration, at the top of the project.

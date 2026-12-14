@@ -89,14 +89,14 @@ t.check('A command in an Ansible file is still highlighted as shell', function()
   t.must_highlight(buf, 'jinja', { 'web_root' })
 end)
 
--- Fails unless a file is plain YAML and these texts in it are highlighted as
--- YAML only.
-local function expect_no_jinja(path, texts)
+-- Fails unless a file has this filetype and these texts in it are
+-- highlighted as YAML only.
+local function expect_no_jinja(path, filetype, texts)
   -- Finding no Jinja highlight means something only where there could be one.
   t.must_highlight(open(tasks), 'jinja', { 'web_release_dir' })
 
   local buf = open(path)
-  t.eq('the filetype of ' .. path, 'yaml', vim.bo[buf].filetype)
+  t.eq('the filetype of ' .. path, filetype, vim.bo[buf].filetype)
   t.must_highlight(buf, 'yaml', texts)
   for _, text in ipairs(texts) do
     t.eq('the Jinja highlights of ' .. text, {}, t.highlights(buf, text, 'jinja'))
@@ -104,11 +104,11 @@ local function expect_no_jinja(path, texts)
 end
 
 t.check('An expression in a GitHub workflow is not highlighted as Jinja', function()
-  expect_no_jinja(workflow, { '{{', 'github.sha', '}}' })
+  expect_no_jinja(workflow, 'yaml.ghworkflow', { '{{', 'github.sha', '}}' })
 end)
 
 t.check('A template in the values of a Helm chart is not highlighted as Jinja', function()
-  expect_no_jinja(values, { '{{', 'Values.registry', '}}' })
+  expect_no_jinja(values, 'yaml', { '{{', 'Values.registry', '}}' })
 end)
 
 -- YAML in a file of another kind: a block in a Markdown file.
