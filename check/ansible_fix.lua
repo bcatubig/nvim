@@ -612,9 +612,8 @@ t.check('Saving an Ansible file changes nothing in it', function()
   end
 end)
 
+t.needs('npm', 'ansible-language-server')
 t.check('What ansible-lint could not fix is shown in the file afterwards', function()
-  t.need('npm')
-  t.need('ansible-language-server')
   local buf = open('findings')
   t.attached(buf, 'ansiblels')
   -- The findings of the linter that the buffer shows, as line and rule.
@@ -640,8 +639,8 @@ end)
 
 -- The checks above use a stand-in. This one has the linter that is installed
 -- fix a file, and is skipped where there is none.
+t.needs('ansible-lint')
 t.check('ansible-lint itself names a module in full, and one undo takes that back', function()
-  t.need('ansible-lint')
   -- The linter keeps a cache in Ansible's home folder, which is ~/.ansible.
   -- For this check it is a folder of this run, which is removed with it. It
   -- is set before the file is opened: the language server has the file

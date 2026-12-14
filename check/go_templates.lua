@@ -95,18 +95,6 @@ t.check('A Go template of an unknown kind is highlighted as a Go template only',
   t.eq('the languages that highlight a field', { 'gotmpl' }, languages(buf, 'Host'))
 end)
 
-t.check('A mistake in a Go template is reported by the Go language server', function()
-  t.need('gopls')
-  t.need('go')
-  local buf = t.open(templates .. 'broken.tmpl')
-  t.attached(buf, 'gopls')
-  t.eq('the lines with an error', { 2 }, function()
-    return vim.tbl_map(function(diagnostic)
-      return diagnostic.lnum + 1
-    end, vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR }))
-  end)
-end)
-
 t.check('Commenting a line disables Go template actions even in HTML and YAML', function()
   for _, name in ipairs({
     'comment.tmpl',
@@ -124,4 +112,16 @@ t.check('Commenting a line disables Go template actions even in HTML and YAML', 
     vim.api.nvim_feedkeys('gcc', 'mx', false)
     t.eq('the restored line in ' .. name, line, vim.api.nvim_get_current_line())
   end
+end)
+
+t.needs('gopls', 'go')
+
+t.check('A mistake in a Go template is reported by the Go language server', function()
+  local buf = t.open(templates .. 'broken.tmpl')
+  t.attached(buf, 'gopls')
+  t.eq('the lines with an error', { 2 }, function()
+    return vim.tbl_map(function(diagnostic)
+      return diagnostic.lnum + 1
+    end, vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR }))
+  end)
 end)

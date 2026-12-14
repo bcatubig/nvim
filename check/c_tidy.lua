@@ -11,8 +11,8 @@ local function finding(buf)
   return t.diagnostic(buf, 'bugprone-macro-parentheses') ~= nil
 end
 
+t.needs('clangd')
 t.check('clangd flags unprotected macro arguments in C until corrected', function()
-  t.need('clangd')
   local buf = t.open('../c-tidy/main.c')
   t.attached(buf, 'clangd')
   t.eq('macro warning', true, function()
@@ -35,7 +35,6 @@ t.files({
 })
 
 t.check('Project clang-tidy policies and C++ files keep their own checks', function()
-  t.need('clangd')
   for _, path in ipairs({ 'lib/main.c', 'vendor/src/main.c', 'main.cpp', 'api.h' }) do
     local buf = t.open('../c-tidy/' .. path)
     t.attached(buf, 'clangd')
@@ -48,9 +47,8 @@ t.files({
   ['../c-tidy/save.c'] = source,
 })
 
+t.needs('clangd', 'clang-format')
 t.check('Opening, editing and saving C runs no standalone lint, analysis, build or test', function()
-  t.need('clangd')
-  t.need('clang-format')
   t.forbid_tools('clang-tidy', 'clang', 'scan-build', 'make', 'ctest', 'a.out')
   local buf = t.open('../c-tidy/save.c')
   t.attached(buf, 'clangd')

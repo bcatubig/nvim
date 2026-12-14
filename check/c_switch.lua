@@ -16,10 +16,10 @@ local function switch()
   vim.api.nvim_feedkeys(' ch', 'mx', false)
 end
 
+t.needs('clangd')
 t.check(
   'The clangd key switches both ways between separate source and include directories',
   function()
-    t.need('clangd')
     t.attached(t.open(source), 'clangd')
     for _, target in ipairs({ header, source }) do
       switch()
@@ -34,7 +34,6 @@ t.check(
 t.check(
   'A missing C++ counterpart leaves the source open and the key stays in clangd buffers',
   function()
-    t.need('clangd')
     local buf = t.open(root .. 'src/lone.cpp')
     local client = t.attached(buf, 'clangd')
     local messages = t.notified()

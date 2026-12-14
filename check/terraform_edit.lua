@@ -79,8 +79,8 @@ t.check('Terraform objects use parsed blocks, ignoring braces in strings', funct
   t.eq('inside top-level block', true, selection('iR'):match('^provider') ~= nil)
 end)
 
+t.needs('terraform-ls')
 t.check('K shows a Terraform variable and gd jumps to its declaration', function()
-  t.need('terraform-ls')
   local buf = t.open('tf-nav/main.tf')
   t.attached(buf, 'terraformls')
   api.nvim_win_set_cursor(0, { 5, 16 })

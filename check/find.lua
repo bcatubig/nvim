@@ -411,10 +411,8 @@ t.files({
   ['find/quux.lua'] = 'local one = "blue"\nlocal two = "red"\nlocal three = "green"\n',
 })
 
--- Opens a Lua file and waits for its language server. Skips the check where
--- Mason has not installed the server.
+-- Opens a Lua file and waits for its language server.
 local function open_lua(path)
-  t.need('lua-language-server')
   local buf = t.open(path)
   t.attached(buf, 'lua_ls')
   return buf
@@ -428,6 +426,17 @@ local function open_lua_at(line, text)
   vim.api.nvim_win_set_cursor(0, { line, col - 1 })
   return buf
 end
+
+t.check('Without a language server, gd goes to the first use of the word', function()
+  t.open('find/thud.txt')
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  type_keys('gd')
+  t.eq('where the cursor is', { 1, 0 }, vim.api.nvim_win_get_cursor(0))
+end)
+
+-- The checks from here on are skipped where Mason has not installed the Lua
+-- language server.
+t.needs('lua-language-server')
 
 t.check('<leader>cR lists the references to the name under the cursor', function()
   open_lua_at(1, 'plugh')
@@ -454,13 +463,6 @@ t.check('gd jumps to the definition when there is one', function()
     return vim.api.nvim_win_get_cursor(0)
   end)
   t.eq('the list that is open', nil, shown_rows())
-end)
-
-t.check('Without a language server, gd goes to the first use of the word', function()
-  t.open('find/thud.txt')
-  vim.api.nvim_win_set_cursor(0, { 3, 0 })
-  type_keys('gd')
-  t.eq('where the cursor is', { 1, 0 }, vim.api.nvim_win_get_cursor(0))
 end)
 
 t.check('<leader>ci lists the implementations when there are several', function()

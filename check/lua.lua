@@ -5,8 +5,8 @@ t.files({
   ['lua/untidy.lua'] = 'local   answer={1,2}\nreturn   answer\n',
 })
 
+t.needs('stylua')
 t.check('Saving an unformatted Lua file formats it', function()
-  t.need('stylua')
   local buf = t.open('lua/untidy.lua')
   t.attached(buf, 'stylua')
   vim.cmd('silent write')

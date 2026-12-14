@@ -106,13 +106,6 @@ local function open_with_path(path, file)
   return buf
 end
 
--- Skips the check where the Ansible language server is not installed. Mason
--- installs it with `npm`, and leaves it out where there is none.
-local function need_server()
-  t.need('npm')
-  t.need('ansible-language-server')
-end
-
 -- Waits for a finding of the stand-in linter on a buffer, and returns the
 -- PATH that the linter was run with, as a list of folders.
 local function linter_path(buf)
@@ -145,14 +138,16 @@ local function reported(buf, seen)
   end)
 end
 
+-- The checks are skipped where the Ansible language server is not installed.
+-- Mason installs it with `npm`, and leaves it out where there is none.
+t.needs('npm', 'ansible-language-server')
+
 t.check('The Ansible language server starts in the folder of ansible.cfg', function()
-  need_server()
   local server = t.attached(t.open('ansible/playbooks/upgrade.yml'), 'ansiblels')
   t.eq('the folder the server was started in', t.path('ansible'), server.root_dir)
 end)
 
 t.check('Without ansible.cfg the Ansible language server starts beside .ansible-lint', function()
-  need_server()
   local server = t.attached(t.open('playbooks/restart.yml'), 'ansiblels')
   t.eq(
     'the folder the server was started in',
@@ -162,20 +157,17 @@ t.check('Without ansible.cfg the Ansible language server starts beside .ansible-
 end)
 
 t.check("The Ansible language server runs the project's own linter", function()
-  need_server()
   local path = linter_path(t.open('ansible/playbooks/upgrade.yml'))
   t.eq('where the linter looked for programs first', t.path('.venv/bin'), path[1])
 end)
 
 t.check('The Ansible language server runs the linter on PATH where a project has none', function()
-  need_server()
   local path = t.path('../tools') .. ':' .. vim.env.PATH
   local ran_with = linter_path(open_with_path(path, '../no-venv/upgrade.yml'))
   t.eq('the PATH the linter ran with', vim.split(path, ':'), ran_with)
 end)
 
 t.check('The Ansible language server leaves other YAML alone', function()
-  need_server()
   local others = {
     '.github/workflows/upgrade.yml',
     'ansible/collections/ansible_collections/acme/tools/playbooks/upgrade.yml',
@@ -192,7 +184,6 @@ t.check('The Ansible language server leaves other YAML alone', function()
 end)
 
 t.check('Without ansible-lint the Ansible language server has Ansible check a playbook', function()
-  need_server()
   local said = t.notified()
   local buf = open_with_path(t.path_without('ansible-lint'), '../no-linter/upgrade.yml')
   local found = t.wait('Ansible to find something in the playbook', function()
@@ -205,7 +196,6 @@ t.check('Without ansible-lint the Ansible language server has Ansible check a pl
 end)
 
 t.check('Without ansible-lint and Ansible a file opens and saves without a message', function()
-  need_server()
   local said = t.notified()
   local path = t.path_without('ansible-lint', 'ansible-playbook')
   local buf = open_with_path(path, '../no-ansible/upgrade.yml')

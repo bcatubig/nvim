@@ -110,10 +110,11 @@ end)
 
 -- A file of a repository
 
--- Opens the file of the git repository, which the first call makes. Skips
--- the check where there is no git.
+-- The checks from here on are skipped where there is no git.
+t.needs('git')
+
+-- Opens the file of the git repository, which the first call makes.
 local function open_poem()
-  t.need('git')
   local repo = t.path('../grue')
   if not vim.uv.fs_stat(vim.fs.joinpath(repo, '.git')) then
     for _, command in ipairs({
@@ -167,7 +168,6 @@ t.check('<leader>gb says of a new file in a new folder that it is not committed 
 end)
 
 t.check('<leader>gb says of a file outside a repository that it is in none', function()
-  t.need('git')
   t.open('git/calm.txt')
   local said = t.notified()
   type_keys('<leader>gb')

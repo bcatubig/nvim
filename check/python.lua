@@ -21,8 +21,28 @@ local function open_to_format(path)
   return buf
 end
 
+-- A project of its own, beside the first one, opened where ruff is missing.
+-- ruff stays turned on in a Neovim that is running when Mason's copy is
+-- removed.
+t.files({
+  ['../python-no-ruff/ruff.toml'] = 'line-length = 88\n',
+  ['../python-no-ruff/tidy.py'] = 'answer = 42\n',
+})
+
+t.check('Without ruff a Python file opens without a message', function()
+  local said = t.notified()
+  t.set(vim.env, 'PATH', t.path_without('ruff'))
+  t.open('../python-no-ruff/tidy.py')
+  -- A server is started a moment after its file is opened, and a message is
+  -- shown a moment after it is made.
+  t.idle()
+  t.idle()
+  t.eq('the notifications since the file was opened', {}, said())
+end)
+
+t.needs('ruff')
+
 t.check('A Python file shows what ruff finds in it', function()
-  t.need('ruff')
   local buf = t.open('python/undefined.py')
   local found = t.wait('ruff to find the undefined name', function()
     return vim.iter(vim.diagnostic.get(buf)):find(function(diagnostic)
@@ -33,7 +53,6 @@ t.check('A Python file shows what ruff finds in it', function()
 end)
 
 t.check('The format key formats a Python buffer and leaves its file alone', function()
-  t.need('ruff')
   local buf = open_to_format('python/unsaved.py')
   vim.api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
 
@@ -53,30 +72,11 @@ t.files({
 })
 
 t.check('A project with a ruff of its own in .venv gets that one', function()
-  t.need('ruff')
   t.attached(t.open('../python-own-ruff/tidy.py'), 'ruff')
   local started = t.path('../python-own-ruff/.venv/bin/ruff.started')
   t.eq("what the project's own ruff was started with", { 'server' }, function()
     return vim.fn.filereadable(started) == 1 and vim.fn.readfile(started) or nil
   end)
-end)
-
--- A third project, opened where ruff is missing. ruff stays turned on in a
--- Neovim that is running when Mason's copy is removed.
-t.files({
-  ['../python-no-ruff/ruff.toml'] = 'line-length = 88\n',
-  ['../python-no-ruff/tidy.py'] = 'answer = 42\n',
-})
-
-t.check('Without ruff a Python file opens without a message', function()
-  local said = t.notified()
-  t.set(vim.env, 'PATH', t.path_without('ruff'))
-  t.open('../python-no-ruff/tidy.py')
-  -- A server is started a moment after its file is opened, and a message is
-  -- shown a moment after it is made.
-  t.idle()
-  t.idle()
-  t.eq('the notifications since the file was opened', {}, said())
 end)
 
 -- Saving sorts the imports of a file before it formats the file.
@@ -121,19 +121,16 @@ t.files({
 })
 
 t.check('Saving a Python file sorts its imports and formats it', function()
-  t.need('ruff')
   open_to_format('python/unsorted.py')
   save_gives(sorted)
 end)
 
 t.check('Saving a Python script with no .py in its name sorts its imports too', function()
-  t.need('ruff')
   open_to_format('python/script')
   save_gives({ '#!/usr/bin/env python3', unpack(sorted) })
 end)
 
 t.check('Saving a Python file that ruff is not attached to saves it as it is', function()
-  t.need('ruff')
   local buf = t.open('python/detached.py')
   vim.lsp.buf_detach_client(buf, t.attached(buf, 'ruff').id)
   save_gives(unsorted)
@@ -152,7 +149,6 @@ t.files({
 })
 
 t.check('Saving sorts the imports where the rules of a project leave their order out', function()
-  t.need('ruff')
   local buf = open_to_format('../python-few-rules/unsorted.py')
   t.wait('ruff to report on the file', function()
     return #reported(buf) > 0
@@ -173,7 +169,6 @@ t.files({
 })
 
 t.check('Saving a Python file makes none of the fixes that ruff offers', function()
-  t.need('ruff')
   local buf = open_to_format('python/fixable.py')
   t.wait('ruff to report the unused import and the f-string', function()
     local codes = reported(buf)

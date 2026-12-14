@@ -22,7 +22,6 @@ fixture('../c-no-insert')
 t.files({ ['../c-no-insert/.clangd'] = 'Completion:\n  HeaderInsertion: Never\n' })
 
 local function open(dir)
-  t.need('clangd')
   local client = t.attached(t.open(dir .. '/sensor.c'), 'clangd')
   t.wait('sensor_count in the project index', function()
     local reply = client:request_sync('workspace/symbol', { query = 'sensor_count' }, 1000)
@@ -70,6 +69,8 @@ local function complete(action)
   vim.ui_detach(ns)
   return assert(label, 'sensor_count missing from completion menu')
 end
+
+t.needs('clangd')
 
 t.check('C completion marks a missing header and inserts it once, only on acceptance', function()
   local buf = open('../c-iwyu')

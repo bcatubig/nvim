@@ -18,8 +18,8 @@ t.files({
 int*select_ptr(int * p){if(p){return p;}return 0;}]],
 })
 
+t.needs('clang-format')
 t.check('Mason clang-format gives standalone C K&R layout and preserves include order', function()
-  t.need('clang-format')
   t.eq(
     'the clang-format on PATH',
     vim.fs.joinpath(vim.fn.stdpath('data'), 'mason/bin/clang-format'),
@@ -57,7 +57,6 @@ t.files({
 })
 
 t.check('C and C++ follow the nearest project style with either clang-format filename', function()
-  t.need('clang-format')
   for name, width in pairs({
     ['src/main.c'] = 2,
     ['lib/src/helper.c'] = 6,
@@ -68,17 +67,16 @@ t.check('C and C++ follow the nearest project style with either clang-format fil
   end
 end)
 
+t.needs('clangd', 'clang-format')
 t.check('C++ without a project style stays untouched even with clangd attached', function()
-  t.need('clangd')
-  t.need('clang-format')
   t.attached(t.open('c-format/other.cpp'), 'clangd')
   save(untidy)
 end)
 
 t.files({ ['c-format/missing.c'] = untidy })
 
+t.needs('clangd')
 t.check('Missing clang-format leaves C alone and reports the problem even with clangd', function()
-  t.need('clangd')
   t.attached(t.open('c-format/missing.c'), 'clangd')
   t.set(vim.env, 'PATH', t.path_without('clang-format'))
   local messages = t.notified()

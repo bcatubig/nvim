@@ -63,15 +63,14 @@ local function check_board(root, variant)
   end)
 end
 
+t.needs('clangd')
 t.check('The selected compilation database wins over build/ and stays local', function()
-  t.need('clangd')
   check_board(selected, 'debug')
   check_board(conventional, 'release')
   check_board(selected, 'debug')
 end)
 
 t.check('clangd uses ancestor databases and shared flags', function()
-  t.need('clangd')
   check_board(ancestor, 'debug')
   check_board(shared, 'release')
 end)

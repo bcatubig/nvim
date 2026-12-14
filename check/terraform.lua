@@ -26,10 +26,10 @@ esac
 ]=],
 })
 
+t.needs('terraform-ls')
 t.check(
   'Completion recovers after a broken file and a temporarily unavailable Terraform CLI',
   function()
-    t.need('terraform-ls')
     local shim = t.path('../tf-working/terraform')
     local path = t.path_without('terraform')
     local working = t.path('../tf-working') .. ':' .. path

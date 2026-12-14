@@ -46,9 +46,8 @@ local function apply(buf, code, fix)
   end)
 end
 
+t.needs('clangd', 'clang-format')
 t.check('C include warnings offer explicit fixes and leave headers alone on save', function()
-  t.need('clangd')
-  t.need('clang-format')
   local buf = t.open('../c-includes/main.c')
   t.attached(buf, 'clangd')
   t.wait('unused header', function()
@@ -86,8 +85,8 @@ Diagnostics:
   ['../c-includes/main.cpp'] = parsed .. source,
 })
 
+t.needs('clangd')
 t.check('clangd respects exported and kept headers, project include policies and C++', function()
-  t.need('clangd')
   for _, name in ipairs({ 'disabled/main.c', 'intentional/main.c', 'main.cpp' }) do
     local buf = t.open('../c-includes/' .. name)
     t.attached(buf, 'clangd')

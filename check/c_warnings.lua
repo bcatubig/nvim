@@ -26,8 +26,8 @@ local function open(name)
   return buf
 end
 
+t.needs('clangd')
 t.check('Standalone C shows compiler warnings and clears them after an edit', function()
-  t.need('clangd')
   local buf = open('report.c')
   for _, code in ipairs({ '-Wundef', '-Wshadow', '-Wmissing-prototypes' }) do
     t.eq(code, true, warned(buf, code))
@@ -63,12 +63,10 @@ t.files({
 })
 
 t.check('A project that sets other clangd keys keeps the C compiler warnings', function()
-  t.need('clangd')
   t.eq('undefined macro', true, warned(open('mixed/lower.c'), '-Wundef'))
 end)
 
 t.check('C++ and project commands keep their own warning policy', function()
-  t.need('clangd')
   for _, name in ipairs({
     'report.cpp',
     'mixed/flags/report.c',
@@ -98,7 +96,6 @@ Completion: { HeaderInsertion: Never }
 t.check(
   'Compile flags in a project .clangd, even for some paths, replace the C warnings',
   function()
-    t.need('clangd')
     for _, path in ipairs({ 'scoped/main.c', 'scoped/vendor/main.c' }) do
       t.eq(path, false, warned(open(path), '-Wundef'))
     end

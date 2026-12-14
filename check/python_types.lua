@@ -26,13 +26,6 @@ t.files({
   ['python_venv/third_party.py'] = 'import thirdparty\n\nname: str = thirdparty.answer()\n',
 })
 
--- Skips a check where ty is not installed. Mason installs it with `python3`,
--- and a copy that is only on the system is not started.
-local function need_ty()
-  t.need('ty')
-  t.need('python3')
-end
-
 -- The lines of a buffer on which ty reports an error. Other language servers
 -- report on a Python file too.
 local function type_errors(buf)
@@ -68,8 +61,11 @@ local function press_hint_key()
   return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
 end
 
+-- The checks are skipped where ty is not installed. Mason installs it with
+-- `python3`, and a copy that is only on the system is not started.
+t.needs('ty', 'python3')
+
 t.check('A type error in an open Python file is reported', function()
-  need_ty()
   local buf = t.open('python_types/mistyped.py')
   t.eq('the lines with a type error', { 2 }, function()
     return type_errors(buf)
@@ -77,7 +73,6 @@ t.check('A type error in an open Python file is reported', function()
 end)
 
 t.check("The type checker knows the packages in the project's virtual environment", function()
-  need_ty()
   -- ty takes an environment that is active in the shell before the `.venv`
   -- of the project. The checks may be run from such a shell, so the type
   -- checker of this project is started here, with no environment active.
@@ -91,7 +86,6 @@ t.check("The type checker knows the packages in the project's virtual environmen
 end)
 
 t.check('The inlay hint key shows the hints of every buffer and hides them again', function()
-  need_ty()
   local buf = t.open('python_types/hints.py')
   t.attached(buf, 'ty')
   t.cleanup(function()

@@ -125,8 +125,8 @@ for _, case in ipairs(formatted) do
   local what, program, file, filetype, untidy, tidy = unpack(case)
   t.files({ [file] = text(untidy) })
 
+  t.needs(program)
   t.check(('Saving %s file that is not formatted formats it'):format(what), function()
-    t.need(program)
     -- A `terraform` that a version manager stands in for is on PATH wherever
     -- the manager is, and runs only where the manager finds its settings.
     -- tfenv looks for them in the config home, which is not the usual one
@@ -142,8 +142,8 @@ end
 
 t.files({ ['format/unsaved.yaml'] = text(untidy_yaml) })
 
+t.needs('prettier')
 t.check('The format key formats a YAML buffer and leaves its file alone', function()
-  t.need('prettier')
   local buf = t.open('format/unsaved.yaml')
   press_format_key()
   t.eq('the text of the buffer', tidy_yaml, function()
@@ -162,7 +162,6 @@ t.files({
 })
 
 t.check('A project with a prettier of its own in node_modules gets that one', function()
-  t.need('prettier')
   t.open('../format-own-prettier/untidy.yaml')
   save_gives(tidy_yaml)
   local started = t.path('../format-own-prettier/node_modules/.bin/prettier.started')
@@ -173,6 +172,7 @@ end)
 -- prettier: conform says that a filetype has no formatter once.
 t.files({ ['format/missing.json'] = '{"name":"check"}\n' })
 
+t.needs()
 t.check('Without prettier a JSON file is saved as it is, and Neovim says so once', function()
   t.set(vim.env, 'PATH', t.path_without('prettier'))
   t.open('format/missing.json')
@@ -220,8 +220,8 @@ t.check('The key for formatting on save says what it has done', function()
   t.eq('what the second press says', '  autoformat', press_switch())
 end)
 
+t.needs('prettier')
 t.check('With formatting on save turned off, the format key still formats', function()
-  t.need('prettier')
   local buf = t.open('format/switched-key.yaml')
   press_switch()
   press_format_key()
@@ -230,10 +230,10 @@ t.check('With formatting on save turned off, the format key still formats', func
   end)
 end)
 
+t.needs('ruff')
 t.check(
   'With formatting on save turned off, the imports of a Python file stay as they are',
   function()
-    t.need('ruff')
     local buf = t.open('python/switched.py')
     local ruff = t.attached(buf, 'ruff')
     t.wait('ruff to offer formatting', function()
@@ -244,8 +244,8 @@ t.check(
   end
 )
 
+t.needs('prettier')
 t.check('Formatting on save that is turned on again formats', function()
-  t.need('prettier')
   t.open('format/switched-twice.yaml')
   press_switch()
   save_gives(untidy_yaml)
@@ -253,6 +253,7 @@ t.check('Formatting on save that is turned on again formats', function()
   save_gives(tidy_yaml)
 end)
 
+t.needs()
 t.check('The statusline says so while formatting on save is turned off', function()
   t.open('format/switched-statusline.yaml')
   local function marked()
@@ -303,16 +304,15 @@ t.files({
   ['../format-ansible/site.yml'] = text(untidy_playbook),
 })
 
+t.needs('prettier')
 t.check('Saving an Ansible file that is not formatted formats it', function()
-  t.need('prettier')
   local buf = t.open('ansible/playbooks/untidy.yml')
   t.eq('the filetype', 'yaml.ansible', vim.bo[buf].filetype)
   save_gives(tidy_playbook)
 end)
 
+t.needs('prettier', 'ansible-lint')
 t.check('ansible-lint leaves an Ansible file as prettier formatted it', function()
-  t.need('prettier')
-  t.need('ansible-lint')
   -- The linter keeps a cache below ANSIBLE_HOME: here in a folder of this
   -- run, which is removed with it.
   t.set(vim.env, 'ANSIBLE_HOME', t.path('../format-ansible-home'))

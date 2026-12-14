@@ -23,8 +23,8 @@ int main(void)
   ['../c-lsp/notes.txt'] = 'Hello\n',
 })
 
+t.needs('clangd')
 t.check('One Mason clangd resolves the C library in a standalone source', function()
-  t.need('clangd')
   local buf = t.open('../standalone/main.c')
   t.attached(buf, 'clangd')
   t.eq(
@@ -45,7 +45,6 @@ t.check('One Mason clangd resolves the C library in a standalone source', functi
 end)
 
 t.check('The hint toggle shows and hides C parameter names', function()
-  t.need('clangd')
   local buf = t.open('../c-lsp/main.c')
   t.attached(buf, 'clangd')
   t.cleanup(function()
@@ -69,7 +68,6 @@ t.check('The hint toggle shows and hides C parameter names', function()
 end)
 
 t.check('clangd attaches to C++ but leaves unrelated files alone', function()
-  t.need('clangd')
   t.attached(t.open('../c-lsp/main.cpp'), 'clangd')
   local notes = t.open('../c-lsp/notes.txt')
   t.idle()
@@ -85,7 +83,6 @@ t.files({
 t.check(
   'Installing clangd does not enable editing or save hooks for CUDA or Objective-C',
   function()
-    t.need('clangd')
     t.attached(t.open('../c-lsp/main.cpp'), 'clangd')
     for _, name in ipairs({ 'kernel.cu', 'source.m', 'source.mm' }) do
       local buf = t.open('../c-lsp/' .. name)

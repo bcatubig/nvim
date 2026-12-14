@@ -37,6 +37,16 @@
 --                         on its text. Text that starts with `#!` makes the
 --                         file executable.
 --   t.check(name, fn)     Adds a check.
+--   t.needs(tool, ...)    The checks that are added after this, in the same
+--                         file, are skipped unless each of these programs is
+--                         on PATH. A later call replaces this one, and a
+--                         call that names no program ends it. A check that
+--                         must run without a program goes before the call
+--                         that names it.
+--   t.need(tool)          Skips the check that is running unless `tool` is
+--                         on PATH: for a check that needs a program for its
+--                         last part only.
+--   t.skip(reason)        Skips the check that is running.
 --   t.path(path)          The absolute path of a project file. A path that
 --                         starts with `../` is beside the project: a second
 --                         project, a folder of tools.
@@ -50,8 +60,6 @@
 --                         or false, and returns that.
 --   t.diagnostic(buf, code) Returns the first diagnostic with that code, or nil.
 --   t.wait_message(buf, text) Waits for a diagnostic containing the given text.
---   t.need(tool)          Skips the check unless `tool` is on PATH.
---   t.skip(reason)        Skips the check.
 --
 -- Waiting never sleeps for a fixed time: it ends as soon as the awaited thing
 -- is there, and fails the check when it is not there after 30 seconds.
@@ -123,8 +131,9 @@ local function run_checks(root)
 
   local project_dir = vim.fs.joinpath(root, 'project')
   local files = {} ---@type table<string, { text: string, source: string }>
-  local checks = {} ---@type { name: string, fn: function }[]
+  local checks = {} ---@type { name: string, fn: function, needs: string[] }[]
   local source ---@type string the check file being loaded
+  local needs = {} ---@type string[] the programs that the checks being added need
 
   local t = {}
 
@@ -140,7 +149,16 @@ local function run_checks(root)
   end
 
   function t.check(name, fn)
-    checks[#checks + 1] = { name = name, fn = fn }
+    checks[#checks + 1] = { name = name, fn = fn, needs = needs }
+  end
+
+  function t.needs(...)
+    needs = {}
+    -- A program may be given as nil, by a table of cases that names one for
+    -- some of its cases only.
+    for i = 1, select('#', ...) do
+      needs[#needs + 1] = (select(i, ...))
+    end
   end
 
   function t.path(path)
@@ -374,6 +392,7 @@ local function run_checks(root)
   table.sort(sources)
   for _, name in ipairs(sources) do
     source = name
+    needs = {}
     assert(loadfile(vim.fs.joinpath(checkout, name)))(t)
   end
   if #checks == 0 then
@@ -396,7 +415,10 @@ local function run_checks(root)
 
   local count = { pass = 0, fail = 0, skip = 0 }
   for _, check in ipairs(checks) do
-    local ok, err = pcall(check.fn)
+    local ok, err = pcall(function()
+      vim.iter(check.needs):each(t.need)
+      check.fn()
+    end)
     -- What the check asked to have done at its end, last first.
     while #cleanups > 0 do
       local done, why_not = pcall(table.remove(cleanups))

@@ -25,13 +25,6 @@ var total = area(3, 4)
 ]],
 })
 
--- Skips a check where gopls is not installed. Mason builds it with `go`, and
--- the server is started only after asking `go` where its module cache is.
-local function need_gopls()
-  t.need('gopls')
-  t.need('go')
-end
-
 -- The text of the inlay hints that are shown in a buffer. Neovim adds them to
 -- the lines it draws, so the screen is drawn first.
 local function hints_shown(buf)
@@ -53,8 +46,12 @@ local function press_hint_key()
   return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
 end
 
+-- The checks are skipped where gopls is not installed. Mason builds it with
+-- `go`, and the server is started only after asking `go` where its module
+-- cache is.
+t.needs('gopls', 'go')
+
 t.check('A Go file is checked by more of staticcheck than gopls runs by itself', function()
-  need_gopls()
   local buf = t.open('go/lint/lint.go')
   t.eq('the lines that ST1005 is reported on', { 6 }, function()
     return vim
@@ -71,7 +68,6 @@ t.check('A Go file is checked by more of staticcheck than gopls runs by itself',
 end)
 
 t.check('A Go file is not checked by what staticcheck itself leaves off', function()
-  need_gopls()
   local buf = t.open('go/lint/lint.go')
   -- ST1005 shows that the checks have run.
   t.eq('the checks that report on the file', { 'ST1005' }, function()
@@ -82,7 +78,6 @@ t.check('A Go file is not checked by what staticcheck itself leaves off', functi
 end)
 
 t.check('The inlay hint key shows hints in a Go file', function()
-  need_gopls()
   local buf = t.open('go/hints/hints.go')
   t.attached(buf, 'gopls')
   t.cleanup(function()
@@ -120,7 +115,6 @@ local with_import = {
 t.files({ ['go/imports/imports.go'] = table.concat(missing_import, '\n') .. '\n' })
 
 t.check('Saving a Go file adds the import that it is missing', function()
-  need_gopls()
   local buf = t.open('go/imports/imports.go')
   t.attached(buf, 'gopls')
   -- gopls has no import to add until it has read the package.
@@ -147,7 +141,6 @@ func TestExample(t *testing.T) {}
 })
 
 t.check('Saving a Go test formats it and keeps its highlighting and analysis', function()
-  need_gopls()
   t.parsers('go')
   local buf = t.open(test_file)
   t.attached(buf, 'gopls')

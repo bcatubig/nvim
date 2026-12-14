@@ -12,8 +12,8 @@ CompileFlags: { Add: [-Wno-shadow] }
   [root .. 'project/main.c'] = source,
 })
 
+t.needs('clangd')
 t.check('C warnings and a .clangd that replaces them need no YAML parser', function()
-  t.need('clangd')
   local runtime = vim.o.runtimepath
   t.cleanup(function()
     vim.o.runtimepath = runtime

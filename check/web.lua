@@ -183,11 +183,12 @@ local function complete(typed, label)
 end
 
 local function emmet(path)
-  t.need('emmet-language-server')
   local buf = edit(path)
   t.attached(buf, 'emmet_language_server')
   return buf
 end
+
+t.needs('emmet-language-server')
 
 t.check('Emmet completes in markup and styles but not scripts, with editable fields', function()
   t.parsers('html', 'javascript', 'css')
@@ -224,11 +225,8 @@ t.check('JSX uses className and TSX recognizes components', function()
   t.eq('self-closing component', '<Button />', vim.trim(api.nvim_get_current_line()))
 end)
 
+t.needs('prettier', 'vscode-html-language-server', 'vscode-css-language-server', 'tsc')
 t.check('Standalone web files get language servers and Prettier without project linters', function()
-  t.need('prettier')
-  t.need('vscode-html-language-server')
-  t.need('vscode-css-language-server')
-  t.need('tsc')
   for file, name in pairs({
     ['index.html'] = 'html',
     ['style.css'] = 'cssls',
@@ -263,8 +261,8 @@ t.check('Standalone web files get language servers and Prettier without project 
   )
 end)
 
+t.needs('vscode-css-language-server')
 t.check('CSS colors have inline swatches', function()
-  t.need('vscode-css-language-server')
   local buf = t.open('web/style.css')
   t.attached(buf, 'cssls')
   local column = api.nvim_get_current_line():find('#ff00ff', 1, true) - 1
@@ -280,9 +278,8 @@ t.check('CSS colors have inline swatches', function()
   end)
 end)
 
+t.needs('vscode-eslint-language-server', 'tsc')
 t.check('ESLint activation stays local to configured projects', function()
-  t.need('vscode-eslint-language-server')
-  t.need('tsc')
   t.attached(t.open('web/lint/checked.js'), 'eslint')
   local plain = t.open('web/no-lint/plain.js')
   t.attached(t.open('web/config/main.js'), 'eslint')
@@ -294,9 +291,8 @@ t.check('ESLint activation stays local to configured projects', function()
   )
 end)
 
+t.needs('stylelint-language-server', 'vscode-css-language-server')
 t.check('Stylelint activation respects package settings and standalone configs', function()
-  t.need('stylelint-language-server')
-  t.need('vscode-css-language-server')
   t.attached(t.open('web/lint/checked.css'), 'stylelint_lsp')
   local plain = t.open('web/no-lint/plain.css')
   t.attached(t.open('web/config/style.css'), 'stylelint_lsp')
@@ -308,8 +304,8 @@ t.check('Stylelint activation respects package settings and standalone configs',
   )
 end)
 
+t.needs('tsc')
 t.check('JavaScript type checking is opt-in', function()
-  t.need('tsc')
   local plain = t.open('web/plain.js')
   t.attached(plain, 'tsc')
   local checked = t.open('web/checked.js')
@@ -345,9 +341,8 @@ local function check_directives(path, expected, tailwind)
   end)
 end
 
+t.needs('tailwindcss-language-server', 'vscode-css-language-server')
 t.check('Tailwind directives are recognized only in the configured project', function()
-  t.need('tailwindcss-language-server')
-  t.need('vscode-css-language-server')
   check_directives('web/tw/style.css', '@bad', true)
   check_directives('web/site/plain.css', '@apply', false)
   check_directives('web/site/nested/style.css', '@bad', true)
