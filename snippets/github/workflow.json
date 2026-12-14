@@ -18,6 +18,26 @@
     ],
     "description": "Workflow with one job"
   },
+  "Job": {
+    "prefix": "job",
+    "body": [
+      "${1:job}:",
+      "  runs-on: ${2:ubuntu-latest}",
+      "  steps:",
+      "    $0"
+    ],
+    "description": "Job with steps"
+  },
+  "Job that calls a workflow": {
+    "prefix": "jobcall",
+    "body": [
+      "${1:call}:",
+      "  uses: ${2:./.github/workflows/workflow.yml}",
+      "  with:",
+      "    ${3:input}: ${4:value}"
+    ],
+    "description": "Job that calls a reusable workflow"
+  },
   "Run step": {
     "prefix": "step",
     "body": [
@@ -35,6 +55,15 @@
       "  run: ${4:echo \"\\$$2\"}"
     ],
     "description": "Step whose script reads an expression from a variable"
+  },
+  "Matrix": {
+    "prefix": "matrix",
+    "body": [
+      "strategy:",
+      "  matrix:",
+      "    ${1:name}: [${2:values}]"
+    ],
+    "description": "Run a job once for each value"
   },
   "Pull request trigger": {
     "prefix": "onpr",
@@ -73,5 +102,22 @@
       "      type: ${3:string}"
     ],
     "description": "Start when another workflow calls this one, with an input"
+  },
+  "Concurrency": {
+    "prefix": "concurrency",
+    "body": [
+      "concurrency:",
+      "  group: ${1:\\${{ github.workflow \\}\\}-\\${{ github.ref \\}\\}}",
+      "  cancel-in-progress: ${2:true}"
+    ],
+    "description": "One run at a time for a workflow and ref"
+  },
+  "Permissions": {
+    "prefix": "permissions",
+    "body": [
+      "permissions:",
+      "  ${1:contents}: ${2:read}"
+    ],
+    "description": "What the token of a workflow or a job may do"
   }
 }

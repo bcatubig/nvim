@@ -456,6 +456,16 @@ t.check('A workflow is put together from its snippets', function()
   put('5Go<C-u>  ondispatch')
   put('10Go<C-u>  onschedule')
   put('12Go<C-u>  oncall')
+  -- More jobs, below the one of the outline: one with steps and one that
+  -- calls another workflow.
+  put('Go<C-u>  job')
+  put('GAuses')
+  put('Go<C-u>  jobcall')
+  -- What the first job may do and what it runs for, then what the workflow
+  -- does about a run that is under way.
+  put('23Go<C-u>    matrix')
+  put('23Go<C-u>    permissions')
+  put('20Go<C-u>concurrency')
   t.eq('the workflow', {
     'name: Name',
     '',
@@ -477,13 +487,29 @@ t.check('A workflow is put together from its snippets', function()
     '',
     'permissions:',
     '  contents: read',
+    'concurrency:',
+    '  group: ${{ github.workflow }}-${{ github.ref }}',
+    '  cancel-in-progress: true',
     '',
     'jobs:',
     '  build:',
+    '    permissions:',
+    '      contents: read',
+    '    strategy:',
+    '      matrix:',
+    '        name: [values]',
     '    runs-on: ubuntu-latest',
     '    steps:',
     '      - name: Name',
     '        run: command',
+    '  job:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - uses: owner/repo@ref',
+    '  call:',
+    '    uses: ./.github/workflows/workflow.yml',
+    '    with:',
+    '      input: value',
   }, t.lines())
 end)
 
