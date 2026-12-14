@@ -134,3 +134,96 @@ opens_as('yaml.ansible', 'Other YAML below ansible.cfg is still Ansible beside a
   ['mixed/roles/web/tasks/main.yml'] = '---\n',
   ['mixed/roles/web/tasks/action.yml'] = '---\n- name: Act\n  ansible.builtin.ping:\n',
 })
+
+-- Replaces the text of the current buffer and saves it. Returns the filetype
+-- that the buffer has then.
+local function save_as(text)
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(text, '\n'))
+  vim.cmd('silent write')
+  return vim.bo.filetype
+end
+
+local settings = 'name: Draft\n'
+local broken = 'runs:\n  using: [composite\n'
+
+t.files({ ['actions/tools/draft/action.yml'] = settings })
+
+t.check('Saving decides again what an action.yml is, and broken text decides nothing', function()
+  t.parsers('yaml')
+  t.set(vim.g, 'disable_autoformat', true)
+  t.open('actions/tools/draft/action.yml')
+  t.eq('the filetype at first', 'yaml', vim.bo.filetype)
+  t.eq('the filetype once it says what runs it', 'yaml.ghaction', save_as(composite))
+  t.eq('the filetype of an action with broken text', 'yaml.ghaction', save_as(broken))
+  t.eq('the filetype once it is an action no more', 'yaml', save_as(settings))
+  t.eq('the filetype of other YAML with broken text', 'yaml', save_as(broken))
+end)
+
+-- Gives the current buffer another name, as `:file` and `:saveas` do. Returns
+-- the filetype that the buffer has then.
+local function rename(path)
+  vim.cmd.file(vim.fn.fnameescape(t.path(path)))
+  return vim.bo.filetype
+end
+
+t.files({
+  ['actions/notes/checks.yml'] = 'on: push\n',
+  ['actions/tools/renamed/action.yml'] = composite,
+  ['mixed/moved.yml'] = '---\n',
+})
+
+t.check('Renaming a file decides again what it is', function()
+  t.parsers('yaml')
+  t.open('actions/notes/checks.yml')
+  t.eq('the filetype at first', 'yaml', vim.bo.filetype)
+  t.eq('as a workflow', 'yaml.ghworkflow', rename('actions/.github/workflows/checks.yml'))
+  t.eq('as a file below the workflows', 'yaml', rename('actions/.github/workflows/old/checks.yml'))
+
+  t.open('actions/tools/renamed/action.yml')
+  t.eq('the filetype of the action at first', 'yaml.ghaction', vim.bo.filetype)
+  t.eq('under a name that no action has', 'yaml', rename('actions/tools/renamed/metadata.yml'))
+  t.eq('as an action again', 'yaml.ghaction', rename('actions/tools/renamed/action.yaml'))
+
+  t.open('mixed/moved.yml')
+  t.eq('the filetype of the Ansible file at first', 'yaml.ansible', vim.bo.filetype)
+  t.eq('as a workflow', 'yaml.ghworkflow', rename('mixed/.github/workflows/moved.yml'))
+  t.eq('as an Ansible file again', 'yaml.ansible', rename('mixed/moved.yaml'))
+end)
+
+t.files({
+  ['actions/tools/chosen/action.yml'] = settings,
+  ['actions/.github/actions/chosen/action.yml'] = composite,
+  ['actions/.github/workflows/chosen.yml'] = 'on: push\n',
+})
+
+t.check('A filetype that was chosen by hand outlasts saving and renaming', function()
+  t.parsers('yaml')
+  t.set(vim.g, 'disable_autoformat', true)
+  local function choose(path, filetype)
+    t.open(path)
+    vim.cmd('setlocal filetype=' .. filetype)
+  end
+
+  choose('actions/tools/chosen/action.yml', 'yaml.ghaction')
+  t.eq('other YAML that was made an action', 'yaml.ghaction', save_as(settings .. 'author: Me\n'))
+
+  -- A playbook can be named action.yml as well.
+  choose('actions/.github/actions/chosen/action.yml', 'yaml.ansible')
+  t.eq('an action that was made Ansible', 'yaml.ansible', save_as('- hosts: all\n'))
+  t.eq(
+    'the same under another name',
+    'yaml.ansible',
+    rename('actions/.github/actions/chosen/action.yaml')
+  )
+
+  choose('actions/.github/workflows/chosen.yml', 'yaml')
+  t.eq(
+    'a workflow that was made plain YAML',
+    'yaml',
+    rename('actions/.github/workflows/chosen.yaml')
+  )
+
+  -- Opening the file again is how the choice is given up.
+  vim.cmd('silent write | edit')
+  t.eq('the workflow opened again', 'yaml.ghworkflow', vim.bo.filetype)
+end)

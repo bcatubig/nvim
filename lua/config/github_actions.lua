@@ -50,7 +50,10 @@ function M.filetype(path, buf)
     return 'yaml.ghaction'
   end
   -- Anywhere else the name is used for other things too, so the text decides.
-  if buf and is_action_text(buf) then
+  -- Text that decides nothing leaves the buffer what it was: an action that
+  -- is saved with a mistake in it is still an action.
+  local is_action = buf and is_action_text(buf)
+  if is_action or (buf and is_action == nil and vim.bo[buf].filetype == 'yaml.ghaction') then
     return 'yaml.ghaction'
   end
 end
@@ -65,6 +68,55 @@ vim.filetype.add({
     ['.*/%.github/workflows/[^/]+%.ya?ml'] = { M.filetype, { priority = 10 } },
     ['.*/action%.ya?ml'] = { M.filetype, { priority = 10 } },
   },
+})
+
+local filetypes = { 'yaml.ghworkflow', 'yaml.ghaction' }
+
+-- Gives a buffer the filetype it would be opened with now, where it is one of
+-- the two above or stops being one. Other YAML is left as it is.
+---@param ev vim.api.keyset.create_autocmd.callback_args
+local function decide_again(ev)
+  if vim.b[ev.buf].filetype_chosen then
+    return
+  end
+  local now = vim.bo[ev.buf].filetype
+  -- Everything that gives a file its filetype is asked, so a file that is no
+  -- longer a workflow or an action is plain YAML or Ansible again.
+  local detected = vim.filetype.match({ buf = ev.buf })
+  local ours = vim.list_contains(filetypes, now) or vim.list_contains(filetypes, detected)
+  if ours and detected and detected ~= now then
+    vim.bo[ev.buf].filetype = detected
+  end
+end
+
+local group = vim.api.nvim_create_augroup('config.github_actions', { clear = true })
+
+vim.api.nvim_create_autocmd('FileType', {
+  group = group,
+  desc = 'Note a filetype that was chosen by hand for a workflow, an action or other YAML',
+  callback = function(ev)
+    -- A filetype other than the one the file would be opened with was chosen
+    -- by hand, with `:set filetype=` or in a modeline, and is kept until the
+    -- file is opened again.
+    local now = vim.bo[ev.buf].filetype
+    local yaml = vim.api.nvim_buf_get_name(ev.buf):find('%.ya?ml$') ~= nil
+    vim.b[ev.buf].filetype_chosen = (yaml or vim.list_contains(filetypes, now))
+      and vim.filetype.match({ buf = ev.buf }) ~= now
+  end,
+})
+
+vim.api.nvim_create_autocmd('BufWritePost', {
+  group = group,
+  -- The files whose text decides what they are.
+  pattern = { 'action.yml', 'action.yaml' },
+  desc = 'Decide again whether a saved action.yml is the metadata of an action',
+  callback = decide_again,
+})
+
+vim.api.nvim_create_autocmd('BufFilePost', {
+  group = group,
+  desc = 'Decide again whether a renamed file is a workflow or an action',
+  callback = decide_again,
 })
 
 return M
