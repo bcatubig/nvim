@@ -726,6 +726,35 @@ t.check('The completion menu of a workflow lists its snippets and puts one in', 
     '  run: echo "$VALUE"',
   }, t.lines())
   t.eq('the first field', '1', MiniSnippets.session.get().cur_tabstop)
+  -- Tab goes on to the next field and Shift-Tab back.
+  for _, case in ipairs({ { '<Tab>', '2' }, { '<S-Tab>', '1' } }) do
+    local key, field = unpack(case)
+    t.keys('i' .. key)
+    t.idle()
+    t.eq('the field after ' .. key, field, MiniSnippets.session.get().cur_tabstop)
+  end
+end)
+
+t.check('The lists of a workflow and an action find their snippets by what they do', function()
+  t.open('snippets/actions/.github/workflows/list.yml')
+  pick('<leader>si', 'reusable', 'jobcall')
+  t.keys('<CR>')
+  t.idle()
+  -- Run from a check, Neovim resumes Insert mode only once it has handled a key.
+  t.keys('<Esc>')
+  t.eq('the job', {
+    'call:',
+    '  uses: ./.github/workflows/workflow.yml',
+    '  with:',
+    '    input: value',
+  }, t.lines())
+  MiniSnippets.session.stop()
+  t.open('snippets/actions/.github/actions/list/action.yml')
+  pick('i<C-g>s', 'container', 'docker')
+  t.keys('<CR>')
+  t.idle()
+  t.keys('<Esc>')
+  t.eq('where the action runs', '  using: docker', vim.fn.getline(5))
 end)
 
 t.needs('lua-language-server')
