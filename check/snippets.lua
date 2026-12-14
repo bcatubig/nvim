@@ -9,8 +9,9 @@ t.files({
   ['snippets/main.tf'] = '\n',
   ['snippets/insert.lua'] = 'local x = \n',
   ['snippets/fields.lua'] = '\n',
-  -- An Ansible file, by the folder it is in.
+  -- Ansible files, by the folder they are in.
   ['ansible/playbooks/site.yml'] = '---\n',
+  ['ansible/playbooks/sole.yml'] = '---\n- name: Play\n  hosts: all\n',
 })
 
 local function available(path)
@@ -57,11 +58,24 @@ local function expand(prefix)
   return lines
 end
 
+-- The row of the open list that Enter would take, as the list shows it: the
+-- one with the mark in front.
+local function marked_row()
+  for _, win in ipairs(api.nvim_list_wins()) do
+    local buf = api.nvim_win_get_buf(win)
+    if vim.bo[buf].filetype == 'TelescopeResults' then
+      return vim.iter(t.lines(buf)):find(function(line)
+        return vim.startswith(line, '> ')
+      end)
+    end
+  end
+end
+
 -- Opens the snippet list, types `query` and waits until the row that Enter
 -- would take shows `row`.
 local function pick(binding, query, row)
-  local state = require('telescope.actions.state')
-  t.set(state.get_current_history(), 'enabled', false)
+  -- Accepting a search normally appends it to the user's Telescope history.
+  t.set(require('telescope.actions.state').get_current_history(), 'enabled', false)
   t.cleanup(function()
     t.keys('<Esc>')
     t.idle()
@@ -72,8 +86,7 @@ local function pick(binding, query, row)
   t.keys(binding .. query)
   t.eq('the prompt', 'TelescopePrompt', vim.bo.filetype)
   t.wait(row .. ' in the list for ' .. query, function()
-    local entry = state.get_selected_entry()
-    return entry and entry.ordinal:find(row, 1, true)
+    return (marked_row() or ''):find(row, 1, true)
   end)
 end
 
@@ -121,6 +134,29 @@ t.check('The Insert list resumes where typing stopped on cancel and accept', fun
       t.eq('first field', '1', MiniSnippets.session.get().cur_tabstop)
       MiniSnippets.session.stop()
     end
+    vim.cmd('edit!')
+  end
+end)
+
+t.check('A sole snippet goes in at the cursor without a list, and only once', function()
+  local today = os.date('%Y-%m-%d')
+  for _, case in ipairs({
+    -- The keys pressed on the last line, and that line afterwards.
+    { 'A<C-g>s', '  hosts: all' .. today },
+    { '0<leader>si', today .. '  hosts: all' },
+  }) do
+    local keys, line = unpack(case)
+    -- An Ansible file offers the local date snippet and no other.
+    t.open('ansible/playbooks/sole.yml')
+    t.keys('G' .. keys)
+    t.idle()
+    t.keys('<Esc>')
+    t.eq(keys, line, api.nvim_get_current_line())
+    vim.cmd('edit!')
+    -- Nothing is left to go in when Insert mode next starts, here or elsewhere.
+    t.open('snippets/insert.lua')
+    t.keys('AZ<Esc>')
+    t.eq('typing elsewhere after ' .. keys, 'local x = Z', api.nvim_get_current_line())
     vim.cmd('edit!')
   end
 end)

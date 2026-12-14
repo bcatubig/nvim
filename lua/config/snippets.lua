@@ -75,6 +75,12 @@ end
 local function select(items, insert)
   local pos, was_insert = api.nvim_win_get_cursor(0), vim.fn.mode() == 'i'
   snippets.default_select(items, function(item)
+    -- A sole snippet is chosen without a list, so Insert mode may still be
+    -- on. Nothing is then to be put back, and the autocmd below would wait
+    -- for the next time Insert mode starts.
+    if vim.fn.mode() == 'i' then
+      return insert(item)
+    end
     if not (item or was_insert) then
       return
     end

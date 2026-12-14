@@ -94,18 +94,6 @@ exit 4
 ]],
 })
 
--- Opens a file while Neovim's PATH is `path`, which it stays until the check
--- ends, so that a language server that is started for the file is started
--- with that PATH.
-local function open_with_path(path, file)
-  t.set(vim.env, 'PATH', path)
-  local buf = t.open(file)
-  -- Neovim may start the server one turn of its event loop after the file
-  -- has been opened.
-  t.idle()
-  return buf
-end
-
 -- Waits for a finding of the stand-in linter on a buffer, and returns the
 -- PATH that the linter was run with, as a list of folders.
 local function linter_path(buf)
@@ -160,7 +148,7 @@ end)
 
 t.check('The Ansible language server runs the linter on PATH where a project has none', function()
   local path = t.path('../tools') .. ':' .. vim.env.PATH
-  local ran_with = linter_path(open_with_path(path, '../no-venv/upgrade.yml'))
+  local ran_with = linter_path(t.open_with_path(path, '../no-venv/upgrade.yml'))
   t.eq('the PATH the linter ran with', vim.split(path, ':'), ran_with)
 end)
 
@@ -182,7 +170,7 @@ end)
 
 t.check('Without ansible-lint the Ansible language server has Ansible check a playbook', function()
   local said = t.notified()
-  local buf = open_with_path(t.path_without('ansible-lint'), '../no-linter/upgrade.yml')
+  local buf = t.open_with_path(t.path_without('ansible-lint'), '../no-linter/upgrade.yml')
   local found = t.wait('Ansible to find something in the playbook', function()
     return t.diagnostics(buf, { source = 'Ansible' })[1]
   end)
@@ -193,7 +181,7 @@ end)
 t.check('Without ansible-lint and Ansible a file opens and saves without a message', function()
   local said = t.notified()
   local path = t.path_without('ansible-lint', 'ansible-playbook')
-  local buf = open_with_path(path, '../no-ansible/upgrade.yml')
+  local buf = t.open_with_path(path, '../no-ansible/upgrade.yml')
   t.attached(buf, 'ansiblels')
   reported(buf, 0)
   local seen = reports[buf]

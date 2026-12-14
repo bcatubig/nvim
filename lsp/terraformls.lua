@@ -1,6 +1,8 @@
 -- Terraform language server: https://github.com/hashicorp/terraform-ls
 -- Mason installs it: see the install list in lua/config/plugins.lua.
 -- Adds to the config that nvim-lspconfig ships for this server: see init.lua.
+-- What it adds includes `root_dir`, and where a config has one Neovim finds
+-- the root with it, and not with the `root_markers` that nvim-lspconfig sets.
 
 local project = require('config.terraform.project')
 

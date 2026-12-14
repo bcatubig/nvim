@@ -55,9 +55,9 @@ t.check('The hint toggle shows and hides C parameter names', function()
       return hint:find('width') ~= nil
     end)
   end
-  vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true })
+  t.answer('\\t')
   t.eq('width hint shown', true, width_shown)
-  vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true })
+  t.answer('\\t')
   t.eq('width hint hidden', false, width_shown)
 end)
 

@@ -25,12 +25,6 @@ var total = area(3, 4)
 ]],
 })
 
--- Types the key that turns inlay hints on and off, and returns what Neovim
--- says in answer.
-local function press_hint_key()
-  return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
-end
-
 -- The checks are skipped where gopls is not installed. Mason builds it with
 -- `go`, and the server is started only after asking `go` where its module
 -- cache is.
@@ -64,14 +58,14 @@ t.check('The inlay hint key shows hints in a Go file', function()
   end)
   t.eq('the hints before the key is typed', {}, t.inlay_hints(buf))
 
-  t.eq('what the key says', '  inlayhint', press_hint_key())
+  t.eq('what the key says', '  inlayhint', t.answer('\\t'))
   -- The type of `total`, and the names of the two parameters of `area` where
   -- it is called.
   t.eq('the hints after the key is typed', { 'int', 'width:', 'height:' }, function()
     return t.inlay_hints(buf)
   end)
 
-  t.eq('what the key says the second time', 'noinlayhint', press_hint_key())
+  t.eq('what the key says the second time', 'noinlayhint', t.answer('\\t'))
   t.eq('the hints after the key is typed again', {}, function()
     return t.inlay_hints(buf)
   end)

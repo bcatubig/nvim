@@ -2,8 +2,8 @@ local t = ...
 local api = vim.api
 
 local cases = {
-  -- Name, filetype, whether to keep undo on disk, whether the HCL block text objects apply.
-  { 'empty.tf', 'terraform', true, true },
+  -- Name, filetype, whether to keep undo on disk, whether the Terraform text objects apply.
+  { 'plain.tf', 'terraform', true, true },
   { 'dev.tfvars', 'terraform-vars', false, true },
   { 'prod.auto.tfvars', 'terraform-vars', false, true },
   { 'variables.tf.json', 'json', true, false },
@@ -24,16 +24,33 @@ local cases = {
   { '.terraform/modules/example/main.tf', 'terraform', true, false },
 }
 
+-- What `aA`, one of the Terraform text objects, selects in a file they apply
+-- to. The other files hold it too where their filetype lets them.
+local attribute = 'name = "check"'
+
 for _, case in ipairs(cases) do
-  local name = case[1]
+  local name, ft = unpack(case)
   local text = name:match('%.json$') and '{}\n' or ''
-  if case[2] == 'terraform-plan' then
+  if ft == 'terraform-plan' then
     text = 'PK\003\004private payload'
+  elseif ft ~= 'json' and ft ~= 'terraform-state' then
+    text = attribute .. '\n'
   end
   t.files({ ['tf-files/' .. name] = text })
 end
 
+-- Whether `vaA` selects the attribute on the first line of the file shown.
+local function selects_attribute()
+  t.keys('ggvaA')
+  local mode = vim.fn.mode()
+  local selected = mode == 'v'
+    and vim.fn.getregion(vim.fn.getpos('v'), vim.fn.getpos('.'), { type = mode })
+  t.keys('<Esc>')
+  return vim.deep_equal(selected, { attribute })
+end
+
 t.check('Terraform file handling is local to the file and protects values on disk', function()
+  t.parsers('terraform', 'hcl')
   local visits = require('mini.visits')
   t.set(visits.config.track, 'delay', 0)
   local function visited(path)
@@ -43,14 +60,14 @@ t.check('Terraform file handling is local to the file and protects values on dis
     local name, ft, undo, objects = unpack(case)
     local buf = t.open('tf-files/' .. name)
     local bo = vim.bo[buf]
-    if name == 'empty.tf' then
+    if name == 'plain.tf' then
       t.wait('ordinary file in visit history', function()
         return visited(name)
       end)
     end
     t.eq(name .. ' filetype', ft, bo.filetype)
     t.eq(name .. ' persistent undo', undo, bo.undofile)
-    t.eq(name .. ' block text objects', objects, vim.b[buf].miniai_config ~= nil)
+    t.eq(name .. ' attribute text object', objects, selects_attribute())
     if ft == 'terraform-state' or ft == 'terraform-plan' then
       t.eq(name .. ' read only', true, bo.readonly)
       t.eq(name .. ' modifiable', false, bo.modifiable)

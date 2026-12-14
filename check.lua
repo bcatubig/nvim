@@ -74,7 +74,11 @@
 --
 --   t.keys(keys)          Types keys as a person would, mappings included,
 --                         and returns once Neovim has dealt with them:
---                         `<leader>cf`, `ggdd`, `<Esc>`.
+--                         `<leader>cf`, `ggdd`, `<Esc>`. As with keys that
+--                         are typed, one undo takes back what they changed
+--                         and leaves what was changed before them.
+--   t.answer(keys)        Types keys as `t.keys` does and returns what Neovim
+--                         says in answer, which is then not shown: `\t`.
 --   t.complete(typed, label, action)
 --                         Types keys that end in Insert mode and waits for a
 --                         completion menu with an item that contains `label`.
@@ -129,6 +133,11 @@
 --   t.set(where, name, value)
 --                         Sets `where[name]` until the check ends: an option
 --                         in `vim.o`, a variable in `vim.env`.
+--   t.open_with_path(path, file)
+--                         Opens a project file while Neovim's PATH is `path`,
+--                         which it stays until the check ends, so that a
+--                         language server that is started for the file is
+--                         started with that PATH. Returns the buffer.
 --   t.cleanup(fn)         Calls `fn` when the check ends, whatever came of
 --                         the check.
 
@@ -235,7 +244,17 @@ local function run_checks(root)
   end
 
   function t.keys(keys)
-    vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+    -- `t`: typed. Without it Neovim takes the keys to come from a mapping,
+    -- and undoes what they change together with what was changed before.
+    vim.api.nvim_feedkeys(vim.keycode(keys), 'mtx', false)
+  end
+
+  function t.answer(keys)
+    -- What a command says can be kept from the screen, so a command types
+    -- the keys. They reach it in a variable: its own text cannot hold a key
+    -- that ends a line.
+    vim.g.check_keys = vim.keycode(keys)
+    return vim.api.nvim_exec2([[call feedkeys(g:check_keys, 'mtx')]], { output = true }).output
   end
 
   function t.complete(typed, label, action)
@@ -275,7 +294,7 @@ local function run_checks(root)
     })
     local timeout = vim.defer_fn(leave, patience * 1000)
     -- Returns when Insert mode is left.
-    vim.api.nvim_feedkeys(vim.keycode(typed), 'mx!', false)
+    vim.api.nvim_feedkeys(vim.keycode(typed), 'mtx!', false)
     for _, timer in ipairs({ timeout, settle }) do
       if not timer:is_closing() then
         timer:close()
@@ -493,6 +512,15 @@ local function run_checks(root)
     t.cleanup(function()
       where[name] = kept
     end)
+  end
+
+  function t.open_with_path(path, file)
+    t.set(vim.env, 'PATH', path)
+    local buf = t.open(file)
+    -- Neovim may start a server one turn of its event loop after the file
+    -- has been opened.
+    t.idle()
+    return buf
   end
 
   function t.forbid_tools(...)

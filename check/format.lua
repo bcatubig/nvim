@@ -209,7 +209,7 @@ local function press_switch()
   t.cleanup(function()
     vim.g.disable_autoformat = nil
   end)
-  return vim.api.nvim_exec2('normal \\f', { output = true }).output
+  return t.answer('\\f')
 end
 
 local unsorted = { 'import sys', 'import os', '', 'print(os.name,sys.argv)' }
