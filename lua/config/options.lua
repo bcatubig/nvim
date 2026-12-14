@@ -4,6 +4,11 @@ local o = vim.opt
 o.foldlevelstart = 99
 o.swapfile = false
 
+-- No Python provider: nothing here uses `:python3` or a Python remote plugin.
+-- Left on, the first Python file waits while Neovim looks for an interpreter
+-- that has `pynvim`.
+vim.g.loaded_python3_provider = 0
+
 -- Two sign slots, so a git sign and a diagnostic icon can share a line.
 -- Set here, before mini.basics loads: it only sets options not already set.
 o.signcolumn = 'yes:2'
