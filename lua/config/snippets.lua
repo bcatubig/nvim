@@ -73,7 +73,13 @@ end
 -- moves the cursor, so put both back before the snippet goes in, and after a
 -- cancel that began in Insert mode.
 local function select(items, insert)
-  local pos, was_insert = api.nvim_win_get_cursor(0), vim.fn.mode() == 'i'
+  local win, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
+  local pos, was_insert = api.nvim_win_get_cursor(win), vim.fn.mode() == 'i'
+  -- The list can close with another window or buffer in front. The cursor
+  -- position belongs to the one it was opened from, and so does the snippet.
+  local function returned()
+    return api.nvim_get_current_win() == win and api.nvim_get_current_buf() == buf
+  end
   snippets.default_select(items, function(item)
     -- A sole snippet is chosen without a list, so Insert mode may still be
     -- on. Nothing is then to be put back, and the autocmd below would wait
@@ -81,15 +87,17 @@ local function select(items, insert)
     if vim.fn.mode() == 'i' then
       return insert(item)
     end
-    if not (item or was_insert) then
+    if not (item or was_insert) or not returned() then
       return
     end
     api.nvim_create_autocmd('ModeChanged', {
       pattern = '*:i',
       once = true,
       callback = function()
-        api.nvim_win_set_cursor(0, pos)
-        insert(item)
+        if returned() then
+          api.nvim_win_set_cursor(win, pos)
+          insert(item)
+        end
       end,
     })
     vim.cmd.startinsert()

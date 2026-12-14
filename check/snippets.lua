@@ -9,6 +9,8 @@ t.files({
   ['snippets/main.tf'] = '\n',
   ['snippets/insert.lua'] = 'local x = \n',
   ['snippets/fields.lua'] = '\n',
+  ['snippets/origin.lua'] = '\n',
+  ['snippets/bystander.lua'] = 'local y = \n',
   -- Ansible files, by the folder they are in.
   ['ansible/playbooks/site.yml'] = '---\n',
   ['ansible/playbooks/sole.yml'] = '---\n- name: Play\n  hosts: all\n',
@@ -136,6 +138,22 @@ t.check('The Insert list resumes where typing stopped on cancel and accept', fun
     end
     vim.cmd('edit!')
   end
+end)
+
+t.check('A snippet picked after its window has closed is not put into another', function()
+  local bystander = t.open('snippets/bystander.lua')
+  vim.cmd.split()
+  t.open('snippets/origin.lua')
+  local origin = api.nvim_get_current_win()
+  pick('<leader>si', 'forn', 'forn')
+  api.nvim_win_close(origin, true)
+  t.keys('<CR>')
+  t.idle()
+  -- As above, Insert mode would start only once a key has been handled.
+  t.keys('<Esc>')
+  t.eq('the buffer in front', bystander, api.nvim_get_current_buf())
+  t.eq('its text', { 'local y = ' }, t.lines(bystander))
+  t.eq('a snippet session', nil, MiniSnippets.session.get())
 end)
 
 t.check('A sole snippet goes in at the cursor without a list, and only once', function()
