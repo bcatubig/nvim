@@ -402,9 +402,10 @@ do
   --
   -- `gh_actions_expressions` reads such a condition: `if: success()`. The
   -- revision is its release v0.5.1. It does not read a name of one letter
-  -- (`steps.x`), nor a property after a call (`fromJSON(…).include`), and
-  -- shows nothing in a condition that has one. Inside "${{ }}" it fails on
-  -- more than that, so it is used for nothing else.
+  -- (`steps.x`), a property after a call (`fromJSON(…).include`), an index
+  -- that is worked out (`matrix[github.job]`) or a negative number, and
+  -- leaves those parts of a condition without a highlight. Inside "${{ }}"
+  -- it fails on more than that, so it is used for nothing else.
   vim.api.nvim_create_autocmd('User', {
     group = vim.api.nvim_create_augroup('config.expression_parsers', { clear = true }),
     pattern = 'TSUpdate',

@@ -80,3 +80,64 @@ t.check('A condition written without "${{ }}" is highlighted', function()
   -- The same words in the value of another key are a string and no more.
   t.eq('the highlights of a value of `env`', { 'yaml.string' }, t.highlights(buf, 'github.actor'))
 end)
+
+-- Every highlight of a buffer: for each line, the places where the highlights
+-- change and what they are from there on, each with its language before it.
+-- With `keep`, only the highlights of the languages that it is true for.
+local function all_highlights(buf, keep)
+  assert(vim.treesitter.get_parser(buf)):parse(true)
+  local found = {}
+  for row, line in ipairs(t.lines(buf)) do
+    local last = ''
+    for col = 1, #line do
+      local names = {}
+      for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
+        if capture.capture ~= 'spell' and (not keep or keep(capture.lang)) then
+          names[#names + 1] = capture.lang .. '.' .. capture.capture
+        end
+      end
+      -- Two languages that highlight the same place come in no fixed order.
+      table.sort(names)
+      local here = table.concat(names, ' ')
+      if here ~= last then
+        found[#found + 1] = ('%d:%d %s'):format(row, col, here)
+        last = here
+      end
+    end
+  end
+  return found
+end
+
+-- The languages that highlight anything in a buffer, sorted.
+local function languages(buf)
+  local langs = {}
+  for _, place in ipairs(all_highlights(buf)) do
+    for lang in place:gmatch(' ([%w_]+)%.') do
+      langs[lang] = true
+    end
+  end
+  return vim.fn.sort(vim.tbl_keys(langs))
+end
+
+local with_expressions = { 'bash', 'gh_actions_expressions', 'ghactions', 'yaml' }
+
+t.check('A workflow that is given another filetype loses its expressions, and back', function()
+  -- These wait for the Jinja parsers too: as an Ansible file, the workflow
+  -- has Jinja between its braces.
+  t.parsers('jinja', 'jinja_inline')
+  local buf = open(workflow)
+  t.eq('the languages of the workflow', with_expressions, languages(buf))
+
+  vim.bo[buf].filetype = 'yaml'
+  t.eq('the languages as plain YAML', { 'bash', 'yaml' }, languages(buf))
+  vim.bo[buf].filetype = 'yaml.ghworkflow'
+  t.eq('the languages as a workflow again', with_expressions, languages(buf))
+
+  vim.bo[buf].filetype = 'yaml.ansible'
+  t.eq('the languages as an Ansible file', { 'bash', 'jinja', 'yaml' }, languages(buf))
+  vim.bo[buf].filetype = 'yaml.ghaction'
+  t.eq('the languages as an action', with_expressions, languages(buf))
+
+  vim.cmd('silent edit!')
+  t.eq('the filetype of the workflow opened again', 'yaml.ghworkflow', vim.bo[buf].filetype)
+end)

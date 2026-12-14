@@ -137,6 +137,26 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
+vim.api.nvim_create_autocmd('FileType', {
+  group = group,
+  desc = 'Read the strings of a YAML buffer again when its filetype changes',
+  callback = function(ev)
+    if vim.treesitter.language.get_lang(ev.match) ~= 'yaml' then
+      return
+    end
+    -- What is highlighted inside the strings of a YAML buffer depends on its
+    -- filetype: expressions in a workflow or an action, Jinja in an Ansible
+    -- file. Neovim decides that when it reads the text, and a new filetype
+    -- does not make it read the text again. So it is told to, and a buffer
+    -- that becomes a workflow gets its expressions, and one that stops being
+    -- one loses them.
+    local parser = vim.treesitter.get_parser(ev.buf, 'yaml', { error = false })
+    if parser then
+      parser:invalidate(true)
+    end
+  end,
+})
+
 vim.api.nvim_create_autocmd('BufWritePost', {
   group = group,
   -- The files whose text decides what they are.
