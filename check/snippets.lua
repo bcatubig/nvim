@@ -353,6 +353,22 @@ local function put(keys)
   MiniSnippets.session.stop()
 end
 
+-- Fails if GitHub's language server finds something wrong with a buffer, and
+-- skips the check without the server. A server that finds nothing says
+-- nothing, so a mistake is added, which must be all that it finds.
+local function nothing_wrong(buf)
+  t.need('gh-actions-language-server')
+  t.attached(buf, 'gh_actions_ls')
+  t.keys('Go<C-u>mistake: true')
+  t.wait('the mistake to be found', function()
+    return t.diagnostics(buf, { text = 'mistake' })[1]
+  end)
+  local findings = vim.tbl_map(function(found)
+    return found.message
+  end, t.diagnostics(buf))
+  t.eq('what the language server finds', { "Unexpected value 'mistake'" }, findings)
+end
+
 t.check('YAML snippets for Kubernetes and Compose stay out of workflows and actions', function()
   local yaml = available('snippets/config.yaml')
   for _, path in ipairs({ workflow, action }) do
@@ -511,18 +527,39 @@ t.check('A workflow is put together from its snippets', function()
     '    with:',
     '      input: value',
   }, t.lines())
-  -- GitHub's language server finds nothing wrong with it. It says so by
-  -- saying nothing, so a mistake is added, which must be all that it finds.
-  t.need('gh-actions-language-server')
-  t.attached(buf, 'gh_actions_ls')
-  t.keys('Go<C-u>mistake: true')
-  t.wait('the mistake to be found', function()
-    return t.diagnostics(buf, { text = 'mistake' })[1]
-  end)
-  local findings = vim.tbl_map(function(found)
-    return found.message
-  end, t.diagnostics(buf))
-  t.eq('the findings', { 'Unexpected value \'mistake\'' }, findings)
+  nothing_wrong(buf)
+end)
+
+t.check('A composite action is put together from its snippets', function()
+  local buf = t.open('snippets/actions/.github/actions/whole/action.yml')
+  put('icomposite')
+  -- The outline ends where the first step goes.
+  put('GAstep')
+  put('Go<C-u>    uses')
+  -- What the action gives and what it takes, above what it runs.
+  put('2Gooutputs:<CR>  output')
+  put('2Goinputs:<CR>  input')
+  t.eq('the action', {
+    'name: Name',
+    'description: Description',
+    'inputs:',
+    '  name:',
+    '    description: Description',
+    '    required: true',
+    'outputs:',
+    '  name:',
+    '    description: Description',
+    '    value: ${{ steps.id.outputs.name }}',
+    '',
+    'runs:',
+    '  using: composite',
+    '  steps:',
+    '    - name: Name',
+    '      shell: bash',
+    '      run: command',
+    '    - uses: owner/repo@ref',
+  }, t.lines())
+  nothing_wrong(buf)
 end)
 
 t.needs('lua-language-server')

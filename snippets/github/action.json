@@ -1,7 +1,42 @@
 {
+  "Composite action": {
+    "prefix": "composite",
+    "body": [
+      "name: ${1:Name}",
+      "description: ${2:Description}",
+      "",
+      "runs:",
+      "  using: composite",
+      "  steps:",
+      "    $0"
+    ],
+    "description": "Action made of steps"
+  },
+  "Input": {
+    "prefix": "input",
+    "body": [
+      "${1:name}:",
+      "  description: ${2:Description}",
+      "  required: ${3:true}"
+    ],
+    "description": "Input of an action"
+  },
+  "Output": {
+    "prefix": "output",
+    "body": [
+      "${1:name}:",
+      "  description: ${2:Description}",
+      "  value: \\${{ steps.${3:id}.outputs.$1 }}"
+    ],
+    "description": "Output of a composite action, from the output of a step"
+  },
   "Composite run step": {
     "prefix": "step",
-    "body": ["- name: ${1:Name}", "  shell: ${2:bash}", "  run: ${3:command}"],
+    "body": [
+      "- name: ${1:Name}",
+      "  shell: ${2:bash}",
+      "  run: ${3:command}"
+    ],
     "description": "Composite step that runs a script"
   },
   "Composite run step with a variable": {
