@@ -3,39 +3,6 @@ local api = vim.api
 local snippets = require('mini.snippets')
 local ns = api.nvim_create_namespace('config.snippets')
 
-local function language(context)
-  -- Neovim reports an empty .tf file as TinyFugue until it has content.
-  if context.lang == 'tf' and api.nvim_buf_get_name(context.buf_id):match('%.tf$') then
-    return 'terraform'
-  end
-  return context.lang
-end
-
--- The collection uses ${myVariable} as editable example text. MiniSnippets
--- would read it from the environment or drop it. Number these fields, link
--- repeated names, and leave HCL references and function calls for Terraform.
-local function terraform_body(text)
-  local ids, next_id = {}, 0
-  for id in text:gmatch('%${(%d+)') do
-    next_id = math.max(next_id, tonumber(id))
-  end
-  return (
-    text:gsub('(\\?)%${([%a_][%w_%-]*)([.}(])', function(escape, name, delim)
-      if escape ~= '' then
-        return nil
-      end
-      if delim ~= '}' then
-        return '\\${' .. name .. delim
-      end
-      if not ids[name] then
-        next_id = next_id + 1
-        ids[name] = next_id
-      end
-      return ('${%d:%s}'):format(ids[name], name)
-    end)
-  )
-end
-
 -- Some files serve several languages, and a filename can name a framework
 -- (e.g. kubernetes.json) instead of the language it belongs to (yaml).
 local function collection(path)
@@ -50,22 +17,13 @@ local function collection(path)
     end
   end
 
-  -- Adapt the collection once, on first use. Never rewrite local snippets.
-  local terraform = languages.terraform
-  languages.terraform = function()
-    local items = snippets.default_prepare(terraform)
-    for _, item in ipairs(items) do
-      item.body = terraform_body(item.body)
-    end
-    languages.terraform = items
-    return items
-  end
+  -- Leave Terraform to terraform-ls, which completes from the provider schema.
+  languages.terraform = nil
 
   local aliases = {
     bash = 'sh',
     latex = 'tex',
     markdown_inline = 'markdown',
-    ['terraform-vars'] = 'terraform',
     text = 'plaintext',
     tsx = 'typescriptreact',
   }
@@ -80,7 +38,7 @@ local function collection(path)
     zsh = 'shelldoc',
   }
   return function(context)
-    local ft, lang = vim.bo[context.buf_id].filetype, language(context)
+    local ft, lang = vim.bo[context.buf_id].filetype, context.lang
     if ft == 'yaml.ansible' then
       return {}
     end
@@ -228,7 +186,7 @@ local function select_snippet(items, insert)
         end,
       }),
       sorter = require('telescope.config').values.generic_sorter({}),
-      previewer = previewer(win, language(context)),
+      previewer = previewer(win, context.lang),
       attach_mappings = function(prompt)
         require('telescope.actions.set').select:replace(function()
           local entry = require('telescope.actions.state').get_selected_entry()
