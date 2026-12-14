@@ -32,8 +32,8 @@ t.files({
   [templates .. 'broker.j2'] = 'BROKER_PORT={{ broker_port }}\n',
 })
 
--- These checks come before the ones in templates.lua, and are the first to
--- open a template. The config builds missing parsers in the background, and
+-- These checks are the first to open a template. The config builds missing
+-- parsers in the background, and
 -- on a new machine only after Mason has installed the tool that builds them.
 -- Neovim decides once, when it first reads a template, whether it has what it
 -- needs for each language in it. So no template is opened here until every
@@ -162,6 +162,21 @@ t.check('A template of an unknown kind is highlighted as Jinja only', function()
     t.eq('the languages that highlight the text of ' .. name, {}, languages(buf, 'BROKER_PORT'))
     local what = 'the languages that highlight an expression in ' .. name
     t.eq(what, { 'jinja' }, languages(buf, 'broker_port'))
+  end
+end)
+
+-- Neovim by itself takes a file that starts with a `#` line for a config
+-- file, and one that starts with `#!` for a script.
+t.check('A file ending in .j2, .jinja2 or .jinja is a Jinja file', function()
+  for _, name in ipairs({
+    'broker.j2',
+    'broker.properties.j2',
+    'broker.sh.j2',
+    'broker.yml.j2',
+    'broker.toml.jinja2',
+    'broker.toml.jinja',
+  }) do
+    t.eq('the filetype of ' .. name, 'jinja', vim.bo[open(name, 'jinja')].filetype)
   end
 end)
 
