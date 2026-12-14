@@ -9,6 +9,8 @@ t.files({
   ['snippets/main.tf'] = '\n',
   ['snippets/insert.lua'] = 'local x = \n',
   ['snippets/fields.lua'] = '\n',
+  -- An Ansible file, by the folder it is in.
+  ['ansible/playbooks/site.yml'] = '---\n',
 })
 
 local function available(path)
