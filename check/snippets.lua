@@ -345,6 +345,14 @@ t.files({
 local workflow = 'snippets/actions/.github/workflows/build.yml'
 local action = 'snippets/actions/action.yml'
 
+-- Types keys that end with the prefix of a snippet, and puts the snippet in
+-- as it is, with nothing typed in its fields.
+local function put(keys)
+  t.keys(keys .. '<C-j>')
+  t.idle()
+  MiniSnippets.session.stop()
+end
+
 t.check('YAML snippets for Kubernetes and Compose stay out of workflows and actions', function()
   local yaml = available('snippets/config.yaml')
   for _, path in ipairs({ workflow, action }) do
@@ -435,6 +443,48 @@ t.check('Workflows and actions share the step that uses an action, and the expre
     t.eq('a step that uses an action in ' .. path, nil, items.uses)
     t.eq('an expression in ' .. path, nil, items.expression)
   end
+end)
+
+t.check('A workflow is put together from its snippets', function()
+  t.open('snippets/actions/.github/workflows/whole.yml')
+  put('iworkflow')
+  -- The outline ends where the first step goes.
+  put('GAstep')
+  -- The events that start it, in place of the one of the outline. A new line
+  -- is as deep as the one above it: <C-u> takes that away.
+  put('4G^Conpr')
+  put('5Go<C-u>  ondispatch')
+  put('10Go<C-u>  onschedule')
+  put('12Go<C-u>  oncall')
+  t.eq('the workflow', {
+    'name: Name',
+    '',
+    'on:',
+    '  pull_request:',
+    '    branches: [main]',
+    '  workflow_dispatch:',
+    '    inputs:',
+    '      name:',
+    '        description: Description',
+    '        type: string',
+    '  schedule:',
+    "    - cron: '0 0 * * *'",
+    '  workflow_call:',
+    '    inputs:',
+    '      name:',
+    '        description: Description',
+    '        type: string',
+    '',
+    'permissions:',
+    '  contents: read',
+    '',
+    'jobs:',
+    '  build:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - name: Name',
+    '        run: command',
+  }, t.lines())
 end)
 
 t.needs('lua-language-server')
