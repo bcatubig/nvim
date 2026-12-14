@@ -119,10 +119,8 @@ do
       MiniStarterCurrent = { fg = '${fg}', bold = true },
       MiniStarterFooter = { fg = '${comment}', italic = true },
 
-      -- Git blame: as dim as a comment, with the commit hash picked out.
+      -- Git blame: as dim as a comment.
       GitBlame = { fg = '${comment}', italic = true },
-      GitBlameHash = { fg = '${yellow}' },
-      GitBlameDate = { fg = '${comment}' },
 
       -- Merge conflicts: current is green, incoming blue, the ancestor gray.
       GitConflictCurrent = { bg = '${conflict_current}' },
@@ -867,6 +865,7 @@ do
       { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
       { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
       { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
+      { mode = 'n', keys = '<Leader>gc', desc = '+Conflict' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
       clue.gen_clues.square_brackets(),

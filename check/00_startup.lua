@@ -90,6 +90,8 @@ t.check('Key hints show Git and formatting without the retired groups', function
   for _, line in ipairs(hints('<leader>', '+Git')) do
     t.eq('retired leader hint', nil, line:match('^%s*[dtw]%s'))
   end
+  -- The conflict keys are named in every buffer, with a conflict or without.
+  hints('<leader>g', '+Conflict')
   for _, line in ipairs(hints('\\', 'Toggle format on save')) do
     t.eq('Terraform toggle aliases', nil, line:match('^%s*u%s'))
   end

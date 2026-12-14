@@ -2,7 +2,7 @@ local t = ...
 local api = vim.api
 
 local cases = {
-  -- Name, filetype, whether to keep undo on disk, whether HCL block motions apply.
+  -- Name, filetype, whether to keep undo on disk, whether the HCL block text objects apply.
   { 'empty.tf', 'terraform', true, true },
   { 'dev.tfvars', 'terraform-vars', false, true },
   { 'prod.auto.tfvars', 'terraform-vars', false, true },
@@ -40,7 +40,7 @@ t.check('Terraform file handling is local to the file and protects values on dis
     return vim.tbl_contains(visits.list_paths(''), t.path('tf-files/' .. path))
   end
   for _, case in ipairs(cases) do
-    local name, ft, undo, motions = unpack(case)
+    local name, ft, undo, objects = unpack(case)
     local buf = t.open('tf-files/' .. name)
     local bo = vim.bo[buf]
     if name == 'empty.tf' then
@@ -50,7 +50,7 @@ t.check('Terraform file handling is local to the file and protects values on dis
     end
     t.eq(name .. ' filetype', ft, bo.filetype)
     t.eq(name .. ' persistent undo', undo, bo.undofile)
-    t.eq(name .. ' block motion', motions, vim.fn.maparg(']x', 'n', false, true).buffer == 1)
+    t.eq(name .. ' block text objects', objects, vim.b[buf].miniai_config ~= nil)
     t.eq(name .. ' commands', {}, vim.fn.getcompletion('Terraform', 'command'))
     for key in ('I L F v ui ur ul us uc a R V o m M T'):gmatch('%S+') do
       t.eq(name .. ' retired key ' .. key, {}, vim.fn.maparg('\\' .. key, 'n', false, true))

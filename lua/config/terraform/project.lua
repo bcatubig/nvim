@@ -16,9 +16,6 @@ function M.kind(path)
   if file:match('%.tfbackend$') then
     return 'backend'
   end
-  if file:match('%.tftpl$') then
-    return 'template'
-  end
   if file:match('%.tfmock%.hcl$') or file:match('%.tfmock%.json$') then
     return 'mock'
   end
@@ -67,21 +64,6 @@ function M.root(path)
     return vim.fs.dirname(dir)
   end
   return dir
-end
-
-function M.config(root, name)
-  local repo = vim.fs.root(root, '.git') or root
-  local dir = root
-  while dir do
-    local file = dir .. '/' .. name
-    if vim.fn.filereadable(file) == 1 then
-      return file
-    end
-    if dir == repo then
-      break
-    end
-    dir = vim.fs.dirname(dir)
-  end
 end
 
 return M

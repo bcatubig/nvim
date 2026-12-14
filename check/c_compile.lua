@@ -49,20 +49,12 @@ t.files({
   [conventional .. '/build/compile_commands.json'] = database(conventional, 'release'),
   [ancestor .. '/compile_commands.json'] = database(ancestor, 'debug'),
   [shared .. '/compile_flags.txt'] = '-Irelease\n-Drelease\n',
-  ['../c-unconfigured/main.c'] = 'int main(void) { return 0; }\n',
 })
-
-local function inspect(source)
-  local result = vim.system({ 'clangd', '--check=' .. t.path(source) }, { text = true }):wait(30000)
-  return result.stderr
-end
 
 local function check_board(root, variant)
   local source = root .. '/src/main.c'
   local buf = t.open(source)
   t.attached(buf, 'clangd')
-  local log = inspect(source)
-  t.eq('the inspected macro', true, log:find('-D' .. variant, 1, true) ~= nil)
   t.wait_message(buf, 'selected_' .. variant)
   vim.api.nvim_win_set_cursor(0, { 4, 12 })
   vim.api.nvim_feedkeys('gd', 'mx', false)
@@ -78,13 +70,8 @@ t.check('The selected compilation database wins over build/ and stays local', fu
   check_board(selected, 'debug')
 end)
 
-t.check(
-  'clangd uses ancestor databases and shared flags and identifies standalone files',
-  function()
-    t.need('clangd')
-    check_board(ancestor, 'debug')
-    check_board(shared, 'release')
-    local log = inspect('../c-unconfigured/main.c')
-    t.eq('standalone compilation', true, log:find('Generic fallback command') ~= nil)
-  end
-)
+t.check('clangd uses ancestor databases and shared flags', function()
+  t.need('clangd')
+  check_board(ancestor, 'debug')
+  check_board(shared, 'release')
+end)

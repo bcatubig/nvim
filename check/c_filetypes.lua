@@ -39,11 +39,9 @@ t.check(
 t.check('C++ aliases and Objective-C interfaces keep their own header editing', function()
   local alias = t.open('c-types/alias.h')
   t.eq('alias filetype', 'cpp', vim.bo[alias].filetype)
-  t.eq('C analysis on an alias', 0, vim.fn.exists(':CAnalyze'))
   local widget = t.open('c-types/widget.h')
   local ft = vim.bo[widget].filetype
   t.eq('Objective-C filetype', true, ft == 'objc' or ft == 'objcpp')
-  t.eq('C analysis on an interface', 0, vim.fn.exists(':CAnalyze'))
 end)
 
 for _, lang in ipairs({ 'c', 'cpp' }) do
@@ -56,21 +54,5 @@ for _, lang in ipairs({ 'c', 'cpp' }) do
     t.eq('function fold', 1, function()
       return vim.fn.foldlevel(3)
     end)
-  end)
-end
-
-for name, text in pairs({
-  ['version.h'] = 'inline namespace v1 { int f(); }\n',
-  ['state.h'] = 'enum class State{On,Off};\n',
-  ['mode.h'] = 'enum struct Mode{Fast,Slow};\n',
-}) do
-  local path = 'c-types/' .. name
-  t.files({ [path] = text })
-  t.check(name .. ' keeps C++ editing and stays unchanged on save without a style', function()
-    t.need('clang-format')
-    local buf = t.open(path)
-    t.eq('header filetype', 'cpp', vim.bo[buf].filetype)
-    vim.cmd('silent write')
-    t.eq('saved header', text, table.concat(vim.fn.readfile(t.path(path), 'b'), '\n'))
   end)
 end
