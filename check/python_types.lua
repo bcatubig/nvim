@@ -40,21 +40,6 @@ local function type_errors(buf)
     :totable()
 end
 
--- The text of the inlay hints that are shown in a buffer. Neovim adds them to
--- the lines it draws, so the screen is drawn first.
-local function hints_shown(buf)
-  vim.cmd.redraw()
-  local shown = {}
-  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
-    for _, chunk in ipairs(mark[4].virt_text or {}) do
-      if chunk[2] == 'LspInlayHint' then
-        shown[#shown + 1] = chunk[1]
-      end
-    end
-  end
-  return shown
-end
-
 -- Types the key that turns inlay hints on and off, and returns what Neovim
 -- says in answer.
 local function press_hint_key()
@@ -91,18 +76,18 @@ t.check('The inlay hint key shows the hints of every buffer and hides them again
   t.cleanup(function()
     vim.lsp.inlay_hint.enable(false)
   end)
-  t.eq('the hints before the key is typed', {}, hints_shown(buf))
+  t.eq('the hints before the key is typed', {}, t.inlay_hints(buf))
 
   -- Typed in another file: the key is for the whole session.
   t.open('python_types/typed.py')
   t.eq('what the key says', '  inlayhint', press_hint_key())
   t.open('python_types/hints.py')
   t.wait('inlay hints to be shown', function()
-    return #hints_shown(buf) > 0
+    return #t.inlay_hints(buf) > 0
   end)
 
   t.eq('what the key says the second time', 'noinlayhint', press_hint_key())
   t.eq('the hints after the key is typed again', {}, function()
-    return hints_shown(buf)
+    return t.inlay_hints(buf)
   end)
 end)

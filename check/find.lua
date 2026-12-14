@@ -128,7 +128,7 @@ end
 -- Presses <Esc> when the check ends.
 local function escape_at_end()
   t.cleanup(function()
-    vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'mx', false)
+    t.keys('<Esc>')
   end)
 end
 
@@ -137,7 +137,7 @@ end
 -- list that the keys left open.
 local function type_keys(keys)
   escape_at_end()
-  vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+  t.keys(keys)
 end
 
 -- Types keys that ask the language server for what to list. Such a list opens
@@ -542,13 +542,13 @@ t.check('In a buffer with a language server, gr replaces with the register', fun
   t.eq(
     'the text after replacing inside two pairs of quotes',
     { 'local one = "blue"', 'local two = "blue"', 'local three = "blue"' },
-    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    t.lines(buf)
   )
   type_keys('ggyyGgrr')
   t.eq(
     'the text after replacing the last line',
     { 'local one = "blue"', 'local two = "blue"', 'local one = "blue"' },
-    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    t.lines(buf)
   )
 end)
 

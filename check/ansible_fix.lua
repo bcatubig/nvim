@@ -168,14 +168,10 @@ local function open(name)
   return t.open(playbook(name))
 end
 
-local function lines(buf)
-  return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-end
-
 -- Fails unless a buffer comes to show these lines.
 local function must_show(buf, expected)
   t.eq('the text of the buffer', expected, function()
-    return lines(buf)
+    return t.lines(buf)
   end)
 end
 
@@ -319,11 +315,11 @@ end
 -- and leaves the file as it was.
 local function must_refuse(file, why)
   local buf = open_without_server(file)
-  local before = lines(buf)
+  local before = t.lines(buf)
   must_say_after_format_key('Formatter failed')
   local what = ('whether `%s` is in what :ConformInfo shows:\n%s'):format(why, formatter_log())
   t.eq(what, true, formatter_log():find(why, 1, true) ~= nil)
-  t.eq('the text of the buffer', before, lines(buf))
+  t.eq('the text of the buffer', before, t.lines(buf))
   t.eq('the text of the file', before, vim.fn.readfile(t.path(file)))
   t.eq('the copies beside the file', {}, left_beside(file))
 end
@@ -332,20 +328,20 @@ t.check('In other YAML and in Lua the format key does not run ansible-lint', fun
   -- Both files are in a project that has a linter to run.
   for _, path in ipairs({ '../fix/packages.yml', '../fix/packages.lua' }) do
     local buf = t.open(path)
-    local before = lines(buf)
+    local before = t.lines(buf)
     t.eq('the format key in ' .. path, 'the one every buffer has', format_key())
     must_not_fix(path)
-    t.eq('the text of ' .. path, before, lines(buf))
+    t.eq('the text of ' .. path, before, t.lines(buf))
   end
 end)
 
 t.check('A buffer that is made plain YAML gets the format key back', function()
   local buf = open('keys')
-  local before = lines(buf)
+  local before = t.lines(buf)
   vim.bo[buf].filetype = 'yaml'
   t.eq('the format key as plain YAML', 'the one every buffer has', format_key())
   must_not_fix(playbook('keys'))
-  t.eq('the text of the buffer as plain YAML', before, lines(buf))
+  t.eq('the text of the buffer as plain YAML', before, t.lines(buf))
 
   -- Made Ansible again, the buffer has the key that fixes its file.
   vim.bo[buf].filetype = 'yaml.ansible'
@@ -376,7 +372,7 @@ t.check('One undo after the format key brings back the text from before the key'
   type_valkey(buf)
   -- Prettier would collapse these spaces on an ordinary save.
   vim.api.nvim_buf_set_lines(buf, 2, 3, false, { '  hosts:     cache' })
-  local before = lines(buf)
+  local before = t.lines(buf)
   press_format_key()
   local expected = vim.deepcopy(fixed_valkey)
   expected[3] = before[3]
@@ -385,11 +381,11 @@ t.check('One undo after the format key brings back the text from before the key'
   vim.cmd('silent undo')
   -- With what was typed before the key and not saved then: the undo takes
   -- back the linter's changes and no more.
-  t.eq('the text of the buffer after one undo', before, lines(buf))
+  t.eq('the text of the buffer after one undo', before, t.lines(buf))
   t.eq('whether the buffer has unsaved changes after it', true, vim.bo[buf].modified)
   if vim.fn.executable('prettier') == 1 then
     vim.cmd('silent write')
-    t.eq('spacing after an ordinary save', '  hosts: cache', lines(buf)[3])
+    t.eq('spacing after an ordinary save', '  hosts: cache', t.lines(buf)[3])
   end
 end)
 
@@ -434,10 +430,10 @@ end)
 
 t.check('The format key does not hold up the editor while ansible-lint runs', function()
   local buf = open('waiting')
-  local before = lines(buf)
+  local before = t.lines(buf)
   press_format_key()
   -- The key has been dealt with, and the next one could be typed.
-  t.eq('the text of the buffer before the linter is done', before, lines(buf))
+  t.eq('the text of the buffer before the linter is done', before, t.lines(buf))
   must_show(buf, fixed)
 end)
 
@@ -448,12 +444,12 @@ t.check('What is typed while ansible-lint runs is kept, and the fix is dropped',
   press_format_key()
   -- Typed before Neovim has had the time to hear from the linter.
   type_valkey(buf)
-  local typed = lines(buf)
+  local typed = t.lines(buf)
 
   -- The fix was made for a text that the buffer no longer has, and the key
   -- is there to be typed again.
   fix_ended(playbook('typing'), runs)
-  t.eq('the text of the buffer', typed, lines(buf))
+  t.eq('the text of the buffer', typed, t.lines(buf))
   t.eq('the text of the file', before_fix, vim.fn.readfile(t.path(playbook('typing'))))
   t.eq('the notifications since the key', {}, said())
 end)
@@ -479,7 +475,7 @@ end)
 
 t.check('The format key typed twice is still undone with one undo', function()
   local buf = open('twice')
-  local before = lines(buf)
+  local before = t.lines(buf)
   press_format_key()
   press_format_key()
   must_show(buf, fixed)
@@ -490,7 +486,7 @@ t.check('The format key typed twice is still undone with one undo', function()
   t.idle()
 
   vim.cmd('silent undo')
-  t.eq('the text of the buffer after one undo', before, lines(buf))
+  t.eq('the text of the buffer after one undo', before, t.lines(buf))
 end)
 
 -- conform says that a formatter failed, and no more: what the formatter
@@ -528,11 +524,11 @@ t.check('Without ansible-lint the format key says so and leaves the file alone',
   -- been opened.
   t.idle()
   type_valkey(buf)
-  local before = lines(buf)
+  local before = t.lines(buf)
 
   must_say_after_format_key('ansible-lint')
   -- Nothing is saved when nothing can be fixed.
-  t.eq('the text of the buffer', before, lines(buf))
+  t.eq('the text of the buffer', before, t.lines(buf))
   t.eq('whether the buffer has unsaved changes', true, vim.bo[buf].modified)
   t.eq('the text of the file', before_fix, vim.fn.readfile(t.path('../fix-none/site.yml')))
 end)
@@ -597,13 +593,13 @@ t.check('Saving an Ansible file changes nothing in it', function()
   -- A change, so that there is something to save. The linter could fix the
   -- line above it.
   type_valkey(buf)
-  local typed = lines(buf)
+  local typed = t.lines(buf)
   save_and_outwait_linter(buf, function()
     vim.cmd('silent write')
   end)
   t.idle()
 
-  t.eq('the text of the buffer', typed, lines(buf))
+  t.eq('the text of the buffer', typed, t.lines(buf))
   t.eq('the text of the file', typed, vim.fn.readfile(t.path(playbook('saved'))))
   t.eq('whether the buffer has unsaved changes', false, vim.bo[buf].modified)
   for _, run in ipairs(fix_runs()) do
@@ -633,7 +629,7 @@ t.check('What ansible-lint could not fix is shown in the file afterwards', funct
   -- The one that was fixed is gone, and the other is still there. The file
   -- need not be saved for that.
   t.eq('the findings after the key', { 'line 8: package-latest' }, findings)
-  t.eq('the line that was fixed', '      ansible.builtin.package:', lines(buf)[6])
+  t.eq('the line that was fixed', '      ansible.builtin.package:', t.lines(buf)[6])
   t.eq('whether the buffer has unsaved changes', true, vim.bo[buf].modified)
 end)
 
@@ -650,7 +646,7 @@ t.check('ansible-lint itself names a module in full, and one undo takes that bac
   local buf = t.open('../fix-real/site.yml')
   local said = fix_notifications()
   type_valkey(buf)
-  local before = lines(buf)
+  local before = t.lines(buf)
   press_format_key()
   must_show(buf, fixed_valkey)
   t.eq('the text of the file', before_fix, vim.fn.readfile(t.path('../fix-real/site.yml')))
@@ -659,7 +655,7 @@ t.check('ansible-lint itself names a module in full, and one undo takes that bac
   t.eq('the copies beside the playbook', {}, left_beside('../fix-real/site.yml'))
 
   vim.cmd('silent undo')
-  t.eq('the text of the buffer after one undo', before, lines(buf))
+  t.eq('the text of the buffer after one undo', before, t.lines(buf))
   -- The linter's cache is where it was told to keep it.
   t.eq(
     'whether the linter kept its cache in the folder of this run',

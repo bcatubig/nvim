@@ -10,26 +10,6 @@ local function text(lines)
   return table.concat(lines, '\n') .. '\n'
 end
 
-local function lines(buf)
-  return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-end
-
--- Saves the current buffer. Fails unless the buffer and its file then both
--- have these lines.
-local function save_gives(expected)
-  local buf = vim.api.nvim_get_current_buf()
-  vim.cmd('silent write')
-  t.eq('the text of the buffer', expected, function()
-    return lines(buf)
-  end)
-  t.eq('the text of the file', expected, vim.fn.readfile(vim.api.nvim_buf_get_name(buf)))
-end
-
--- Types <leader>cf in the buffer that is shown.
-local function press_format_key()
-  vim.api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
-end
-
 local untidy_yaml = { 'name:   check', 'items:', '    - one', '    -   two' }
 local tidy_yaml = { 'name: check', 'items:', '  - one', '  - two' }
 
@@ -136,7 +116,7 @@ for _, case in ipairs(formatted) do
     end
     local buf = t.open(file)
     t.eq('the filetype', filetype, vim.bo[buf].filetype)
-    save_gives(tidy)
+    t.save_gives(tidy)
   end)
 end
 
@@ -145,9 +125,9 @@ t.files({ ['format/unsaved.yaml'] = text(untidy_yaml) })
 t.needs('prettier')
 t.check('The format key formats a YAML buffer and leaves its file alone', function()
   local buf = t.open('format/unsaved.yaml')
-  press_format_key()
+  t.keys('<leader>cf')
   t.eq('the text of the buffer', tidy_yaml, function()
-    return lines(buf)
+    return t.lines(buf)
   end)
   t.eq('the text of the file', untidy_yaml, vim.fn.readfile(t.path('format/unsaved.yaml')))
 end)
@@ -163,7 +143,7 @@ t.files({
 
 t.check('A project with a prettier of its own in node_modules gets that one', function()
   t.open('../format-own-prettier/untidy.yaml')
-  save_gives(tidy_yaml)
+  t.save_gives(tidy_yaml)
   local started = t.path('../format-own-prettier/node_modules/.bin/prettier.started')
   t.eq("whether the project's own prettier was started", true, vim.uv.fs_stat(started) ~= nil)
 end)
@@ -177,7 +157,7 @@ t.check('Without prettier a JSON file is saved as it is, and Neovim says so once
   t.set(vim.env, 'PATH', t.path_without('prettier'))
   t.open('format/missing.json')
   local said = t.notified()
-  save_gives({ '{"name":"check"}' })
+  t.save_gives({ '{"name":"check"}' })
   t.idle()
   t.eq(
     'the notifications since the file was saved',
@@ -185,7 +165,7 @@ t.check('Without prettier a JSON file is saved as it is, and Neovim says so once
     said()
   )
 
-  save_gives({ '{"name":"check"}' })
+  t.save_gives({ '{"name":"check"}' })
   t.idle()
   t.eq('the number of notifications after a second save', 1, #said())
 end)
@@ -198,11 +178,6 @@ local function press_switch()
     vim.g.disable_autoformat = nil
   end)
   return vim.api.nvim_exec2('normal \\f', { output = true }).output
-end
-
--- What the statusline of the current window shows.
-local function statusline()
-  return vim.api.nvim_eval_statusline(vim.wo.statusline, {}).str
 end
 
 local unsorted = { 'import sys', 'import os', '', 'print(os.name,sys.argv)' }
@@ -224,9 +199,9 @@ t.needs('prettier')
 t.check('With formatting on save turned off, the format key still formats', function()
   local buf = t.open('format/switched-key.yaml')
   press_switch()
-  press_format_key()
+  t.keys('<leader>cf')
   t.eq('the text of the buffer', tidy_yaml, function()
-    return lines(buf)
+    return t.lines(buf)
   end)
 end)
 
@@ -240,7 +215,7 @@ t.check(
       return ruff:supports_method('textDocument/formatting', buf)
     end)
     press_switch()
-    save_gives(unsorted)
+    t.save_gives(unsorted)
   end
 )
 
@@ -248,16 +223,16 @@ t.needs('prettier')
 t.check('Formatting on save that is turned on again formats', function()
   t.open('format/switched-twice.yaml')
   press_switch()
-  save_gives(untidy_yaml)
+  t.save_gives(untidy_yaml)
   press_switch()
-  save_gives(tidy_yaml)
+  t.save_gives(tidy_yaml)
 end)
 
 t.needs()
 t.check('The statusline says so while formatting on save is turned off', function()
   t.open('format/switched-statusline.yaml')
   local function marked()
-    return statusline():find('noautoformat', 1, true) ~= nil
+    return t.statusline():find('noautoformat', 1, true) ~= nil
   end
   t.eq('whether the statusline has the mark at first', false, marked())
   press_switch()
@@ -308,7 +283,7 @@ t.needs('prettier')
 t.check('Saving an Ansible file that is not formatted formats it', function()
   local buf = t.open('ansible/playbooks/untidy.yml')
   t.eq('the filetype', 'yaml.ansible', vim.bo[buf].filetype)
-  save_gives(tidy_playbook)
+  t.save_gives(tidy_playbook)
 end)
 
 t.needs('prettier', 'ansible-lint')
@@ -319,9 +294,9 @@ t.check('ansible-lint leaves an Ansible file as prettier formatted it', function
   local path = '../format-ansible/site.yml'
   local buf = t.open(path)
   local said = t.notified()
-  save_gives(tidy_playbook)
+  t.save_gives(tidy_playbook)
 
-  press_format_key()
+  t.keys('<leader>cf')
   t.wait('the linter to have been started', function()
     return vim.uv.fs_stat(t.path('../format-ansible-home')) ~= nil
   end)
@@ -330,7 +305,7 @@ t.check('ansible-lint leaves an Ansible file as prettier formatted it', function
       or vim.system({ 'pgrep', '-f', t.path(path) }):wait().code ~= 0
   end)
   t.idle()
-  t.eq('the text of the buffer', tidy_playbook, lines(buf))
+  t.eq('the text of the buffer', tidy_playbook, t.lines(buf))
   t.eq('the text of the file', tidy_playbook, vim.fn.readfile(t.path(path)))
   t.eq('the notifications since the file was opened', {}, said())
 end)

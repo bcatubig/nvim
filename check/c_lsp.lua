@@ -51,15 +51,9 @@ t.check('The hint toggle shows and hides C parameter names', function()
     vim.lsp.inlay_hint.enable(false)
   end)
   local function width_shown()
-    vim.cmd.redraw()
-    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
-      for _, chunk in ipairs(mark[4].virt_text or {}) do
-        if chunk[2] == 'LspInlayHint' and chunk[1]:find('width') then
-          return true
-        end
-      end
-    end
-    return false
+    return vim.iter(t.inlay_hints(buf)):any(function(hint)
+      return hint:find('width') ~= nil
+    end)
   end
   vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true })
   t.eq('width hint shown', true, width_shown)

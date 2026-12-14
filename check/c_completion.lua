@@ -76,7 +76,7 @@ t.check('C completion marks a missing header and inserts it once, only on accept
   local buf = open('../c-iwyu')
   local label = complete('<C-e>')
   t.eq('label', '•sensor_count', label)
-  t.eq('cancelled', source, api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('cancelled', source, t.lines(buf))
 
   complete('<C-y>')
   local expected = {
@@ -86,18 +86,14 @@ t.check('C completion marks a missing header and inserts it once, only on accept
     '    return sensor_count;',
     '}',
   }
-  t.eq('accepted', expected, api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('accepted', expected, t.lines(buf))
   api.nvim_buf_set_lines(buf, 3, 4, false, { source[3] })
   t.eq('included label', ' sensor_count', complete('<C-y>'))
-  t.eq('included once', expected, api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('included once', expected, t.lines(buf))
 end)
 
 t.check('C completion respects a project that disables header insertion', function()
   local buf = open('../c-no-insert')
   t.eq('no indicator', ' sensor_count', complete('<C-y>'))
-  t.eq(
-    'no include',
-    { source[1], source[2], '    return sensor_count;', source[4] },
-    api.nvim_buf_get_lines(buf, 0, -1, false)
-  )
+  t.eq('no include', { source[1], source[2], '    return sensor_count;', source[4] }, t.lines(buf))
 end)

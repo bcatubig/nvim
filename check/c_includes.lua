@@ -21,17 +21,17 @@ local function apply(buf, code, fix)
     return t.diagnostic(buf, code)
   end)
   vim.api.nvim_win_set_cursor(0, { d.lnum + 1, d.col })
-  vim.api.nvim_feedkeys(vim.keycode('<leader>ca'), 'mx', false)
+  t.keys('<leader>ca')
   t.cleanup(function()
     if vim.bo.filetype == 'TelescopePrompt' then
-      vim.api.nvim_feedkeys(vim.keycode('<Esc><Esc>'), 'mx', false)
+      t.keys('<Esc><Esc>')
     end
   end)
   t.wait(code .. ' code actions', function()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
       local results = vim.api.nvim_win_get_buf(win)
       if vim.bo[results].filetype == 'TelescopeResults' then
-        local rows = vim.api.nvim_buf_get_lines(results, 0, -1, false)
+        local rows = t.lines(results)
         for _, row in ipairs(rows) do
           if vim.startswith(row, '> ') and row:find(fix, 1, true) then
             return true
@@ -40,7 +40,7 @@ local function apply(buf, code, fix)
       end
     end
   end)
-  vim.api.nvim_feedkeys(vim.keycode('<CR>'), 'mx', false)
+  t.keys('<CR>')
   t.eq('cleared ' .. code, nil, function()
     return t.diagnostic(buf, code)
   end)

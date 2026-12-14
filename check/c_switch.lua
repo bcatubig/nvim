@@ -13,7 +13,7 @@ t.files({
 
 local function switch()
   t.eq('buffer-local header key', 1, vim.fn.maparg('<leader>ch', 'n', false, true).buffer)
-  vim.api.nvim_feedkeys(' ch', 'mx', false)
+  t.keys('<leader>ch')
 end
 
 t.needs('clangd')

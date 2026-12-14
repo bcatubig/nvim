@@ -44,10 +44,6 @@ t.files({
   ['web/site/nested/style.css'] = '.box { @apply flex; }\n@bad {}\n',
 })
 
-local function keys(text)
-  api.nvim_feedkeys(vim.keycode(text), 'mx', false)
-end
-
 local function edit(path)
   local buf = t.open('web/' .. path)
   t.cleanup(function()
@@ -69,31 +65,27 @@ t.check('HTML and its Jinja template highlight embedded styles and scripts', fun
     t.must_highlight(buf, 'css', { 'color' })
     t.must_highlight(buf, 'javascript', { 'return' })
     api.nvim_win_set_cursor(0, { 3, 30 })
-    keys('yix')
+    t.keys('yix')
     t.eq('the script block', ' return 42 ', vim.fn.getreg('"'))
   end
   t.eq('template type', 'jinja', vim.bo.filetype)
   t.eq('tag automation in a template', '', vim.fn.maparg('>', 'i'))
   vim.cmd('silent write')
-  t.eq(
-    'unchanged template',
-    vim.split(page .. '<p>{{ title }}</p>', '\n'),
-    api.nvim_buf_get_lines(0, 0, -1, false)
-  )
+  t.eq('unchanged template', vim.split(page .. '<p>{{ title }}</p>', '\n'), t.lines())
   t.must_highlight(edit('theme.css.j2'), 'css', { 'color' })
 end)
 
 t.check('Closing, renaming and void HTML tags work together', function()
   t.parsers('html')
   edit('tags.html')
-  keys('i<section><Esc>')
+  t.keys('i<section><Esc>')
   t.eq('the closing tag', '<section></section>', api.nvim_get_current_line())
-  keys('0lciwmain<Esc>')
+  t.keys('0lciwmain<Esc>')
   t.eq('renamed tags', '<main></main>', api.nvim_get_current_line())
-  keys('o<img><Esc>')
+  t.keys('o<img><Esc>')
   t.eq('void element', '<img>', vim.trim(api.nvim_get_current_line()))
   api.nvim_set_current_line('<article>')
-  keys('A</<Esc>')
+  t.keys('A</<Esc>')
   t.eq('closing on slash', '<article></article>', vim.trim(api.nvim_get_current_line()))
 end)
 
@@ -101,13 +93,13 @@ t.check('Block edits leave the surrounding element or function intact', function
   t.parsers('tsx', 'typescript', 'html')
   edit('nested.tsx')
   vim.fn.search('Button')
-  keys('dix')
+  t.keys('dix')
   t.eq(
     'no content to delete',
     'const V = () => <main>Before<Button />After</main>',
     api.nvim_get_current_line()
   )
-  keys('dax')
+  t.keys('dax')
   t.eq(
     'only the component',
     'const V = () => <main>BeforeAfter</main>',
@@ -116,7 +108,7 @@ t.check('Block edits leave the surrounding element or function intact', function
   vim.cmd('edit!')
   edit('object.ts')
   vim.fn.search('name')
-  keys('dix')
+  t.keys('dix')
   t.eq(
     'only the type members',
     'function f() { type Person = {}; return 1 }',
@@ -125,12 +117,12 @@ t.check('Block edits leave the surrounding element or function intact', function
   vim.cmd('edit!')
   edit('list.html')
   vim.fn.search('First')
-  keys('dix')
+  t.keys('dix')
   t.eq('implicit end tag', '<ul><li><li>Second</ul>', api.nvim_get_current_line())
   vim.cmd('edit!')
   edit('void.html')
   vim.fn.search('img')
-  keys('dax')
+  t.keys('dax')
   t.eq('only the void element', '<p>BeforeAfter</p>', api.nvim_get_current_line())
 end)
 
@@ -214,14 +206,14 @@ t.check('JSX uses className and TSX recognizes components', function()
   t.eq('JSX expansion', '<div className="box"></div>', api.nvim_get_current_line())
   MiniSnippets.session.stop()
   vim.cmd('edit!')
-  keys('iconst C = () => <Card><Esc>')
+  t.keys('iconst C = () => <Card><Esc>')
   t.eq('closing tag', 'const C = () => <Card></Card>', api.nvim_get_current_line())
-  keys('0f<lciwPanel<Esc>')
+  t.keys('0f<lciwPanel<Esc>')
   t.eq('renamed tags', 'const C = () => <Panel></Panel>', api.nvim_get_current_line())
   vim.cmd('edit!')
   local buf = edit('component.tsx')
   t.must_highlight(buf, 'tsx', { 'const' })
-  keys('o<Button /><Esc>')
+  t.keys('o<Button /><Esc>')
   t.eq('self-closing component', '<Button />', vim.trim(api.nvim_get_current_line()))
 end)
 

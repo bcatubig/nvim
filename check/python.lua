@@ -54,10 +54,10 @@ end)
 
 t.check('The format key formats a Python buffer and leaves its file alone', function()
   local buf = open_to_format('python/unsaved.py')
-  vim.api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  t.keys('<leader>cf')
 
   t.eq('the text of the buffer', { tidied }, function()
-    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    return t.lines(buf)
   end)
   t.eq('the text of the file', { untidy }, vim.fn.readfile(t.path('python/unsaved.py')))
 end)
@@ -86,17 +86,6 @@ local function text(lines)
   return table.concat(lines, '\n') .. '\n'
 end
 
--- Saves the current buffer. Fails unless the buffer and its file then both
--- have these lines.
-local function save_gives(lines)
-  local buf = vim.api.nvim_get_current_buf()
-  vim.cmd('silent write')
-  t.eq('the text of the buffer', lines, function()
-    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  end)
-  t.eq('the text of the file', lines, vim.fn.readfile(vim.api.nvim_buf_get_name(buf)))
-end
-
 -- The codes of what ruff reports in a buffer, in order.
 local function reported(buf)
   local codes = {}
@@ -122,18 +111,18 @@ t.files({
 
 t.check('Saving a Python file sorts its imports and formats it', function()
   open_to_format('python/unsorted.py')
-  save_gives(sorted)
+  t.save_gives(sorted)
 end)
 
 t.check('Saving a Python script with no .py in its name sorts its imports too', function()
   open_to_format('python/script')
-  save_gives({ '#!/usr/bin/env python3', unpack(sorted) })
+  t.save_gives({ '#!/usr/bin/env python3', unpack(sorted) })
 end)
 
 t.check('Saving a Python file that ruff is not attached to saves it as it is', function()
   local buf = t.open('python/detached.py')
   vim.lsp.buf_detach_client(buf, t.attached(buf, 'ruff').id)
-  save_gives(unsorted)
+  t.save_gives(unsorted)
 end)
 
 -- A fourth project. Its ruff settings name the rules to go by, and the rule
@@ -154,7 +143,7 @@ t.check('Saving sorts the imports where the rules of a project leave their order
     return #reported(buf) > 0
   end)
   t.eq('what ruff reports', { 'F401' }, reported(buf))
-  save_gives(sorted_with_unused)
+  t.save_gives(sorted_with_unused)
 end)
 
 -- Two things that ruff offers to fix: an import that is not used (`F401`),
@@ -174,5 +163,5 @@ t.check('Saving a Python file makes none of the fixes that ruff offers', functio
     local codes = reported(buf)
     return vim.list_contains(codes, 'F401') and vim.list_contains(codes, 'F541')
   end)
-  save_gives(unfixed)
+  t.save_gives(unfixed)
 end)

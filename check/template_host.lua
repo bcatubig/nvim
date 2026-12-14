@@ -61,7 +61,7 @@ end
 -- that gives it and its name: `properties.string`.
 local function highlights(buf, text)
   local row, col
-  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+  for i, line in ipairs(t.lines(buf)) do
     col = line:find(text, 1, true)
     if col then
       row = i
@@ -247,7 +247,7 @@ end
 -- does not go the same way for the two, and it is the second that is seen.
 local function all_highlights(buf, whole)
   local parser = assert(vim.treesitter.get_parser(buf))
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local lines = t.lines(buf)
   parser:invalidate(true)
   parser:parse(whole or { 0, #lines })
 

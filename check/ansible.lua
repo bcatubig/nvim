@@ -187,7 +187,7 @@ local function yaml_behaviour(path, filetype)
   vim.cmd('normal gcc')
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
   vim.cmd('normal oport: 8443')
-  seen.lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  seen.lines = t.lines(buf)
   vim.cmd('silent edit!')
   return seen
 end

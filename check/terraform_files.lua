@@ -57,7 +57,7 @@ t.check('Terraform file handling is local to the file and protects values on dis
       t.eq(name .. ' in buffer list', false, bo.buflisted)
       t.eq(name .. ' autoformat', true, vim.b[buf].disable_autoformat)
       local messages = t.notified()
-      api.nvim_feedkeys(vim.keycode('<leader>Sw'), 'mx', false)
+      t.keys('<leader>Sw')
       t.wait('session save blocked', function()
         return vim.inspect(messages()):find('Close Terraform secrets', 1, true)
       end)

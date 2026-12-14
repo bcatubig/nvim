@@ -7,13 +7,6 @@ t.files({
 
 t.needs('stylua')
 t.check('Saving an unformatted Lua file formats it', function()
-  local buf = t.open('lua/untidy.lua')
-  t.attached(buf, 'stylua')
-  vim.cmd('silent write')
-
-  local formatted = { 'local answer = { 1, 2 }', 'return answer' }
-  t.eq('the text of the buffer', formatted, function()
-    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  end)
-  t.eq('the text of the file', formatted, vim.fn.readfile(t.path('lua/untidy.lua')))
+  t.attached(t.open('lua/untidy.lua'), 'stylua')
+  t.save_gives({ 'local answer = { 1, 2 }', 'return answer' })
 end)

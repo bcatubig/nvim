@@ -64,6 +64,17 @@
 -- Waiting never sleeps for a fixed time: it ends as soon as the awaited thing
 -- is there, and fails the check when it is not there after 30 seconds.
 --
+-- Typing, and reading what is shown:
+--
+--   t.keys(keys)          Types keys as a person would, mappings included,
+--                         and returns once Neovim has dealt with them:
+--                         `<leader>cf`, `ggdd`, `<Esc>`.
+--   t.lines(buf)          The lines of a buffer, or of the current one.
+--   t.save_gives(lines)   Saves the current buffer. Fails unless the buffer
+--                         and its file then both have these lines.
+--   t.statusline()        What the statusline of the current window shows.
+--   t.inlay_hints(buf)    The text of each inlay hint shown in a buffer.
+--
 -- Highlighting. The config builds missing parsers in the background, and on
 -- a new machine only after Mason has installed the tool that builds them. A
 -- file that is opened before its parser is there is not highlighted by it
@@ -201,6 +212,42 @@ local function run_checks(root)
     return t.wait(what, function()
       return vim.lsp.get_clients({ bufnr = buf, name = name })[1]
     end)
+  end
+
+  function t.keys(keys)
+    vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+  end
+
+  function t.lines(buf)
+    return vim.api.nvim_buf_get_lines(buf or 0, 0, -1, false)
+  end
+
+  function t.save_gives(lines)
+    local buf = vim.api.nvim_get_current_buf()
+    vim.cmd('silent write')
+    t.eq('the text of the buffer', lines, function()
+      return t.lines(buf)
+    end)
+    t.eq('the text of the file', lines, vim.fn.readfile(vim.api.nvim_buf_get_name(buf)))
+  end
+
+  function t.statusline()
+    return vim.api.nvim_eval_statusline(vim.wo.statusline, {}).str
+  end
+
+  function t.inlay_hints(buf)
+    -- Neovim adds the hints to the lines it draws, so the screen is drawn
+    -- first.
+    vim.cmd.redraw()
+    local shown = {}
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+      for _, chunk in ipairs(mark[4].virt_text or {}) do
+        if chunk[2] == 'LspInlayHint' then
+          shown[#shown + 1] = chunk[1]
+        end
+      end
+    end
+    return shown
   end
 
   function t.diagnostic(buf, code)

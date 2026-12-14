@@ -107,9 +107,9 @@ t.check('Commenting a line disables Go template actions even in HTML and YAML', 
     -- Put the cursor in the host language after its highlighting is active.
     vim.treesitter.get_parser(buf):parse(true)
     vim.api.nvim_win_set_cursor(0, { 1, 0 })
-    vim.api.nvim_feedkeys('gcc', 'mx', false)
+    t.keys('gcc')
     t.eq('the comment in ' .. name, '{{/* ' .. line .. ' */}}', vim.api.nvim_get_current_line())
-    vim.api.nvim_feedkeys('gcc', 'mx', false)
+    t.keys('gcc')
     t.eq('the restored line in ' .. name, line, vim.api.nvim_get_current_line())
   end
 end)

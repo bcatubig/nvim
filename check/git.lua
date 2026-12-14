@@ -37,11 +37,6 @@ t.files({
   }, '\n'),
 })
 
--- Types keys as a person would, mappings included.
-local function type_keys(keys)
-  vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
-end
-
 -- The text at the end of lines that is not text of the file, by line number.
 local function after_lines(buf)
   local texts = {}
@@ -69,8 +64,8 @@ t.check('A conflict is labelled, and the <leader>gc keys keep a part of it', fun
   }
   for key, text in pairs(kept) do
     vim.api.nvim_win_set_cursor(0, { 3, 0 })
-    type_keys(key)
-    t.eq('the text after ' .. key, text, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    t.keys(key)
+    t.eq('the text after ' .. key, text, t.lines(buf))
     -- The file as it is on disk again.
     vim.cmd('silent edit!')
   end
@@ -83,11 +78,11 @@ t.check('The <leader>gc keys of a file without a conflict say that there is none
   end)
   local said = t.notified()
   for _, key in ipairs({ '<leader>gcc', '<leader>gci', '<leader>gcb', '<leader>gca' }) do
-    type_keys(key)
+    t.keys(key)
   end
   local none = 'No conflict under the cursor'
   t.eq('what the four keys say', { none, none, none, none }, said)
-  t.eq('the text', { 'A file without a conflict.' }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('the text', { 'A file without a conflict.' }, t.lines(buf))
 end)
 
 t.check('A pasted conflict is labelled, and no longer once it is resolved', function()
@@ -101,7 +96,7 @@ t.check('A pasted conflict is labelled, and no longer once it is resolved', func
     return after_lines(buf)
   end)
   vim.api.nvim_win_set_cursor(0, { 3, 0 })
-  type_keys('<leader>gcc')
+  t.keys('<leader>gcc')
   vim.api.nvim_exec_autocmds('TextChanged', { buffer = buf })
   t.eq('the labels after resolving', {}, function()
     return after_lines(buf)
@@ -151,7 +146,7 @@ end
 t.check('<leader>gb shows at the end of a line who changed it last', function()
   local buf = open_poem()
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
-  type_keys('<leader>gb')
+  t.keys('<leader>gb')
   -- Between the two is how long ago it was.
   t.eq('who changed the second line, and with which commit', { 'Zork', 'Add a poem' }, function()
     return { (after_lines(buf)[2] or ''):match('^  (.-), .- · (.*)$') }
@@ -161,7 +156,7 @@ end)
 t.check('<leader>gb says of a new file in a new folder that it is not committed yet', function()
   open_poem()
   local buf = t.open('../grue/drafts/draft.txt')
-  type_keys('<leader>gb')
+  t.keys('<leader>gb')
   t.eq('what is after the line', '  Not committed yet', function()
     return after_lines(buf)[1]
   end)
@@ -170,7 +165,7 @@ end)
 t.check('<leader>gb says of a file outside a repository that it is in none', function()
   t.open('git/calm.txt')
   local said = t.notified()
-  type_keys('<leader>gb')
+  t.keys('<leader>gb')
   t.eq('what it says', { 'Not in a git repository' }, said)
 end)
 
@@ -181,7 +176,7 @@ t.check('<leader>go shows the line that git has above a changed line', function(
       vim.cmd('silent edit!')
     end)
   end)
-  type_keys('ggcwuno<Esc>')
+  t.keys('ggcwuno<Esc>')
   -- The lines that are drawn above the first line and are not text of the
   -- file. They are drawn when the screen is, and here there is no screen.
   local function above()
@@ -198,9 +193,9 @@ t.check('<leader>go shows the line that git has above a changed line', function(
     end
     return lines
   end
-  type_keys('<leader>go')
+  t.keys('<leader>go')
   t.eq('the lines above the changed line', { 'one' }, above)
-  type_keys('<leader>go')
+  t.keys('<leader>go')
   t.eq('the lines above it once the overlay is off', {}, above)
 end)
 
@@ -215,7 +210,7 @@ end)
 local function open_lazygit(keys, said)
   local file = vim.api.nvim_get_current_win()
   t.set(vim.env, 'PATH', t.path('../grue-tools') .. ':' .. vim.env.PATH)
-  type_keys(keys)
+  t.keys(keys)
   local float, terminal = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
   t.cleanup(function()
     if float ~= file and vim.api.nvim_win_is_valid(float) then
@@ -227,7 +222,7 @@ local function open_lazygit(keys, said)
   t.eq('what lazygit says', vim.list_extend(expected, said), function()
     return vim.tbl_filter(function(line)
       return line ~= ''
-    end, vim.api.nvim_buf_get_lines(terminal, 0, -1, false))
+    end, t.lines(terminal))
   end)
   return float, terminal
 end
@@ -237,7 +232,7 @@ t.check('<leader>gg opens lazygit in a float, in the repository of the file', fu
   local file = vim.api.nvim_get_current_win()
   local _, terminal = open_lazygit('<leader>gg', {})
   -- Closing the float by hand ends lazygit.
-  type_keys('<Cmd>close<CR>')
+  t.keys('<Cmd>close<CR>')
   t.eq('the window that typing goes to', file, vim.api.nvim_get_current_win)
   t.eq('whether lazygit is still running', false, function()
     return vim.api.nvim_buf_is_valid(terminal)
@@ -253,7 +248,7 @@ end)
 t.check('<leader>gb on a line that shows its blame opens lazygit on that commit', function()
   local buf = open_poem()
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
-  type_keys('<leader>gb')
+  t.keys('<leader>gb')
   t.wait('the blame of the second line', function()
     return after_lines(buf)[2]
   end)
