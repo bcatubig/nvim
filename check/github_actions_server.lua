@@ -34,6 +34,9 @@ jobs:
   ['mixed/.git/HEAD'] = 'ref: refs/heads/main\n',
   ['mixed/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
   ['mixed/.github/workflows/lint.yaml'] = 'on: push\n',
+  -- A linked worktree of the first repository, inside it: .git is a file.
+  ['actions/worktrees/next/.git'] = 'gitdir: ../../.git/worktrees/next\n',
+  ['actions/worktrees/next/.github/workflows/greet.yml'] = 'on: push\n',
 })
 
 local name = 'gh_actions_ls'
@@ -100,9 +103,15 @@ t.check("Workflows and actions share GitHub's language server within a repositor
   }) do
     t.eq('the server of ' .. path, client.id, open(path).id)
   end
-  local other = open('mixed/.github/workflows/lint.yaml')
-  t.eq('whether another repository has the same server', false, other.id == client.id)
-  t.eq('where its server was started', t.path('mixed'), other.root_dir)
+  for _, repository in ipairs({
+    { 'mixed', 'mixed/.github/workflows/lint.yaml' },
+    { 'actions/worktrees/next', 'actions/worktrees/next/.github/workflows/greet.yml' },
+  }) do
+    local root, path = unpack(repository)
+    local other = open(path)
+    t.eq('whether ' .. root .. ' has the same server', false, other.id == client.id)
+    t.eq('where the server of ' .. root .. ' was started', t.path(root), other.root_dir)
+  end
 end)
 
 -- The floating windows that show this text.
@@ -152,8 +161,10 @@ jobs:
 })
 
 t.check('A workflow has diagnostics, documentation and completion', function()
-  -- The server needs no account: it is not to ask the GitHub CLI for one.
+  -- The server needs no account: it is not to ask the GitHub CLI for one,
+  -- or the person at the keyboard.
   t.forbid_tools('gh')
+  local said = t.notified()
   local _, buf = open('actions/.github/workflows/mistaken.yml')
   t.wait_message(buf, "Unexpected value 'shel'")
   t.wait_message(buf, 'Context access might be invalid: shaa')
@@ -169,6 +180,7 @@ t.check('A workflow has diagnostics, documentation and completion', function()
     '      - run: echo "${{ github.sha }}"',
   }, { t.lines(buf)[6], t.lines(buf)[11] })
   vim.cmd('silent edit!')
+  t.eq('the notifications since the workflow was opened', {}, said())
 end)
 
 -- A composite action with two mistakes in it, outside the folders that hold
@@ -252,6 +264,22 @@ t.check('A file that becomes an action changes its language server, and back', f
     servers(buf, name, 'yamlls')
   )
   t.eq('what is left of what the server found', {}, t.diagnostics(buf, { text = 'colour' }))
+
+  -- A new name does what new text does.
+  vim.cmd.file(vim.fn.fnameescape(t.path('actions/.github/workflows/draft-server.yml')))
+  t.attached(buf, name)
+  t.eq(
+    'the servers of the workflow',
+    { gh_actions_ls = 1, yamlls = 0 },
+    servers(buf, name, 'yamlls')
+  )
+  vim.cmd.file(vim.fn.fnameescape(t.path('actions/tools/draft-server/settings.yml')))
+  t.attached(buf, 'yamlls')
+  t.eq(
+    'the servers under its last name',
+    { gh_actions_ls = 0, yamlls = 1 },
+    servers(buf, name, 'yamlls')
+  )
 end)
 
 t.files({

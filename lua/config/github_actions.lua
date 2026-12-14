@@ -1,4 +1,9 @@
 -- GitHub Actions: workflows and the metadata of actions
+--
+-- What a file is, is its filetype: `vim.bo[buf].filetype` is one of
+-- `M.filetypes` for a workflow or an action, and nothing else needs asking.
+-- A file gets it when it is opened, and again when it is saved or renamed,
+-- unless another filetype was chosen for it by hand.
 local M = {}
 
 -- The filetypes of a workflow and of the metadata of an action. Neovim
@@ -55,13 +60,18 @@ function M.filetype(path, buf)
   if path:find('/%.github/actions/') or vim.uv.fs_stat(vim.fs.joinpath(dir, '.git')) then
     return 'yaml.ghaction'
   end
-  -- Anywhere else the name is used for other things too, so the text decides.
+  -- Anywhere else the name is used for other things too, so the text decides,
+  -- and without a buffer there is no text to ask.
+  if not buf then
+    return nil
+  end
+  local is_action = is_action_text(buf)
   -- Text that decides nothing leaves the buffer what it was: an action that
   -- is saved with a mistake in it is still an action.
-  local is_action = buf and is_action_text(buf)
-  if is_action or (buf and is_action == nil and vim.bo[buf].filetype == 'yaml.ghaction') then
-    return 'yaml.ghaction'
+  if is_action == nil then
+    is_action = vim.bo[buf].filetype == 'yaml.ghaction'
   end
+  return is_action and 'yaml.ghaction' or nil
 end
 
 -- The repository that a workflow or an action belongs to, and nil for a file

@@ -184,10 +184,18 @@ t.check('Renaming a file decides again what it is', function()
   t.eq('under a name that no action has', 'yaml', rename('actions/tools/renamed/metadata.yml'))
   t.eq('as an action again', 'yaml.ghaction', rename('actions/tools/renamed/action.yaml'))
 
+  -- The format key of an Ansible file is its own, and goes with the filetype.
+  local function format_key()
+    return vim.fn.maparg('<leader>cf', 'n', false, true).desc
+  end
+  local usual = format_key()
   t.open('mixed/moved.yml')
   t.eq('the filetype of the Ansible file at first', 'yaml.ansible', vim.bo.filetype)
+  t.eq('the format key of the Ansible file', 'Fix with ansible-lint', format_key())
   t.eq('as a workflow', 'yaml.ghworkflow', rename('mixed/.github/workflows/moved.yml'))
+  t.eq('the format key of the workflow', usual, format_key())
   t.eq('as an Ansible file again', 'yaml.ansible', rename('mixed/moved.yaml'))
+  t.eq('the format key of the Ansible file again', 'Fix with ansible-lint', format_key())
 end)
 
 t.files({
