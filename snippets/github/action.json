@@ -12,6 +12,30 @@
     ],
     "description": "Action made of steps"
   },
+  "JavaScript action": {
+    "prefix": "javascript",
+    "body": [
+      "name: ${1:Name}",
+      "description: ${2:Description}",
+      "",
+      "runs:",
+      "  using: ${3:node<version>}",
+      "  main: ${4:dist/index.js}"
+    ],
+    "description": "Action that runs a script with Node"
+  },
+  "Docker action": {
+    "prefix": "docker",
+    "body": [
+      "name: ${1:Name}",
+      "description: ${2:Description}",
+      "",
+      "runs:",
+      "  using: docker",
+      "  image: ${3:Dockerfile}"
+    ],
+    "description": "Action that runs in a container"
+  },
   "Input": {
     "prefix": "input",
     "body": [

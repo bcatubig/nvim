@@ -562,6 +562,46 @@ t.check('A composite action is put together from its snippets', function()
   nothing_wrong(buf)
 end)
 
+t.check('A Docker action starts from its outline', function()
+  local buf = t.open('snippets/actions/.github/actions/docker/action.yml')
+  put('idocker')
+  t.eq('the action', {
+    'name: Name',
+    'description: Description',
+    '',
+    'runs:',
+    '  using: docker',
+    '  image: Dockerfile',
+  }, t.lines())
+  nothing_wrong(buf)
+end)
+
+t.check('A JavaScript action starts from an outline that leaves the version of Node open', function()
+  t.cleanup(MiniSnippets.session.stop)
+  local buf = t.open('snippets/actions/.github/actions/javascript/action.yml')
+  t.keys('ijavascript<C-j>')
+  t.idle()
+  t.eq('the action', {
+    'name: Name',
+    'description: Description',
+    '',
+    'runs:',
+    '  using: node<version>',
+    '  main: dist/index.js',
+  }, t.lines())
+  -- The version is a field, the third one.
+  for _ = 1, 2 do
+    t.keys('i<C-l>')
+    t.idle()
+  end
+  t.keys('inode20')
+  -- Feedkeys returns before Neovim would announce the edit and clear the field.
+  vim.cmd.doautocmd('TextChanged')
+  MiniSnippets.session.stop()
+  t.eq('the version that was typed', '  using: node20', vim.fn.getline(5))
+  nothing_wrong(buf)
+end)
+
 t.needs('lua-language-server')
 
 t.check('The completion menu lists snippets below everything else that matches', function()
