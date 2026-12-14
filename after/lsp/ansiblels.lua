@@ -1,9 +1,8 @@
 -- Ansible language server: https://github.com/ansible/vscode-ansible
 -- Mason installs it where `npm` is available: see the install list in
 -- lua/config/plugins.lua.
--- nvim-lspconfig ships a config for this server, and this file changes
--- something that it sets: the command the server is started with. A file in
--- lsp/ could not, which is why this one is in after/lsp/: see init.lua.
+-- In after/lsp/ because it changes the `cmd` and the `root_markers` that
+-- nvim-lspconfig sets: see init.lua.
 
 local ansible = require('config.ansible')
 
