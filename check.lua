@@ -5,7 +5,8 @@
 -- This starts a second, headless Neovim on the config in this checkout (the
 -- one this file is in, wherever that is), opens files of a small project that
 -- it builds in a temporary directory, and prints one line per check: pass,
--- fail or skip. A check is skipped when a tool it needs is not installed.
+-- fail or skip, with the seconds that the check took. A check is skipped
+-- when a tool it needs is not installed.
 -- The exit status is 0 when no check failed, 1 when one did, and 2 when the
 -- run could not be carried out.
 --
@@ -547,6 +548,7 @@ local function run_checks(root)
 
   local count = { pass = 0, fail = 0, skip = 0 }
   for _, check in ipairs(checks) do
+    local started = uv.hrtime()
     local ok, err = pcall(function()
       vim.iter(check.needs):each(t.need)
       check.fn()
@@ -558,15 +560,16 @@ local function run_checks(root)
         ok, err = false, why_not
       end
     end
+    local seconds = (uv.hrtime() - started) / 1e9
     if ok then
       count.pass = count.pass + 1
-      say('pass  ' .. check.name)
+      say(('pass  %s (%.1fs)'):format(check.name, seconds))
     elseif type(err) == 'table' and err.skip then
       count.skip = count.skip + 1
       say(('skip  %s (%s)'):format(check.name, err.skip))
     else
       count.fail = count.fail + 1
-      say('fail  ' .. check.name)
+      say(('fail  %s (%.1fs)'):format(check.name, seconds))
       say('      ' .. tostring(err):gsub('\n', '\n      '))
     end
   end
