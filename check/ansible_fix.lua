@@ -237,12 +237,7 @@ end
 -- stays until the check ends. The server has things of its own to say about
 -- a linter that does not work.
 local function open_without_server(file)
-  t.set(vim.env, 'PATH', t.path_without('ansible-language-server'))
-  local buf = t.open(file)
-  -- Neovim may start a server one turn of its event loop after the file has
-  -- been opened.
-  t.idle()
-  return buf
+  return t.open_with_path(t.path_without('ansible-language-server'), file)
 end
 
 -- Which mapping <leader>cf has in the buffer that is shown, as
@@ -410,9 +405,7 @@ end)
 t.check('A file in no project is fixed with ansible-lint run in its own folder', function()
   -- The linter is the one on PATH, which for this check is the stand-in.
   local path = t.path('../fix/.venv/bin') .. ':' .. t.path_without('ansible-language-server')
-  t.set(vim.env, 'PATH', path)
-  local buf = t.open('../fix-loose/playbooks/site.yml')
-  t.idle()
+  local buf = t.open_with_path(path, '../fix-loose/playbooks/site.yml')
   t.keys('<leader>cf')
   must_show(buf, fixed)
   -- Where the language server has it linted, and not where Neovim happens to
@@ -511,11 +504,7 @@ t.check('When ansible-lint cannot be started the format key says so', function()
 end)
 
 t.check('Without ansible-lint the format key says so and leaves the file alone', function()
-  t.set(vim.env, 'PATH', t.path_without('ansible-lint'))
-  local buf = t.open('../fix-none/site.yml')
-  -- Neovim may start a server one turn of its event loop after the file has
-  -- been opened.
-  t.idle()
+  local buf = t.open_with_path(t.path_without('ansible-lint'), '../fix-none/site.yml')
   type_valkey(buf)
   local before = t.lines(buf)
 

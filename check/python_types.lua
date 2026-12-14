@@ -34,12 +34,6 @@ local function type_errors(buf)
   end, t.diagnostics(buf, { source = 'ty', severity = vim.diagnostic.severity.ERROR }))
 end
 
--- Types the key that turns inlay hints on and off, and returns what Neovim
--- says in answer.
-local function press_hint_key()
-  return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
-end
-
 -- The checks are skipped where ty is not installed. Mason installs it with
 -- `python3`, and a copy that is only on the system is not started.
 t.needs('ty', 'python3')
@@ -74,13 +68,13 @@ t.check('The inlay hint key shows the hints of every buffer and hides them again
 
   -- Typed in another file: the key is for the whole session.
   t.open('python_types/typed.py')
-  t.eq('what the key says', '  inlayhint', press_hint_key())
+  t.eq('what the key says', '  inlayhint', t.answer('\\t'))
   t.open('python_types/hints.py')
   t.wait('inlay hints to be shown', function()
     return #t.inlay_hints(buf) > 0
   end)
 
-  t.eq('what the key says the second time', 'noinlayhint', press_hint_key())
+  t.eq('what the key says the second time', 'noinlayhint', t.answer('\\t'))
   t.eq('the hints after the key is typed again', {}, function()
     return t.inlay_hints(buf)
   end)

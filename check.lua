@@ -133,6 +133,11 @@
 --   t.set(where, name, value)
 --                         Sets `where[name]` until the check ends: an option
 --                         in `vim.o`, a variable in `vim.env`.
+--   t.open_with_path(path, file)
+--                         Opens a project file while Neovim's PATH is `path`,
+--                         which it stays until the check ends, so that a
+--                         language server that is started for the file is
+--                         started with that PATH. Returns the buffer.
 --   t.cleanup(fn)         Calls `fn` when the check ends, whatever came of
 --                         the check.
 
@@ -507,6 +512,15 @@ local function run_checks(root)
     t.cleanup(function()
       where[name] = kept
     end)
+  end
+
+  function t.open_with_path(path, file)
+    t.set(vim.env, 'PATH', path)
+    local buf = t.open(file)
+    -- Neovim may start a server one turn of its event loop after the file
+    -- has been opened.
+    t.idle()
+    return buf
   end
 
   function t.forbid_tools(...)
