@@ -1,16 +1,14 @@
 -- Checks that this config behaves as intended. Run from the repo root:
 --
---   nvim -l check.lua [project]
+--   nvim -l check.lua
 --
 -- This starts a second, headless Neovim on the config in this checkout (the
 -- one this file is in, wherever that is), opens files of a small project that
 -- it builds in a temporary directory, and prints one line per check: pass,
--- fail or skip. A check is skipped when a tool it needs is not installed.
+-- fail or skip, with the seconds that the check took. A check is skipped
+-- when a tool it needs is not installed.
 -- The exit status is 0 when no check failed, 1 when one did, and 2 when the
 -- run could not be carried out.
---
--- `project` is the path of a real project. Checks that need one are skipped
--- without it, and they only read from it.
 --
 -- Plugins, parsers and tools come from Neovim's usual data directory. State
 -- and cache are kept in the temporary directory, which is removed at the end,
@@ -40,6 +38,16 @@
 --                         on its text. Text that starts with `#!` makes the
 --                         file executable.
 --   t.check(name, fn)     Adds a check.
+--   t.needs(tool, ...)    The checks that are added after this, in the same
+--                         file, are skipped unless each of these programs is
+--                         on PATH. A later call replaces this one, and a
+--                         call that names no program ends it. A check that
+--                         must run without a program goes before the call
+--                         that names it.
+--   t.need(tool)          Skips the check that is running unless `tool` is
+--                         on PATH: for a check that needs a program for its
+--                         last part only.
+--   t.skip(reason)        Skips the check that is running.
 --   t.path(path)          The absolute path of a project file. A path that
 --                         starts with `../` is beside the project: a second
 --                         project, a folder of tools.
@@ -51,15 +59,40 @@
 --                         function, waits until what it returns is equal.
 --   t.wait(what, fn)      Waits until `fn` returns something other than nil
 --                         or false, and returns that.
+--   t.diagnostics(buf, filter)
+--                         The diagnostics of a buffer that match each field
+--                         of `filter`: `source`, `code`, `severity` (one of
+--                         vim.diagnostic.severity) and `text`, a part of the
+--                         message in any case. All of them without a filter.
 --   t.diagnostic(buf, code) Returns the first diagnostic with that code, or nil.
 --   t.wait_message(buf, text) Waits for a diagnostic containing the given text.
---   t.need(tool)          Skips the check unless `tool` is on PATH.
---   t.skip(reason)        Skips the check.
---   t.project()           The project given on the command line. Skips the
---                         check when there is none.
 --
 -- Waiting never sleeps for a fixed time: it ends as soon as the awaited thing
 -- is there, and fails the check when it is not there after 30 seconds.
+--
+-- Typing, and reading what is shown:
+--
+--   t.keys(keys)          Types keys as a person would, mappings included,
+--                         and returns once Neovim has dealt with them:
+--                         `<leader>cf`, `ggdd`, `<Esc>`. As with keys that
+--                         are typed, one undo takes back what they changed
+--                         and leaves what was changed before them.
+--   t.answer(keys)        Types keys as `t.keys` does and returns what Neovim
+--                         says in answer, which is then not shown: `\t`.
+--   t.complete(typed, label, action)
+--                         Types keys that end in Insert mode and waits for a
+--                         completion menu with an item that contains `label`.
+--                         Chooses that item and types `action` (`<C-y>` to
+--                         accept it, which is what happens without one, or
+--                         `<C-e>` to turn it down), leaves Insert mode and
+--                         returns the whole text of the item. Returns nil
+--                         when no menu has such an item: a second after a
+--                         menu without it, or after 30 seconds without one.
+--   t.lines(buf)          The lines of a buffer, or of the current one.
+--   t.save_gives(lines)   Saves the current buffer. Fails unless the buffer
+--                         and its file then both have these lines.
+--   t.statusline()        What the statusline of the current window shows.
+--   t.inlay_hints(buf)    The text of each inlay hint shown in a buffer.
 --
 -- Highlighting. The config builds missing parsers in the background, and on
 -- a new machine only after Mason has installed the tool that builds them. A
@@ -74,7 +107,12 @@
 --                         The names of the highlights that the parser of
 --                         `lang` gives the first place where `text` is: for
 --                         a YAML file `yaml`, and `jinja` or `bash` for what
---                         is written in those inside its strings.
+--                         is written in those inside its strings. Without
+--                         `lang`, the highlights that any parser gives that
+--                         place, sorted, each with its language before it:
+--                         `properties.string`.
+--   t.languages(buf, text) The languages whose parsers give the first place
+--                         where `text` is a highlight, sorted.
 --   t.must_highlight(buf, lang, texts)
 --                         Fails unless the parser of `lang` gives each of
 --                         these texts a highlight.
@@ -95,6 +133,11 @@
 --   t.set(where, name, value)
 --                         Sets `where[name]` until the check ends: an option
 --                         in `vim.o`, a variable in `vim.env`.
+--   t.open_with_path(path, file)
+--                         Opens a project file while Neovim's PATH is `path`,
+--                         which it stays until the check ends, so that a
+--                         language server that is started for the file is
+--                         started with that PATH. Returns the buffer.
 --   t.cleanup(fn)         Calls `fn` when the check ends, whatever came of
 --                         the check.
 
@@ -120,8 +163,7 @@ end
 -- The Neovim under test: loads the checks, builds the project, runs each
 -- check and reports it. Returns the number of checks that failed.
 ---@param root string the temporary directory of this run
----@param project? string
-local function run_checks(root, project)
+local function run_checks(root)
   local config = uv.fs_realpath(vim.fn.stdpath('config'))
   if config ~= checkout then
     error(('this Neovim took its config from %s, not from %s'):format(config, checkout), 0)
@@ -129,8 +171,9 @@ local function run_checks(root, project)
 
   local project_dir = vim.fs.joinpath(root, 'project')
   local files = {} ---@type table<string, { text: string, source: string }>
-  local checks = {} ---@type { name: string, fn: function }[]
+  local checks = {} ---@type { name: string, fn: function, needs: string[] }[]
   local source ---@type string the check file being loaded
+  local needs = {} ---@type string[] the programs that the checks being added need
 
   local t = {}
 
@@ -146,7 +189,16 @@ local function run_checks(root, project)
   end
 
   function t.check(name, fn)
-    checks[#checks + 1] = { name = name, fn = fn }
+    checks[#checks + 1] = { name = name, fn = fn, needs = needs }
+  end
+
+  function t.needs(...)
+    needs = {}
+    -- A program may be given as nil, by a table of cases that names one for
+    -- some of its cases only.
+    for i = 1, select('#', ...) do
+      needs[#needs + 1] = (select(i, ...))
+    end
   end
 
   function t.path(path)
@@ -191,21 +243,118 @@ local function run_checks(root, project)
     end)
   end
 
-  function t.diagnostic(buf, code)
-    for _, item in ipairs(vim.diagnostic.get(buf)) do
-      if item.code == code then
-        return item
+  function t.keys(keys)
+    -- `t`: typed. Without it Neovim takes the keys to come from a mapping,
+    -- and undoes what they change together with what was changed before.
+    vim.api.nvim_feedkeys(vim.keycode(keys), 'mtx', false)
+  end
+
+  function t.answer(keys)
+    -- What a command says can be kept from the screen, so a command types
+    -- the keys. They reach it in a variable: its own text cannot hold a key
+    -- that ends a line.
+    vim.g.check_keys = vim.keycode(keys)
+    return vim.api.nvim_exec2([[call feedkeys(g:check_keys, 'mtx')]], { output = true }).output
+  end
+
+  function t.complete(typed, label, action)
+    local ns = vim.api.nvim_create_namespace('check.complete')
+    local found, left, settle
+    -- Once only: a second <Esc> would wait in the queue for the next keys.
+    local function leave()
+      if not left then
+        left = true
+        vim.api.nvim_input('<Esc>')
       end
     end
+    -- Neovim tells a screen that draws the menu itself what the menu holds.
+    vim.ui_attach(ns, { ext_popupmenu = true }, function(event, items)
+      if event ~= 'popupmenu_show' or found then
+        return
+      end
+      for i, item in ipairs(items) do
+        if item[1]:find(label, 1, true) then
+          found = item[1]
+          vim.schedule(function()
+            vim.api.nvim_input(('<C-n>'):rep(i) .. (action or '<C-y>'))
+          end)
+          return
+        end
+      end
+      -- A menu without the item: a later one may still have it.
+      settle = settle or vim.defer_fn(leave, 1000)
+    end)
+    -- Insert mode is left only once the completion has made its changes.
+    local done = vim.api.nvim_create_autocmd('CompleteDone', {
+      callback = function()
+        if found then
+          vim.schedule(leave)
+        end
+      end,
+    })
+    local timeout = vim.defer_fn(leave, patience * 1000)
+    -- Returns when Insert mode is left.
+    vim.api.nvim_feedkeys(vim.keycode(typed), 'mtx!', false)
+    for _, timer in ipairs({ timeout, settle }) do
+      if not timer:is_closing() then
+        timer:close()
+      end
+    end
+    vim.api.nvim_del_autocmd(done)
+    vim.ui_detach(ns)
+    return found
+  end
+
+  function t.lines(buf)
+    return vim.api.nvim_buf_get_lines(buf or 0, 0, -1, false)
+  end
+
+  function t.save_gives(lines)
+    local buf = vim.api.nvim_get_current_buf()
+    vim.cmd('silent write')
+    t.eq('the text of the buffer', lines, function()
+      return t.lines(buf)
+    end)
+    t.eq('the text of the file', lines, vim.fn.readfile(vim.api.nvim_buf_get_name(buf)))
+  end
+
+  function t.statusline()
+    return vim.api.nvim_eval_statusline(vim.wo.statusline, {}).str
+  end
+
+  function t.inlay_hints(buf)
+    -- Neovim adds the hints to the lines it draws, so the screen is drawn
+    -- first.
+    vim.cmd.redraw()
+    local shown = {}
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+      for _, chunk in ipairs(mark[4].virt_text or {}) do
+        if chunk[2] == 'LspInlayHint' then
+          shown[#shown + 1] = chunk[1]
+        end
+      end
+    end
+    return shown
+  end
+
+  function t.diagnostics(buf, filter)
+    filter = filter or {}
+    return vim.tbl_filter(function(item)
+      -- A server gives a code as a number or as text.
+      return (filter.source == nil or item.source == filter.source)
+        and (filter.code == nil or tostring(item.code) == tostring(filter.code))
+        and (filter.severity == nil or item.severity == filter.severity)
+        and (filter.text == nil or item.message:lower():find(filter.text:lower(), 1, true) ~= nil)
+    end, vim.diagnostic.get(buf))
+  end
+
+  function t.diagnostic(buf, code)
+    return t.diagnostics(buf, { code = code })[1]
   end
 
   function t.wait_message(buf, text)
     return t.wait('diagnostic containing ' .. text, function()
-      for _, item in ipairs(vim.diagnostic.get(buf)) do
-        if item.message:lower():find(text:lower(), 1, true) then
-          return item
-        end
-      end
+      return t.diagnostics(buf, { text = text })[1]
     end)
   end
 
@@ -217,10 +366,6 @@ local function run_checks(root, project)
     if vim.fn.executable(tool) == 0 then
       t.skip(tool .. ' is not on PATH')
     end
-  end
-
-  function t.project()
-    return project or t.skip('no project was given')
   end
 
   function t.parsers(...)
@@ -272,15 +417,30 @@ local function run_checks(root, project)
     local names = {}
     for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
       -- Spell checking and private captures such as @_host add no colour.
-      if
-        capture.lang == lang
-        and capture.capture ~= 'spell'
-        and not vim.startswith(capture.capture, '_')
-      then
-        names[#names + 1] = capture.capture
+      if capture.capture ~= 'spell' and not vim.startswith(capture.capture, '_') then
+        if not lang then
+          names[#names + 1] = capture.lang .. '.' .. capture.capture
+        elseif capture.lang == lang then
+          names[#names + 1] = capture.capture
+        end
       end
     end
+    if not lang then
+      -- Two languages that highlight the same place come in no fixed order.
+      table.sort(names)
+    end
     return names
+  end
+
+  function t.languages(buf, text)
+    local langs = {}
+    for _, name in ipairs(t.highlights(buf, text)) do
+      local lang = name:match('^[^.]+')
+      if not vim.list_contains(langs, lang) then
+        langs[#langs + 1] = lang
+      end
+    end
+    return langs
   end
 
   function t.must_highlight(buf, lang, texts)
@@ -354,6 +514,15 @@ local function run_checks(root, project)
     end)
   end
 
+  function t.open_with_path(path, file)
+    t.set(vim.env, 'PATH', path)
+    local buf = t.open(file)
+    -- Neovim may start a server one turn of its event loop after the file
+    -- has been opened.
+    t.idle()
+    return buf
+  end
+
   function t.forbid_tools(...)
     local bin = vim.fn.tempname()
     vim.fn.mkdir(bin)
@@ -384,6 +553,7 @@ local function run_checks(root, project)
   table.sort(sources)
   for _, name in ipairs(sources) do
     source = name
+    needs = {}
     assert(loadfile(vim.fs.joinpath(checkout, name)))(t)
   end
   if #checks == 0 then
@@ -406,7 +576,11 @@ local function run_checks(root, project)
 
   local count = { pass = 0, fail = 0, skip = 0 }
   for _, check in ipairs(checks) do
-    local ok, err = pcall(check.fn)
+    local started = uv.hrtime()
+    local ok, err = pcall(function()
+      vim.iter(check.needs):each(t.need)
+      check.fn()
+    end)
     -- What the check asked to have done at its end, last first.
     while #cleanups > 0 do
       local done, why_not = pcall(table.remove(cleanups))
@@ -414,15 +588,16 @@ local function run_checks(root, project)
         ok, err = false, why_not
       end
     end
+    local seconds = (uv.hrtime() - started) / 1e9
     if ok then
       count.pass = count.pass + 1
-      say('pass  ' .. check.name)
+      say(('pass  %s (%.1fs)'):format(check.name, seconds))
     elseif type(err) == 'table' and err.skip then
       count.skip = count.skip + 1
       say(('skip  %s (%s)'):format(check.name, err.skip))
     else
       count.fail = count.fail + 1
-      say('fail  ' .. check.name)
+      say(('fail  %s (%.1fs)'):format(check.name, seconds))
       say('      ' .. tostring(err):gsub('\n', '\n      '))
     end
   end
@@ -443,11 +618,8 @@ end
 -- cleans up after it. Returns the exit status of the run.
 ---@param args string[]
 local function drive(args)
-  local project = args[1] and uv.fs_realpath(args[1])
-  if #args > 1 then
-    abort('usage: nvim -l check.lua [project]')
-  elseif args[1] and vim.fn.isdirectory(project or '') == 0 then
-    abort('not a directory: ' .. args[1])
+  if #args > 0 then
+    abort('usage: nvim -l check.lua')
   end
 
   -- Inside this Neovim's own temporary directory, which Neovim removes when
@@ -461,7 +633,6 @@ local function drive(args)
   local env = vim.fn.environ()
   env.NVIM_LOG_FILE = nil
   env.CHECK_ROOT = root
-  env.CHECK_PROJECT = project
   env.XDG_STATE_HOME = vim.fs.joinpath(root, 'state')
   env.XDG_CACHE_HOME = vim.fs.joinpath(root, 'cache')
 
@@ -533,7 +704,7 @@ elseif vim.env.CHECK_ROOT then
   vim.api.nvim_create_autocmd('VimEnter', {
     once = true,
     callback = vim.schedule_wrap(function()
-      local ok, failed = pcall(run_checks, vim.env.CHECK_ROOT, vim.env.CHECK_PROJECT)
+      local ok, failed = pcall(run_checks, vim.env.CHECK_ROOT)
       if not ok then
         abort(failed)
       end

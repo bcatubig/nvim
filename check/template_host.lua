@@ -32,81 +32,22 @@ t.files({
   [templates .. 'broker.j2'] = 'BROKER_PORT={{ broker_port }}\n',
 })
 
--- These checks come before the ones in templates.lua, and are the first to
--- open a template. The config builds missing parsers in the background, and
--- on a new machine only after Mason has installed the tool that builds them.
--- Neovim decides once, when it first reads a template, whether it has what it
--- needs for each language in it. So no template is opened here until every
--- parser that these checks rely on is built: the two for Jinja, and the one
--- for the language of the template.
-
--- Whether Neovim has what it needs to highlight a language: a parser, and the
--- rules that say which part of the text gets which highlight.
-local function can_highlight(lang)
-  local function found(file)
-    return #vim.api.nvim_get_runtime_file(file:format(lang), false) > 0
-  end
-  return found('parser/%s.*') and found('queries/%s/highlights.scm')
-end
-
 -- Opens a template once Jinja and the language `lang` can be highlighted.
+-- These checks are the first to open a template, and Neovim decides once,
+-- when it first reads a template, whether it has what it needs for each
+-- language in it. So no template is opened until every parser that these
+-- checks rely on is built: the two for Jinja, and the one for the language of
+-- the template.
 local function open(name, lang)
-  t.wait(('the parsers for Jinja and %s to be built'):format(lang), function()
-    return can_highlight('jinja') and can_highlight('jinja_inline') and can_highlight(lang)
-  end)
+  t.parsers('jinja', 'jinja_inline', lang)
   return t.open(templates .. name)
-end
-
--- The highlights at the first place where `text` is, each as the language
--- that gives it and its name: `properties.string`.
-local function highlights(buf, text)
-  local row, col
-  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-    col = line:find(text, 1, true)
-    if col then
-      row = i
-      break
-    end
-  end
-  if not row then
-    error(('the template does not contain %s'):format(text), 0)
-  end
-
-  -- Neovim highlights the lines that are on screen, and here there is no
-  -- screen.
-  local parser = vim.treesitter.get_parser(buf)
-  if parser then
-    parser:parse(true)
-  end
-
-  local found = {}
-  for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
-    -- `spell` marks text for the spelling checker and has no colour.
-    if capture.capture ~= 'spell' then
-      found[#found + 1] = capture.lang .. '.' .. capture.capture
-    end
-  end
-  table.sort(found)
-  return found
-end
-
--- The languages that highlight the first place where `text` is.
-local function languages(buf, text)
-  local found = {}
-  for _, highlight in ipairs(highlights(buf, text)) do
-    local lang = highlight:match('^[^.]+')
-    if not vim.list_contains(found, lang) then
-      found[#found + 1] = lang
-    end
-  end
-  return found
 end
 
 t.check('The text of a properties template is highlighted as a properties file', function()
   local buf = open('broker.properties.j2', 'properties')
-  t.eq('the languages that highlight a key', { 'properties' }, languages(buf, 'listen.port'))
-  t.eq('the languages that highlight a value', { 'properties' }, languages(buf, 'verbose'))
-  t.eq('the languages that highlight a comment', { 'properties' }, languages(buf, 'Settings of'))
+  t.eq('the languages that highlight a key', { 'properties' }, t.languages(buf, 'listen.port'))
+  t.eq('the languages that highlight a value', { 'properties' }, t.languages(buf, 'verbose'))
+  t.eq('the languages that highlight a comment', { 'properties' }, t.languages(buf, 'Settings of'))
 end)
 
 t.check('The text of a template is highlighted as the language its name gives', function()
@@ -131,7 +72,7 @@ t.check('The text of a template is highlighted as the language its name gives', 
     local name, text, lang = unpack(kind)
     local buf = open(name, lang)
     local what = ('the languages that highlight `%s` in %s'):format(text, name)
-    t.eq(what, { lang }, languages(buf, text))
+    t.eq(what, { lang }, t.languages(buf, text))
   end
 end)
 
@@ -139,9 +80,9 @@ t.check('Text that a Jinja expression interrupts is highlighted as one piece', f
   local buf = open('broker.properties.j2', 'properties')
   -- The value of `advertised.url` has an expression in the middle. Read by
   -- itself, the part after the expression would be taken for a key.
-  t.eq('the languages that highlight its start', { 'properties' }, languages(buf, 'http:'))
+  t.eq('the languages that highlight its start', { 'properties' }, t.languages(buf, 'http:'))
   local what = 'the highlights of the rest of the value, which are those of its start'
-  t.eq(what, highlights(buf, 'http:'), highlights(buf, ':9092/'))
+  t.eq(what, t.highlights(buf, 'http:'), t.highlights(buf, ':9092/'))
 end)
 
 t.check('Jinja in a template of another language is still highlighted as Jinja', function()
@@ -150,7 +91,7 @@ t.check('Jinja in a template of another language is still highlighted as Jinja',
   -- comment and a statement.
   local jinja = { '{{', 'broker_port', 'default', 'broker_host', 'Logging is quiet', '{%', 'endif' }
   for _, text in ipairs(jinja) do
-    if not vim.list_contains(languages(buf, text), 'jinja') then
+    if not vim.list_contains(t.languages(buf, text), 'jinja') then
       error(('%s is not highlighted as Jinja'):format(text), 0)
     end
   end
@@ -159,9 +100,24 @@ end)
 t.check('A template of an unknown kind is highlighted as Jinja only', function()
   for _, name in ipairs({ 'broker.env.j2', 'broker.j2' }) do
     local buf = open(name, 'jinja')
-    t.eq('the languages that highlight the text of ' .. name, {}, languages(buf, 'BROKER_PORT'))
+    t.eq('the languages that highlight the text of ' .. name, {}, t.languages(buf, 'BROKER_PORT'))
     local what = 'the languages that highlight an expression in ' .. name
-    t.eq(what, { 'jinja' }, languages(buf, 'broker_port'))
+    t.eq(what, { 'jinja' }, t.languages(buf, 'broker_port'))
+  end
+end)
+
+-- Neovim by itself takes a file that starts with a `#` line for a config
+-- file, and one that starts with `#!` for a script.
+t.check('A file ending in .j2, .jinja2 or .jinja is a Jinja file', function()
+  for _, name in ipairs({
+    'broker.j2',
+    'broker.properties.j2',
+    'broker.sh.j2',
+    'broker.yml.j2',
+    'broker.toml.jinja2',
+    'broker.toml.jinja',
+  }) do
+    t.eq('the filetype of ' .. name, 'jinja', vim.bo[open(name, 'jinja')].filetype)
   end
 end)
 
@@ -213,12 +169,7 @@ end
 -- highlighted. Were the parser for `lang` not built yet, finding none of its
 -- highlights in the file would say nothing.
 local function open_task(name, lang)
-  t.wait(('the parsers for YAML, Jinja and %s to be built'):format(lang), function()
-    return can_highlight('yaml')
-      and can_highlight('jinja')
-      and can_highlight('jinja_inline')
-      and can_highlight(lang)
-  end)
+  t.parsers('yaml', 'jinja', 'jinja_inline', lang)
   local buf = t.open(tasks .. name)
   t.eq('the filetype of ' .. name, 'yaml.ansible', vim.bo[buf].filetype)
   return buf
@@ -226,13 +177,13 @@ end
 
 -- Every highlight of a buffer: for each line, the places where the highlights
 -- change and what they are from there on. The buffer is read again for this.
--- With `whole` it is read from end to end, as `highlights` above reads it.
+-- With `whole` it is read from end to end, as `t.highlights` reads it.
 -- Without, it is read as Neovim reads it for the screen: the lines that are
 -- shown and no others, which in a file this short are all of them. Neovim
 -- does not go the same way for the two, and it is the second that is seen.
 local function all_highlights(buf, whole)
   local parser = assert(vim.treesitter.get_parser(buf))
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local lines = t.lines(buf)
   parser:invalidate(true)
   parser:parse(whole or { 0, #lines })
 
@@ -263,12 +214,12 @@ t.check('The strings of an Ansible file are not highlighted as another language'
   local plain = all_highlights(buf)
   -- The text that the properties template has highlighted as properties.
   for _, text in ipairs({ 'Settings of', 'listen.port', 'http:', ':9092/', 'log.level', 'verbose' }) do
-    t.eq(('the languages that highlight `%s`'):format(text), { 'yaml' }, languages(buf, text))
+    t.eq(('the languages that highlight `%s`'):format(text), { 'yaml' }, t.languages(buf, text))
   end
   -- Finding no other language means something only where the strings are
   -- read as Jinja.
   for _, text in ipairs({ '{{', 'broker_port', 'default', 'broker_host', '{%', 'endif' }) do
-    if not vim.list_contains(languages(buf, text), 'jinja') then
+    if not vim.list_contains(t.languages(buf, text), 'jinja') then
       error(('%s is not highlighted as Jinja'):format(text), 0)
     end
   end
@@ -282,32 +233,4 @@ t.check('The strings of an Ansible file are not highlighted as another language'
     t.eq(what, plain, all_highlights(named))
     t.eq(what .. ', read from end to end', plain, all_highlights(named, true))
   end
-end)
-
-t.check('An Ansible file is highlighted where plugin/template_host.lua is not loaded', function()
-  -- `nvim --noplugin` does not load plugin/, so nothing answers the rule for
-  -- templates there, and asking it is an error. A template has that error.
-  -- An Ansible file must not: the rule first asks whether it is looking at
-  -- one, and then goes no further. This puts Neovim in that state.
-  local directive = 'set-lang-from-template-name!'
-  local with_rule = all_highlights(open_task('broker.properties.yml', 'properties'))
-  vim.treesitter.query.add_directive(directive, function()
-    error('No handler for ' .. directive, 0)
-  end, { force = true })
-  local ok, err = pcall(function()
-    local buf = open_task('broker.properties.yml', 'properties')
-    local what = 'the highlights of broker.properties.yml, which are those it has with the rule'
-    t.eq(what, with_rule, all_highlights(buf))
-    t.eq(what .. ', read from end to end', with_rule, all_highlights(buf, true))
-  end)
-  -- Loads the file again, whatever came of that.
-  vim.cmd.runtime('plugin/template_host.lua')
-  if not ok then
-    error(err, 0)
-  end
-
-  -- The rule is back: the properties template, read again, is as it was.
-  local template = open('broker.properties.j2', 'properties')
-  vim.treesitter.get_parser(template):invalidate(true)
-  t.eq('the languages that highlight a key', { 'properties' }, languages(template, 'listen.port'))
 end)

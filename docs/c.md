@@ -33,9 +33,10 @@ default dialect and extensions. Projects can choose a different standard.
 For a declaration, use `:lua vim.lsp.buf.declaration()` where supported.
 Allow time for clangd to index a project before searching across files.
 
-Use `Space c h` while clangd is attached to a C or C++ buffer. It can
+Use `Space c h` in a C or C++ buffer once clangd has attached. It can
 find a matching file in a separate directory. If clangd can't identify a
 counterpart, Neovim displays a message and leaves the current file open.
+The key stays mapped after clangd stops and does nothing until it runs again.
 
 ### Header insertion
 
@@ -55,11 +56,9 @@ Completion:
 ## Source files and headers
 
 Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
-`extern "C"` wrapper still counts as C. Neovim checks the first 200 lines of a
-`.h` file for C++ declarations such as namespaces (including inline
-namespaces), classes, templates, `using` aliases and scoped enums
-(`enum class` or `enum struct`). Objective-C interfaces keep Neovim's
-native detection. If the guess is wrong, use `:setlocal filetype=cpp` or
+`extern "C"` wrapper still counts as C. Neovim opens a `.h` file as C++ when
+one of its first 100 lines starts with `namespace`, `class`, `template` or
+`using`. If the guess is wrong, use `:setlocal filetype=cpp` or
 `:setlocal filetype=c`. This changes editing behaviour and leaves the
 project's compiler command alone.
 
@@ -109,17 +108,18 @@ terminal. Neovim doesn't run a build or create a database or symlink.
 
 ## Diagnostics while editing
 
-The extra compiler warnings, clang-tidy checks and strict include defaults
+The extra compiler warnings, clang-tidy checks and missing-include warnings
 apply only to `.c` sources. Headers and C++ files retain clangd's own
-behaviour. On macOS, clangd matches paths case-insensitively, so Neovim
-uses a separate clangd client for uppercase `.C` files in a mixed project.
+behaviour. On macOS, clangd matches paths case-insensitively, so an
+uppercase `.C` C++ source gets the C defaults as well.
 For C defaults, Neovim gives clangd a temporary copy of your user config.
 The original stays in place. Restart clangd after changing policy files.
 
-Neovim uses the automatically installed YAML parser to read conditional
-rules in your clangd configuration. Before that parser is ready, or when
-several rules for one setting have overlapping path exceptions, Neovim
-may leave the setting to clangd across a broader set of files.
+Each default gives way to your own setting. When `CompileFlags`, `ClangTidy`
+or `MissingIncludes` appears in your clangd user config or in a `.clangd`
+above the file, Neovim leaves that setting to you in the whole workspace,
+even if an `If:` condition limits your rule to some paths. Comment lines
+don't count.
 
 ### Compiler warnings
 
@@ -145,7 +145,6 @@ for fast checks. The installed version determines which checks run.
 | `bugprone-sizeof-expression` | Suspicious sizes in allocations and other expressions |
 | `bugprone-suspicious-memset-usage` | Mistaken byte values or lengths |
 | `cert-msc30-c` | Reliance on the weak randomness of `rand()` |
-| `portability-simd-intrinsics` | Architecture-specific SIMD calls with portable alternatives |
 | `readability-redundant-control-flow` | Unneeded jumps or returns |
 
 A project `.clang-tidy` or `ClangTidy` section in an ancestor `.clangd` or
@@ -163,76 +162,13 @@ header, use `// IWYU pragma: export` on the include that provides a public
 declaration. To disable either warning in a project, set `UnusedIncludes`
 or `MissingIncludes` to `None` under `Diagnostics` in `.clangd`.
 
-## Analyzing a source
-
-Save a `.c` file and run `:CAnalyze` for a deeper check with Clang Static
-Analyzer. It follows paths through the code to find problems such as null
-dereferences and leaks. You can keep editing while it runs. Use `:copen`
-to see the results and `:cfirst`, `:cnext` or `:cprevious` to jump to them.
-A clean run clears earlier findings. A failed run reports an error and
-includes any available compiler diagnostics in quickfix.
-
-Install the system `clang` with analyzer support on PATH, such as Apple
-Clang from the Command Line Tools or the Linux distribution's Clang package.
-Check `:echo exepath('clang')` and ensure Mason's clangd is available.
-If analysis fails, inspect the compile command above and check that the
-system Clang supports the requested dialect, target and headers.
-
-Analysis uses the working directory and compilation inputs reported by
-clangd, including include paths, defines, language standard and common
-target flags. It never replays build commands, loads compiler plugins or
-writes build outputs. If an unsupported compiler switch could affect
-analysis, check the flag named in the error. The system Clang and clangd
-may differ on compiler-specific extensions. Analysis never runs on save.
-
-Both commands report a missing explicitly selected database. Check the
-`CompilationDatabase` directory relative to its `.clangd` file. When clangd
-falls back to standalone settings, Neovim uses the YAML parser and system
-`grep` to check which conditional database selections apply.
-
-Keep any `@response` files available relative to the compile command's
-working directory. A missing file can change the language or hide code
-behind a macro. Both commands report missing files, including those in
-a command clangd borrows for a new source. If Neovim cannot verify that
-command, regenerate the compilation database with the new source included.
-
-Each clangd inspection and Clang analysis has a two-minute timeout.
-Project analysis records a timeout as a failure and continues with the
-remaining entries. For slow builds, increase the limit in milliseconds
-with `:let g:c_analysis_timeout_ms = 300000` before rerunning.
-
-For a universal build, select a build for each architecture in turn or
-provide separate compilation entries. Analysis rejects a command with
-multiple `-arch` flags because clangd can drop them all.
-
-### Analyzing the selected build
-
-Run `:CAnalyzeProject` from a saved C buffer. Both commands use the same
-system Clang and clangd. Save the sources you want checked first. Project
-analysis needs a valid `compile_commands.json` because `compile_flags.txt`
-doesn't list the sources. Select a database as described above if clangd
-can't find it or reports the wrong build.
-
-The command checks each compilation entry in that database, even where
-a nested directory has a different build. A source compiled for several
-targets is checked with each target's settings. Neovim gives clangd one
-entry at a time in a temporary directory outside the project. Analysis
-skips C++ inputs, including `.c` files compiled as C++. A missing generated
-C++ source is skipped when its language is clear from the command or suffix.
-An explicit `-x c` takes precedence over a C++ suffix. Progress notifications
-identify the current source.
-
-Partial results mean some sources failed. Quickfix keeps the findings and
-available compiler errors. If all sources fail, inspect the first error
-in the notification and check the database paths and compiler options
-before rerunning.
-
 ## C snippets
 
-Use `Space s i` or `Ctrl-G s` in insert mode to search and preview snippets.
-Press Enter to insert one, or type its prefix and press `Ctrl-J` in insert mode.
-Move between fields with `Ctrl-L` and `Ctrl-H`. These C snippets take precedence
-over matching friendly-snippets entries. Other snippets stay available.
+Use `Space s i` or `Ctrl-G s` in insert mode to search snippets by prefix or
+description. Press Enter to insert one, or type its prefix and press `Ctrl-J`
+in insert mode. Move between fields with `Ctrl-L` and `Ctrl-H`. These C
+snippets take precedence over matching friendly-snippets entries. Other
+snippets stay available.
 
 - `main` takes command-line arguments. Replace the two unused-argument casts
   with your code. Use `mainn` for `int main(void)`.

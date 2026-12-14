@@ -1,14 +1,13 @@
 -- Entry point. Everything else lives in lua/config/ and is loaded in this order.
 
--- Leader keys have to be set before any mapping that uses <leader> is created.
+-- The leader key has to be set before any mapping that uses <leader> is created.
 vim.g.mapleader = ' '
-vim.g.maplocalleader = '\\'
 
 require('config.options')
 require('config.keymaps')
 require('config.autocmds')
--- Check for a pending Ansible fix before the format-on-save hook runs.
 require('config.ansible')
+require('config.template_host')
 require('config.plugins')
 require('config.web').setup()
 require('config.terraform').setup()

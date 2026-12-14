@@ -31,7 +31,6 @@ function M.setup()
   vim.filetype.add({
     extension = {
       tf = 'terraform',
-      tfvars = 'terraform-vars',
       tfbackend = 'hcl',
       tftpl = 'terraform-template',
     },
@@ -54,6 +53,8 @@ function M.setup()
     },
     filename = { tfplan = 'terraform-plan' },
   })
+  -- nvim-treesitter registers this too, but from its plugin/ directory, which
+  -- `nvim --noplugin` does not load.
   vim.treesitter.language.register('terraform', 'terraform-vars')
   vim.treesitter.language.register('json', 'terraform-state')
   -- Don't feed a saved plan's binary payload to an editor buffer. Leave
@@ -90,13 +91,9 @@ function M.setup()
       if not kind or vim.bo[buf].buftype ~= '' then
         return
       end
-      if project.cache(path) or kind == 'plan' or kind == 'state' then
+      if project.cache(path) then
         return
       end
-      if vim.b[buf].terraform_setup then
-        return
-      end
-      vim.b[buf].terraform_setup = true
       require('config.terraform.edit').setup(buf)
     end,
   })

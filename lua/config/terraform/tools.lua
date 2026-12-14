@@ -103,7 +103,15 @@ local function lint(root)
     return
   end
   local cmd = { 'tflint', '--format=json' }
-  local config = project.config(root, '.tflint.hcl')
+  -- The nearest settings file, from the module up to the Git root. A project
+  -- may link a shared one in, so a link to a file counts.
+  local config = vim.fs.find('.tflint.hcl', {
+    path = root,
+    upward = true,
+    stop = vim.fs.dirname(vim.fs.root(root, '.git') or root),
+    type = 'file',
+    follow = true,
+  })[1]
   if config then
     table.insert(cmd, '--config=' .. config)
   end

@@ -1,9 +1,7 @@
 -- ruff's language server, for lint diagnostics and formatting in Python:
 -- https://docs.astral.sh/ruff/editors/
 -- Mason installs it: see the install list in lua/config/plugins.lua.
--- nvim-lspconfig ships a config for this server, and this file changes
--- something that it sets: the command the server is started with. A file in
--- lsp/ could not, which is why this one is in after/lsp/: see init.lua.
+-- In after/lsp/ because it changes the `cmd` that nvim-lspconfig sets: see init.lua.
 
 ---@type vim.lsp.Config
 return {

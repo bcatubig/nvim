@@ -22,7 +22,6 @@ fixture('../c-no-insert')
 t.files({ ['../c-no-insert/.clangd'] = 'Completion:\n  HeaderInsertion: Never\n' })
 
 local function open(dir)
-  t.need('clangd')
   local client = t.attached(t.open(dir .. '/sensor.c'), 'clangd')
   t.wait('sensor_count in the project index', function()
     local reply = client:request_sync('workspace/symbol', { query = 'sensor_count' }, 1000)
@@ -34,48 +33,20 @@ local function open(dir)
   return buf
 end
 
--- Read the labels Neovim sends to the popup menu while still in insert mode.
+-- Asks for completion at the end of the unfinished name, chooses
+-- `sensor_count` and types `action`. Returns what the menu showed for it.
 local function complete(action)
-  local ns = api.nvim_create_namespace('check.c.completion')
-  local label
-  vim.ui_attach(ns, { ext_popupmenu = true }, function(event, items)
-    if event ~= 'popupmenu_show' or label then
-      return
-    end
-    for i, item in ipairs(items) do
-      if item[1]:find('sensor_count', 1, true) then
-        label = item[1]
-        vim.schedule(function()
-          api.nvim_input(('<C-n>'):rep(i) .. action)
-        end)
-        break
-      end
-    end
-  end)
-  -- Let the completion apply any extra edits before leaving insert mode.
-  local done = api.nvim_create_autocmd('CompleteDone', {
-    callback = vim.schedule_wrap(function()
-      api.nvim_input('<Esc>')
-    end),
-  })
-  local timeout = vim.defer_fn(function()
-    api.nvim_input('<Esc>')
-  end, 30000)
   vim.fn.search('sensor_cou;', 'cw')
-  api.nvim_feedkeys(vim.keycode('$i<C-Space>'), 'mx!', false)
-  if not timeout:is_closing() then
-    timeout:close()
-  end
-  api.nvim_del_autocmd(done)
-  vim.ui_detach(ns)
-  return assert(label, 'sensor_count missing from completion menu')
+  return t.complete('$i<C-Space>', 'sensor_count', action)
 end
+
+t.needs('clangd')
 
 t.check('C completion marks a missing header and inserts it once, only on acceptance', function()
   local buf = open('../c-iwyu')
   local label = complete('<C-e>')
   t.eq('label', '•sensor_count', label)
-  t.eq('cancelled', source, api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('cancelled', source, t.lines(buf))
 
   complete('<C-y>')
   local expected = {
@@ -85,18 +56,14 @@ t.check('C completion marks a missing header and inserts it once, only on accept
     '    return sensor_count;',
     '}',
   }
-  t.eq('accepted', expected, api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('accepted', expected, t.lines(buf))
   api.nvim_buf_set_lines(buf, 3, 4, false, { source[3] })
   t.eq('included label', ' sensor_count', complete('<C-y>'))
-  t.eq('included once', expected, api.nvim_buf_get_lines(buf, 0, -1, false))
+  t.eq('included once', expected, t.lines(buf))
 end)
 
 t.check('C completion respects a project that disables header insertion', function()
   local buf = open('../c-no-insert')
   t.eq('no indicator', ' sensor_count', complete('<C-y>'))
-  t.eq(
-    'no include',
-    { source[1], source[2], '    return sensor_count;', source[4] },
-    api.nvim_buf_get_lines(buf, 0, -1, false)
-  )
+  t.eq('no include', { source[1], source[2], '    return sensor_count;', source[4] }, t.lines(buf))
 end)

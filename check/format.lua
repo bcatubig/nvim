@@ -10,26 +10,6 @@ local function text(lines)
   return table.concat(lines, '\n') .. '\n'
 end
 
-local function lines(buf)
-  return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-end
-
--- Saves the current buffer. Fails unless the buffer and its file then both
--- have these lines.
-local function save_gives(expected)
-  local buf = vim.api.nvim_get_current_buf()
-  vim.cmd('silent write')
-  t.eq('the text of the buffer', expected, function()
-    return lines(buf)
-  end)
-  t.eq('the text of the file', expected, vim.fn.readfile(vim.api.nvim_buf_get_name(buf)))
-end
-
--- Types <leader>cf in the buffer that is shown.
-local function press_format_key()
-  vim.api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
-end
-
 local untidy_yaml = { 'name:   check', 'items:', '    - one', '    -   two' }
 local tidy_yaml = { 'name: check', 'items:', '  - one', '  - two' }
 
@@ -121,33 +101,65 @@ local formatted = {
   },
 }
 
+-- Half a second after a Terraform file is saved, the config has tflint look
+-- at its folder. By then a later check is running, and what tflint has to
+-- say is shown there. This one stands in for it: it notes beside itself that
+-- it has run, and finds nothing.
+local tflint_ran = '../format-tools/tflint.ran'
+t.files({
+  ['../format-tools/tflint'] = '#!/bin/sh\n: >> "$0.ran"\necho \'{"issues":[],"errors":[]}\'\n',
+})
+
+-- The filetypes whose files tflint is run for.
+local linted = { 'terraform', 'terraform-vars' }
+
+-- Whether the `terraform` on PATH runs. One that a version manager stands in
+-- for is on PATH wherever the manager is, and runs only where the manager
+-- finds its settings. tfenv looks for them in the config home, which is not
+-- the usual one when the checks are run from a second checkout: see
+-- check.lua. Asked once, for the three files that `terraform` formats.
+local runs
+local function terraform_runs()
+  if runs == nil then
+    runs = vim.system({ 'terraform', 'version' }):wait().code == 0
+  end
+  return runs
+end
+
 for _, case in ipairs(formatted) do
   local what, program, file, filetype, untidy, tidy = unpack(case)
   t.files({ [file] = text(untidy) })
 
+  t.needs(program)
   t.check(('Saving %s file that is not formatted formats it'):format(what), function()
-    t.need(program)
-    -- A `terraform` that a version manager stands in for is on PATH wherever
-    -- the manager is, and runs only where the manager finds its settings.
-    -- tfenv looks for them in the config home, which is not the usual one
-    -- when the checks are run from a second checkout: see check.lua.
-    if program == 'terraform' and vim.system({ 'terraform', 'version' }):wait().code ~= 0 then
+    if program == 'terraform' and not terraform_runs() then
       t.skip('terraform is on PATH and does not run')
+    end
+    if vim.list_contains(linted, filetype) then
+      t.set(vim.env, 'PATH', t.path('../format-tools') .. ':' .. vim.env.PATH)
+      vim.fn.delete(t.path(tflint_ran))
     end
     local buf = t.open(file)
     t.eq('the filetype', filetype, vim.bo[buf].filetype)
-    save_gives(tidy)
+    t.save_gives(tidy)
+    if vim.list_contains(linted, filetype) then
+      -- The check ends only then: after it, the tflint on PATH is the real
+      -- one again.
+      t.wait('the stand-in for tflint to have run', function()
+        return vim.uv.fs_stat(t.path(tflint_ran))
+      end)
+    end
   end)
 end
 
 t.files({ ['format/unsaved.yaml'] = text(untidy_yaml) })
 
+t.needs('prettier')
 t.check('The format key formats a YAML buffer and leaves its file alone', function()
-  t.need('prettier')
   local buf = t.open('format/unsaved.yaml')
-  press_format_key()
+  t.keys('<leader>cf')
   t.eq('the text of the buffer', tidy_yaml, function()
-    return lines(buf)
+    return t.lines(buf)
   end)
   t.eq('the text of the file', untidy_yaml, vim.fn.readfile(t.path('format/unsaved.yaml')))
 end)
@@ -162,9 +174,8 @@ t.files({
 })
 
 t.check('A project with a prettier of its own in node_modules gets that one', function()
-  t.need('prettier')
   t.open('../format-own-prettier/untidy.yaml')
-  save_gives(tidy_yaml)
+  t.save_gives(tidy_yaml)
   local started = t.path('../format-own-prettier/node_modules/.bin/prettier.started')
   t.eq("whether the project's own prettier was started", true, vim.uv.fs_stat(started) ~= nil)
 end)
@@ -173,11 +184,12 @@ end)
 -- prettier: conform says that a filetype has no formatter once.
 t.files({ ['format/missing.json'] = '{"name":"check"}\n' })
 
+t.needs()
 t.check('Without prettier a JSON file is saved as it is, and Neovim says so once', function()
   t.set(vim.env, 'PATH', t.path_without('prettier'))
   t.open('format/missing.json')
   local said = t.notified()
-  save_gives({ '{"name":"check"}' })
+  t.save_gives({ '{"name":"check"}' })
   t.idle()
   t.eq(
     'the notifications since the file was saved',
@@ -185,7 +197,7 @@ t.check('Without prettier a JSON file is saved as it is, and Neovim says so once
     said()
   )
 
-  save_gives({ '{"name":"check"}' })
+  t.save_gives({ '{"name":"check"}' })
   t.idle()
   t.eq('the number of notifications after a second save', 1, #said())
 end)
@@ -197,18 +209,12 @@ local function press_switch()
   t.cleanup(function()
     vim.g.disable_autoformat = nil
   end)
-  return vim.api.nvim_exec2('normal \\f', { output = true }).output
-end
-
--- What the statusline of the current window shows.
-local function statusline()
-  return vim.api.nvim_eval_statusline(vim.wo.statusline, {}).str
+  return t.answer('\\f')
 end
 
 local unsorted = { 'import sys', 'import os', '', 'print(os.name,sys.argv)' }
 
 t.files({
-  ['format/switched.yaml'] = text(untidy_yaml),
   ['format/switched-key.yaml'] = text(untidy_yaml),
   ['format/switched-twice.yaml'] = text(untidy_yaml),
   ['format/switched-statusline.yaml'] = text(tidy_yaml),
@@ -221,50 +227,44 @@ t.check('The key for formatting on save says what it has done', function()
   t.eq('what the second press says', '  autoformat', press_switch())
 end)
 
-t.check('With formatting on save turned off, a file is saved as it is', function()
-  t.need('prettier')
-  t.open('format/switched.yaml')
-  press_switch()
-  save_gives(untidy_yaml)
-end)
-
+t.needs('prettier')
 t.check('With formatting on save turned off, the format key still formats', function()
-  t.need('prettier')
   local buf = t.open('format/switched-key.yaml')
   press_switch()
-  press_format_key()
+  t.keys('<leader>cf')
   t.eq('the text of the buffer', tidy_yaml, function()
-    return lines(buf)
+    return t.lines(buf)
   end)
 end)
 
+t.needs('ruff')
 t.check(
   'With formatting on save turned off, the imports of a Python file stay as they are',
   function()
-    t.need('ruff')
     local buf = t.open('python/switched.py')
     local ruff = t.attached(buf, 'ruff')
     t.wait('ruff to offer formatting', function()
       return ruff:supports_method('textDocument/formatting', buf)
     end)
     press_switch()
-    save_gives(unsorted)
+    t.save_gives(unsorted)
   end
 )
 
+t.needs('prettier')
 t.check('Formatting on save that is turned on again formats', function()
-  t.need('prettier')
   t.open('format/switched-twice.yaml')
   press_switch()
-  save_gives(untidy_yaml)
+  t.save_gives(untidy_yaml)
   press_switch()
-  save_gives(tidy_yaml)
+  t.save_gives(tidy_yaml)
 end)
 
+t.needs()
 t.check('The statusline says so while formatting on save is turned off', function()
   t.open('format/switched-statusline.yaml')
   local function marked()
-    return statusline():find('noautoformat', 1, true) ~= nil
+    return t.statusline():find('noautoformat', 1, true) ~= nil
   end
   t.eq('whether the statusline has the mark at first', false, marked())
   press_switch()
@@ -311,25 +311,24 @@ t.files({
   ['../format-ansible/site.yml'] = text(untidy_playbook),
 })
 
+t.needs('prettier')
 t.check('Saving an Ansible file that is not formatted formats it', function()
-  t.need('prettier')
   local buf = t.open('ansible/playbooks/untidy.yml')
   t.eq('the filetype', 'yaml.ansible', vim.bo[buf].filetype)
-  save_gives(tidy_playbook)
+  t.save_gives(tidy_playbook)
 end)
 
+t.needs('prettier', 'ansible-lint')
 t.check('ansible-lint leaves an Ansible file as prettier formatted it', function()
-  t.need('prettier')
-  t.need('ansible-lint')
   -- The linter keeps a cache below ANSIBLE_HOME: here in a folder of this
   -- run, which is removed with it.
   t.set(vim.env, 'ANSIBLE_HOME', t.path('../format-ansible-home'))
   local path = '../format-ansible/site.yml'
   local buf = t.open(path)
   local said = t.notified()
-  save_gives(tidy_playbook)
+  t.save_gives(tidy_playbook)
 
-  press_format_key()
+  t.keys('<leader>cf')
   t.wait('the linter to have been started', function()
     return vim.uv.fs_stat(t.path('../format-ansible-home')) ~= nil
   end)
@@ -338,7 +337,7 @@ t.check('ansible-lint leaves an Ansible file as prettier formatted it', function
       or vim.system({ 'pgrep', '-f', t.path(path) }):wait().code ~= 0
   end)
   t.idle()
-  t.eq('the text of the buffer', tidy_playbook, lines(buf))
+  t.eq('the text of the buffer', tidy_playbook, t.lines(buf))
   t.eq('the text of the file', tidy_playbook, vim.fn.readfile(t.path(path)))
   t.eq('the notifications since the file was opened', {}, said())
 end)

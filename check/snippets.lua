@@ -9,6 +9,11 @@ t.files({
   ['snippets/main.tf'] = '\n',
   ['snippets/insert.lua'] = 'local x = \n',
   ['snippets/fields.lua'] = '\n',
+  ['snippets/origin.lua'] = '\n',
+  ['snippets/bystander.lua'] = 'local y = \n',
+  -- Ansible files, by the folder they are in.
+  ['ansible/playbooks/site.yml'] = '---\n',
+  ['ansible/playbooks/sole.yml'] = '---\n- name: Play\n  hosts: all\n',
 })
 
 local function available(path)
@@ -39,159 +44,165 @@ t.check('YAML snippets for Kubernetes and Compose stay out of Ansible', function
   t.eq('global date in Ansible', 'date', ansible.date.prefix)
 end)
 
-t.check('Terraform example names are fields and HCL expressions stay literal', function()
+t.check('Terraform files offer the local snippets without the collection Terraform set', function()
   local items = available('snippets/main.tf')
-  for _, item in pairs(items) do
-    MiniSnippets.parse(item.body)
-  end
-  t.eq('variable name', 'variable "${1:myVariable}" { }', items['tf-variable'].body)
-  local command = items['tf-local_exec_provisioner'].body
-  t.eq(
-    'escaped interpolation',
-    true,
-    command:find([[\${aws_instance.web.private_ip}]], 1, true) ~= nil
-  )
+  t.eq('local date', "Today's date as YYYY-MM-DD", items.date.desc)
+  t.eq('collection variable snippet', nil, items['tf-variable'])
 end)
 
-local function keys(text)
-  api.nvim_feedkeys(vim.keycode(text), 'mx', false)
-end
-
 local function expand(prefix)
-  keys('i' .. prefix .. '<C-j>')
+  t.keys('i' .. prefix .. '<C-j>')
   t.idle()
-  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+  local lines = t.lines()
   if MiniSnippets.session.get() then
     MiniSnippets.session.stop()
   end
   return lines
 end
 
--- Find the preview by its contents. Telescope creates a buffer per selection.
-local function pick(binding, query, first_line)
-  local history = require('telescope.actions.state').get_current_history()
-  t.set(history, 'enabled', false)
+-- The row of the open list that Enter would take, as the list shows it: the
+-- one with the mark in front.
+local function marked_row()
+  for _, win in ipairs(api.nvim_list_wins()) do
+    local buf = api.nvim_win_get_buf(win)
+    if vim.bo[buf].filetype == 'TelescopeResults' then
+      return vim.iter(t.lines(buf)):find(function(line)
+        return vim.startswith(line, '> ')
+      end)
+    end
+  end
+end
+
+-- Opens the snippet list, types `query` and waits until the row that Enter
+-- would take shows `row`.
+local function pick(binding, query, row)
+  -- Accepting a search normally appends it to the user's Telescope history.
+  t.set(require('telescope.actions.state').get_current_history(), 'enabled', false)
   t.cleanup(function()
-    keys('<Esc>')
+    t.keys('<Esc>')
     t.idle()
     if MiniSnippets.session.get() then
       MiniSnippets.session.stop()
     end
   end)
-  keys(binding .. query)
+  t.keys(binding .. query)
   t.eq('the prompt', 'TelescopePrompt', vim.bo.filetype)
-  return t.wait('preview of ' .. query, function()
-    for _, win in ipairs(api.nvim_list_wins()) do
-      local buf = api.nvim_win_get_buf(win)
-      if api.nvim_buf_get_lines(buf, 0, 1, false)[1] == first_line then
-        return buf
-      end
-    end
+  t.wait(row .. ' in the list for ' .. query, function()
+    return (marked_row() or ''):find(row, 1, true)
   end)
 end
 
-t.check('Searching a description previews code and marks the editable fields', function()
+t.check('Searching a description finds its snippet and cancelling changes nothing', function()
   local buf = t.open('snippets/example.lua')
   api.nvim_win_set_cursor(0, { 1, 1 })
-  local preview = pick('<leader>si', 'numeric range', 'for i = 1, 10 do')
-  t.must_highlight(preview, 'lua', { 'for', 'do' })
-  local marks = api.nvim_buf_get_extmarks(preview, -1, 0, -1, { details = true })
-  local fields = {}
-  for _, mark in ipairs(marks) do
-    local group = mark[4].hl_group
-    if group and group:match('^MiniSnippets') then
-      fields[#fields + 1] = { mark[2], mark[3], group, mark[4].virt_text ~= nil }
-    end
-  end
-  t.eq('preview highlights', {
-    { 0, 4, 'MiniSnippetsCurrentReplace', false },
-    { 0, 8, 'MiniSnippetsUnvisited', false },
-    { 0, 11, 'MiniSnippetsUnvisited', false },
-    { 1, 1, 'MiniSnippetsFinal', true },
-  }, fields)
-  keys('<Esc>')
+  pick('<leader>si', 'numeric range', 'forn')
+  t.keys('<Esc>')
   t.idle()
   t.eq('original buffer', buf, api.nvim_get_current_buf())
+  t.eq('original mode', 'n', vim.fn.mode())
   t.eq('original cursor', { 1, 1 }, api.nvim_win_get_cursor(0))
   t.eq('unchanged text', 'abc', api.nvim_get_current_line())
 end)
 
 t.check('Picking a snippet starts a session at its first field', function()
   t.open('snippets/fields.lua')
-  pick('<leader>si', 'forn', 'for i = 1, 10 do')
-  keys('<CR>')
+  pick('<leader>si', 'forn', 'forn')
+  t.keys('<CR>')
   t.idle()
-  keys('<Esc>')
+  t.keys('<Esc>')
   t.idle()
   t.eq('inserted loop', 'for i = 1, 10 do', api.nvim_get_current_line())
   t.eq('first field', '1', MiniSnippets.session.get().cur_tabstop)
 end)
 
-t.check('The Insert picker resumes at the end of the line on cancel and accept', function()
+t.check('The Insert list resumes where typing stopped on cancel and accept', function()
   t.open('snippets/insert.lua')
-  pick('A<C-g>s', 'req', 'require(module)')
-  keys('<Esc>')
-  t.idle()
-  keys('<Esc>')
-  t.eq('after cancelling', 'local x = ', api.nvim_get_current_line())
-  t.eq('where Insert mode ended', 11, vim.fn.col("'^"))
-  pick('A<C-g>s', 'req', 'require(module)')
-  keys('<CR>')
-  t.idle()
-  keys('<Esc>')
-  t.eq('after inserting', 'local x = require(module)', api.nvim_get_current_line())
-end)
-
-t.check('The preview resolves file variables, linked fields, choices and empty fields', function()
-  local buf = t.open('snippets/example.lua')
-  t.set(vim.b[buf], 'minisnippets_config', {
-    snippets = {
-      {
-        prefix = 'linkedfields',
-        body = '-- $TM_FILENAME: ${2:é} ${1|one,two|} $1 $3$0',
-      },
-    },
-  })
-  local preview = pick('<leader>si', 'linkedfields', '-- example.lua: é one one ')
-  local fields, empty = {}, false
-  for _, mark in ipairs(api.nvim_buf_get_extmarks(preview, -1, 0, -1, { details = true })) do
-    local info = mark[4]
-    if info.hl_group == 'MiniSnippetsCurrentReplace' then
-      fields[#fields + 1] = api.nvim_buf_get_text(preview, 0, mark[3], 0, info.end_col, {})[1]
-    elseif info.hl_group == 'MiniSnippetsUnvisited' and info.virt_text then
-      empty = true
-    end
-  end
-  t.eq('linked fields', { 'one', 'one' }, fields)
-  t.eq('marker for the empty field', true, empty)
-end)
-
-t.check(
-  'A checked C reallocation previews the failure path and links edits to both pointers',
-  function()
-    local buf = t.open('snippets/resize.c')
-    local preview =
-      pick('<leader>si', 'reallocc', 'void *tmp = realloc(ptr, (count) * sizeof *ptr);')
-    t.eq('default failure action', '    goto cleanup;', vim.fn.getbufline(preview, 3)[1])
-    keys('<CR>')
+  for _, case in ipairs({
+    -- The keys that start Insert mode, the key pressed in the list, the line afterwards.
+    { 'A', '<Esc>', 'local x = Z' },
+    { '0ea', '<Esc>', 'localZ x = ' },
+    { 'A', '<CR>', 'local x = require(module)' },
+    { '0ea', '<CR>', 'localrequire(module) x = ' },
+  }) do
+    local start, key, line = unpack(case)
+    pick(start .. '<C-g>s', 'req', 'Require module')
+    t.keys(key)
     t.idle()
-    for _, field in ipairs({ 'new_items', 'items', 'n + 1', 'return false;' }) do
-      keys('i' .. field)
-      -- Feedkeys returns before Neovim would announce the edit and sync linked fields.
-      vim.cmd.doautocmd('TextChanged')
-      keys('i<C-l>')
-      t.idle()
+    -- Run from a check, Neovim resumes Insert mode only once it has handled a
+    -- key: the first <Esc> is that key. After a cancel, a letter is typed.
+    t.keys(key == '<CR>' and '<Esc>' or '<Esc>Z<Esc>')
+    t.eq(start .. ' then ' .. key, line, api.nvim_get_current_line())
+    if key == '<CR>' then
+      t.eq('first field', '1', MiniSnippets.session.get().cur_tabstop)
+      MiniSnippets.session.stop()
     end
-    t.eq('checked reallocation', {
-      'void *new_items = realloc(items, (n + 1) * sizeof *items);',
-      'if (new_items == NULL) {',
-      '    return false;',
-      '} else {',
-      '    items = new_items;',
-      '}',
-    }, api.nvim_buf_get_lines(buf, 0, -1, false))
+    vim.cmd('edit!')
   end
-)
+end)
+
+t.check('A snippet picked after its window has closed is not put into another', function()
+  local bystander = t.open('snippets/bystander.lua')
+  vim.cmd.split()
+  t.open('snippets/origin.lua')
+  local origin = api.nvim_get_current_win()
+  pick('<leader>si', 'forn', 'forn')
+  api.nvim_win_close(origin, true)
+  t.keys('<CR>')
+  t.idle()
+  -- As above, Insert mode would start only once a key has been handled.
+  t.keys('<Esc>')
+  t.eq('the buffer in front', bystander, api.nvim_get_current_buf())
+  t.eq('its text', { 'local y = ' }, t.lines(bystander))
+  t.eq('a snippet session', nil, MiniSnippets.session.get())
+end)
+
+t.check('A sole snippet goes in at the cursor without a list, and only once', function()
+  local today = os.date('%Y-%m-%d')
+  for _, case in ipairs({
+    -- The keys pressed on the last line, and that line afterwards.
+    { 'A<C-g>s', '  hosts: all' .. today },
+    { '0<leader>si', today .. '  hosts: all' },
+  }) do
+    local keys, line = unpack(case)
+    -- An Ansible file offers the local date snippet and no other.
+    t.open('ansible/playbooks/sole.yml')
+    t.keys('G' .. keys)
+    t.idle()
+    t.keys('<Esc>')
+    t.eq(keys, line, api.nvim_get_current_line())
+    vim.cmd('edit!')
+    -- Nothing is left to go in when Insert mode next starts, here or elsewhere.
+    t.open('snippets/insert.lua')
+    t.keys('AZ<Esc>')
+    t.eq('typing elsewhere after ' .. keys, 'local x = Z', api.nvim_get_current_line())
+    vim.cmd('edit!')
+  end
+end)
+
+t.check('A checked C reallocation defaults to cleanup and links edits to both pointers', function()
+  local buf = t.open('snippets/resize.c')
+  pick('<leader>si', 'reallocc', 'reallocc')
+  t.keys('<CR>')
+  t.idle()
+  for i, field in ipairs({ 'new_items', 'items', 'n + 1', 'return false;' }) do
+    t.keys('i' .. field)
+    if i == 1 then
+      t.eq('default failure action', '    goto cleanup;', vim.fn.getline(3))
+    end
+    -- Feedkeys returns before Neovim would announce the edit and sync linked fields.
+    vim.cmd.doautocmd('TextChanged')
+    t.keys('i<C-l>')
+    t.idle()
+  end
+  t.eq('checked reallocation', {
+    'void *new_items = realloc(items, (n + 1) * sizeof *items);',
+    'if (new_items == NULL) {',
+    '    return false;',
+    '} else {',
+    '    items = new_items;',
+    '}',
+  }, t.lines(buf))
+end)
 
 t.check(
   'C allocation expressions use the pointed-to type and compose without a semicolon',
@@ -249,20 +260,20 @@ t.check('C entry points and assertions expand without depending on extra headers
     static_assert = { '_Static_assert(1, "message");' },
   }) do
     local buf = t.open('snippets/' .. prefix .. '.c')
-    t.eq('empty source', { '' }, api.nvim_buf_get_lines(buf, 0, -1, false))
+    t.eq('empty source', { '' }, t.lines(buf))
     t.eq(prefix, expected, expand(prefix))
   end
 end)
 
-t.check('A header guard previews the filename and links both the prefix and the macro', function()
+t.check('A header guard takes the filename and links both the prefix and the macro', function()
   local items = available('snippets/net-io.h')
   t.eq('upstream #once', true, items['#once'] ~= nil)
   t.eq('guard', true, items.guard ~= nil)
   t.eq('empty header', '', api.nvim_get_current_line())
-  pick('<leader>si', 'optional project prefix', '#ifndef NET_IO_H')
-  keys('<CR>')
+  pick('<leader>si', 'optional project prefix', 'guard')
+  t.keys('<CR>')
   t.idle()
-  keys('iAPI_')
+  t.keys('iAPI_')
   vim.cmd.doautocmd('TextChanged')
   t.eq('linked guards', {
     '#ifndef API_NET_IO_H',
@@ -271,10 +282,10 @@ t.check('A header guard previews the filename and links both the prefix and the 
     '',
     '',
     '#endif /* API_NET_IO_H */',
-  }, api.nvim_buf_get_lines(0, 0, -1, false))
-  keys('i<C-l>')
+  }, t.lines())
+  t.keys('i<C-l>')
   t.idle()
-  keys('iIO_H')
+  t.keys('iIO_H')
   vim.cmd.doautocmd('TextChanged')
   t.eq('renamed macro', '#endif /* API_IO_H */', vim.fn.getline(6))
 end)

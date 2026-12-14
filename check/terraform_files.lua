@@ -2,8 +2,8 @@ local t = ...
 local api = vim.api
 
 local cases = {
-  -- Name, filetype, whether to keep undo on disk, whether HCL block motions apply.
-  { 'empty.tf', 'terraform', true, true },
+  -- Name, filetype, whether to keep undo on disk, whether the Terraform text objects apply.
+  { 'plain.tf', 'terraform', true, true },
   { 'dev.tfvars', 'terraform-vars', false, true },
   { 'prod.auto.tfvars', 'terraform-vars', false, true },
   { 'variables.tf.json', 'json', true, false },
@@ -24,51 +24,57 @@ local cases = {
   { '.terraform/modules/example/main.tf', 'terraform', true, false },
 }
 
+-- What `aA`, one of the Terraform text objects, selects in a file they apply
+-- to. The other files hold it too where their filetype lets them.
+local attribute = 'name = "check"'
+
 for _, case in ipairs(cases) do
-  local name = case[1]
+  local name, ft = unpack(case)
   local text = name:match('%.json$') and '{}\n' or ''
-  if case[2] == 'terraform-plan' then
+  if ft == 'terraform-plan' then
     text = 'PK\003\004private payload'
+  elseif ft ~= 'json' and ft ~= 'terraform-state' then
+    text = attribute .. '\n'
   end
   t.files({ ['tf-files/' .. name] = text })
 end
 
+-- Whether `vaA` selects the attribute on the first line of the file shown.
+local function selects_attribute()
+  t.keys('ggvaA')
+  local mode = vim.fn.mode()
+  local selected = mode == 'v'
+    and vim.fn.getregion(vim.fn.getpos('v'), vim.fn.getpos('.'), { type = mode })
+  t.keys('<Esc>')
+  return vim.deep_equal(selected, { attribute })
+end
+
 t.check('Terraform file handling is local to the file and protects values on disk', function()
+  t.parsers('terraform', 'hcl')
   local visits = require('mini.visits')
   t.set(visits.config.track, 'delay', 0)
   local function visited(path)
     return vim.tbl_contains(visits.list_paths(''), t.path('tf-files/' .. path))
   end
   for _, case in ipairs(cases) do
-    local name, ft, undo, motions = unpack(case)
+    local name, ft, undo, objects = unpack(case)
     local buf = t.open('tf-files/' .. name)
     local bo = vim.bo[buf]
-    if name == 'empty.tf' then
+    if name == 'plain.tf' then
       t.wait('ordinary file in visit history', function()
         return visited(name)
       end)
     end
     t.eq(name .. ' filetype', ft, bo.filetype)
     t.eq(name .. ' persistent undo', undo, bo.undofile)
-    t.eq(name .. ' block motion', motions, vim.fn.maparg(']x', 'n', false, true).buffer == 1)
-    t.eq(name .. ' commands', {}, vim.fn.getcompletion('Terraform', 'command'))
-    for key in ('I L F v ui ur ul us uc a R V o m M T'):gmatch('%S+') do
-      t.eq(name .. ' retired key ' .. key, {}, vim.fn.maparg('\\' .. key, 'n', false, true))
-    end
-    for _, key in ipairs({ '<leader>cd', '<leader>cD' }) do
-      t.eq(name .. ' documentation key ' .. key, {}, vim.fn.maparg(key, 'n', false, true))
-    end
-    for key in ('irlsc'):gmatch('.') do
-      local mapping = vim.fn.maparg('\\' .. key, 'n', false, true)
-      t.eq(name .. ' local key ' .. key, false, mapping.buffer == 1)
-    end
+    t.eq(name .. ' attribute text object', objects, selects_attribute())
     if ft == 'terraform-state' or ft == 'terraform-plan' then
       t.eq(name .. ' read only', true, bo.readonly)
       t.eq(name .. ' modifiable', false, bo.modifiable)
       t.eq(name .. ' in buffer list', false, bo.buflisted)
       t.eq(name .. ' autoformat', true, vim.b[buf].disable_autoformat)
       local messages = t.notified()
-      api.nvim_feedkeys(vim.keycode('<leader>Sw'), 'mx', false)
+      t.keys('<leader>Sw')
       t.wait('session save blocked', function()
         return vim.inspect(messages()):find('Close Terraform secrets', 1, true)
       end)
@@ -87,30 +93,8 @@ t.check('A brand new Terraform file has editor support before the first keystrok
   local buf = t.open('tf-files/new.tf')
   t.eq('new filetype', 'terraform', vim.bo[buf].filetype)
   t.eq('highlighting', true, vim.treesitter.highlighter.active[buf] ~= nil)
-  t.eq('format toggle', 0, vim.fn.maparg('\\f', 'n', false, true).buffer)
-  t.eq('hint toggle', 0, vim.fn.maparg('\\t', 'n', false, true).buffer)
   t.need('terraform-ls')
   local client = t.attached(buf, 'terraformls')
-  local function toggle(key)
-    api.nvim_exec2(([[call feedkeys('\%s', 'mx')]]):format(key), { output = true })
-  end
-  for key, option in pairs({
-    c = 'cursorline',
-    i = 'ignorecase',
-    l = 'list',
-    r = 'relativenumber',
-    s = 'spell',
-  }) do
-    local before = vim.o[option]
-    toggle(key)
-    t.eq(option, not before, vim.o[option])
-    toggle(key)
-    t.eq(option .. ' restored', before, vim.o[option])
-  end
-  toggle('t')
-  t.eq('inlay hints enabled', true, vim.lsp.inlay_hint.is_enabled())
-  toggle('t')
-  t.eq('inlay hints disabled', false, vim.lsp.inlay_hint.is_enabled())
   t.eq('uninitialized module root', t.path('tf-files'), client.root_dir)
   t.eq('TFLint clients', 0, #vim.lsp.get_clients({ name = 'tflint', bufnr = buf }))
 end)

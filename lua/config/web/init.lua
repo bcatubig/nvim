@@ -52,21 +52,8 @@ function M.setup()
     end,
   })
 
-  api.nvim_create_autocmd('LspAttach', {
-    group = group,
-    callback = function(ev)
-      local client = vim.lsp.get_client_by_id(ev.data.client_id)
-      if
-        client and (client.name == 'html' or client.name == 'cssls' or client.name == 'tailwindcss')
-      then
-        vim.lsp.document_color.enable(
-          true,
-          { bufnr = ev.buf, client_id = client.id },
-          { style = '■ ' }
-        )
-      end
-    end,
-  })
+  -- Show a color as a swatch beside it, not as a background.
+  vim.lsp.document_color.enable(true, nil, { style = '■ ' })
 end
 
 return M

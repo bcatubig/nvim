@@ -1,8 +1,10 @@
 -- Terraform language server: https://github.com/hashicorp/terraform-ls
 -- Mason installs it: see the install list in lua/config/plugins.lua.
--- nvim-lspconfig ships a config for this server, and this file adds to it:
--- nvim-lspconfig sets nothing that is set here. A file in lsp/ could not
--- change what it does set, which takes one in after/lsp/: see init.lua.
+-- Adds to the config that nvim-lspconfig ships for this server: see init.lua.
+-- What it adds includes `root_dir`, and where a config has one Neovim finds
+-- the root with it, and not with the `root_markers` that nvim-lspconfig sets.
+
+local project = require('config.terraform.project')
 
 -- terraform-ls reads provider schemas (the resource and data source types it
 -- completes) once, at startup, with `terraform providers schema -json`. That
@@ -53,6 +55,13 @@ end
 
 ---@type vim.lsp.Config
 return {
+  -- A checkout may have several independent, as yet uninitialized modules.
+  root_dir = function(buf, on_dir)
+    local path = vim.api.nvim_buf_get_name(buf)
+    if not project.cache(path) then
+      on_dir(project.root(path))
+    end
+  end,
   -- terraform-ls reads its settings from the initialize call only.
   init_options = {
     indexing = {

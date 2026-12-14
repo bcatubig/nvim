@@ -1,100 +1,82 @@
 local t = ...
 
--- An Ansible project in ansible/, one folder below the top: a playbook, a
--- role with a Molecule scenario, an inventory and the list of collections.
-t.files({
+-- The checks of filetypes. The config goes by where a file is and not by what
+-- is in it, so each file holds nothing but the start of a YAML document. The
+-- ones here are the exception: other check files use them, with this text.
+local texts = {
   ['ansible/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
-  ['ansible/playbooks/site.yml'] = [[
----
-- name: Set up the web servers
-  hosts: web
-  roles:
-    - web
-]],
-  ['ansible/roles/web/tasks/main.yml'] = [[
----
-- name: Install the web server
-  ansible.builtin.package:
-    name: nginx
-    state: present
-  notify: Restart the web server
-]],
-  ['ansible/roles/web/handlers/main.yml'] = [[
----
-- name: Restart the web server
-  ansible.builtin.service:
-    name: nginx
-    state: restarted
-]],
-  ['ansible/roles/web/defaults/main.yml'] = '---\nweb_port: 8080\n',
-  ['ansible/roles/web/vars/main.yml'] = '---\nweb_user: www-data\n',
-  ['ansible/roles/web/meta/main.yml'] = '---\ndependencies: []\n',
-  ['ansible/roles/web/molecule/default/molecule.yml'] = '---\nplatforms:\n  - name: instance\n',
-  ['ansible/inventories/example/hosts.yaml'] = '---\nweb:\n  hosts:\n    web1.example.test:\n',
   ['ansible/requirements.yml'] = '---\ncollections:\n  - name: ansible.posix\n',
+  ['.ansible-lint'] = '---\nprofile: production\n',
+}
+t.files(texts)
+
+-- Adds the files, and a check that each of them opens with this filetype.
+local function opens_as(filetype, name, paths)
+  for _, path in ipairs(paths) do
+    t.files({ [path] = texts[path] or '---\n' })
+  end
+  t.check(name, function()
+    for _, path in ipairs(paths) do
+      t.eq('the filetype of ' .. path, filetype, vim.bo[t.open(path)].filetype)
+    end
+  end)
+end
+
+-- An Ansible project in ansible/, one folder below the top: a playbook, a
+-- role and an inventory.
+opens_as('yaml.ansible', 'YAML below a directory that holds ansible.cfg is Ansible', {
+  'ansible/playbooks/site.yml',
+  'ansible/roles/web/tasks/main.yml',
+  'ansible/roles/web/handlers/main.yml',
+  'ansible/roles/web/defaults/main.yml',
+  'ansible/roles/web/vars/main.yml',
+  'ansible/roles/web/meta/main.yml',
+  'ansible/inventories/example/hosts.yaml',
 })
 
--- Third-party code: the same role in an installed collection, in Ansible's
--- cache, and in a collection that pip put into the virtual environment.
-local third_party = [[
----
-- name: Install the agent
-  ansible.builtin.package:
-    name: acme-agent
-]]
-t.files({
-  ['ansible/collections/ansible_collections/acme/tools/roles/agent/tasks/main.yml'] = third_party,
-  ['ansible/.ansible/roles/acme.agent/tasks/main.yaml'] = third_party,
-  ['.venv/lib/python3.12/site-packages/ansible_collections/acme/tools/roles/agent/tasks/main.yml'] = third_party,
-})
+opens_as(
+  'yaml.ansible',
+  'A Molecule scenario and a requirements file in an Ansible project are Ansible',
+  {
+    'ansible/roles/web/molecule/default/molecule.yml',
+    'ansible/requirements.yml',
+  }
+)
 
 -- Ansible folders at the top of the project, with no ansible.cfg above them.
-t.files({
-  ['playbooks/db.yml'] = '---\n- name: Set up the database servers\n  hosts: db\n  roles:\n    - db\n',
-  ['roles/db/tasks/main.yml'] = [[
----
-- name: Install the database
-  ansible.builtin.package:
-    name: postgresql
-    state: present
-]],
-  ['roles/db/handlers/main.yml'] = [[
----
-- name: Restart the database
-  ansible.builtin.service:
-    name: postgresql
-    state: restarted
-]],
-  ['roles/db/defaults/main.yaml'] = '---\ndb_port: 5432\n',
-  ['roles/db/vars/main.yml'] = '---\ndb_user: postgres\n',
-  ['roles/db/meta/main.yml'] = '---\ndependencies: []\n',
-  ['group_vars/all.yml'] = '---\ntimezone: UTC\n',
-  ['host_vars/db1.yaml'] = '---\ndb_port: 5433\n',
+opens_as(
+  'yaml.ansible',
+  'YAML in one of the usual Ansible folders is Ansible without ansible.cfg',
+  {
+    'playbooks/db.yml',
+    'roles/db/tasks/main.yml',
+    'roles/db/handlers/main.yml',
+    'roles/db/defaults/main.yaml',
+    'roles/db/vars/main.yml',
+    'roles/db/meta/main.yml',
+    'group_vars/all.yml',
+    'host_vars/db1.yaml',
+  }
+)
+
+-- The same role in an installed collection, in Ansible's cache, and in a
+-- collection that pip put into the virtual environment.
+opens_as('yaml', 'Third-party code inside an Ansible project stays plain YAML', {
+  'ansible/collections/ansible_collections/acme/tools/roles/agent/tasks/main.yml',
+  'ansible/.ansible/roles/acme.agent/tasks/main.yaml',
+  '.venv/lib/python3.12/site-packages/ansible_collections/acme/tools/roles/agent/tasks/main.yml',
 })
 
--- YAML that is not Ansible: a GitHub workflow, the same one in a project
--- that keeps ansible.cfg at the top of its repository, and a file that a
--- role copies to its hosts.
-local workflow = [[
-name: CI
-on: push
-jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: echo "Linting ${{ github.sha }}"
-]]
-t.files({
-  ['.github/workflows/ci.yml'] = workflow,
-  ['ansible/.github/workflows/ci.yml'] = workflow,
-  ['roles/db/files/compose.yaml'] = '---\nservices:\n  db:\n    image: postgres\n',
+-- A GitHub workflow, the same one in a project that keeps ansible.cfg at the
+-- top of its repository, and a file that a role copies to its hosts.
+opens_as('yaml', 'YAML that is not Ansible stays plain YAML', {
+  '.github/workflows/ci.yml',
+  'ansible/.github/workflows/ci.yml',
+  'roles/db/files/compose.yaml',
 })
 
 -- The lint configuration, at the top of the project.
-t.files({
-  ['.ansible-lint'] = '---\nprofile: production\n',
-})
+opens_as('yaml', 'The ansible-lint configuration is YAML', { '.ansible-lint' })
 
 -- The same text as an Ansible file and as a plain YAML file, for the check
 -- that edits both.
@@ -110,65 +92,6 @@ t.files({
   ['ansible/group_vars/web.yml'] = settings,
   ['yaml/settings.yml'] = settings,
 })
-
--- Fails unless each of the files opens with this filetype.
-local function opens_as(filetype, paths)
-  for _, path in ipairs(paths) do
-    t.eq('the filetype of ' .. path, filetype, vim.bo[t.open(path)].filetype)
-  end
-end
-
-t.check('YAML below a directory that holds ansible.cfg is Ansible', function()
-  opens_as('yaml.ansible', {
-    'ansible/playbooks/site.yml',
-    'ansible/roles/web/tasks/main.yml',
-    'ansible/roles/web/handlers/main.yml',
-    'ansible/roles/web/defaults/main.yml',
-    'ansible/roles/web/vars/main.yml',
-    'ansible/roles/web/meta/main.yml',
-    'ansible/inventories/example/hosts.yaml',
-  })
-end)
-
-t.check('A Molecule scenario and a requirements file in an Ansible project are Ansible', function()
-  opens_as('yaml.ansible', {
-    'ansible/roles/web/molecule/default/molecule.yml',
-    'ansible/requirements.yml',
-  })
-end)
-
-t.check('YAML in one of the usual Ansible folders is Ansible without ansible.cfg', function()
-  opens_as('yaml.ansible', {
-    'playbooks/db.yml',
-    'roles/db/tasks/main.yml',
-    'roles/db/handlers/main.yml',
-    'roles/db/defaults/main.yaml',
-    'roles/db/vars/main.yml',
-    'roles/db/meta/main.yml',
-    'group_vars/all.yml',
-    'host_vars/db1.yaml',
-  })
-end)
-
-t.check('Third-party code inside an Ansible project stays plain YAML', function()
-  opens_as('yaml', {
-    'ansible/collections/ansible_collections/acme/tools/roles/agent/tasks/main.yml',
-    'ansible/.ansible/roles/acme.agent/tasks/main.yaml',
-    '.venv/lib/python3.12/site-packages/ansible_collections/acme/tools/roles/agent/tasks/main.yml',
-  })
-end)
-
-t.check('YAML that is not Ansible stays plain YAML', function()
-  opens_as('yaml', {
-    '.github/workflows/ci.yml',
-    'ansible/.github/workflows/ci.yml',
-    'roles/db/files/compose.yaml',
-  })
-end)
-
-t.check('The ansible-lint configuration is YAML', function()
-  opens_as('yaml', { '.ansible-lint' })
-end)
 
 -- Opens a file and returns what the editor does with its text: how the first
 -- key is highlighted, where the folds are, and what the lines are after one
@@ -187,7 +110,7 @@ local function yaml_behaviour(path, filetype)
   vim.cmd('normal gcc')
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
   vim.cmd('normal oport: 8443')
-  seen.lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  seen.lines = t.lines(buf)
   vim.cmd('silent edit!')
   return seen
 end

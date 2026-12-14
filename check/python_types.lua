@@ -26,55 +26,19 @@ t.files({
   ['python_venv/third_party.py'] = 'import thirdparty\n\nname: str = thirdparty.answer()\n',
 })
 
--- Skips a check where ty is not installed. Mason installs it with `python3`,
--- and a copy that is only on the system is not started.
-local function need_ty()
-  t.need('ty')
-  t.need('python3')
-end
-
 -- The lines of a buffer on which ty reports an error. Other language servers
 -- report on a Python file too.
 local function type_errors(buf)
-  return vim
-    .iter(vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR }))
-    :filter(function(diagnostic)
-      return diagnostic.source == 'ty'
-    end)
-    :map(function(diagnostic)
-      return diagnostic.lnum + 1
-    end)
-    :totable()
+  return vim.tbl_map(function(diagnostic)
+    return diagnostic.lnum + 1
+  end, t.diagnostics(buf, { source = 'ty', severity = vim.diagnostic.severity.ERROR }))
 end
 
--- The text of the inlay hints that are shown in a buffer. Neovim adds them to
--- the lines it draws, so the screen is drawn first.
-local function hints_shown(buf)
-  vim.cmd.redraw()
-  local shown = {}
-  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
-    for _, chunk in ipairs(mark[4].virt_text or {}) do
-      if chunk[2] == 'LspInlayHint' then
-        shown[#shown + 1] = chunk[1]
-      end
-    end
-  end
-  return shown
-end
-
--- Types the key that turns inlay hints on and off, and returns what Neovim
--- says in answer.
-local function press_hint_key()
-  return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
-end
-
-t.check('A Python file gets the Python type checker', function()
-  need_ty()
-  t.attached(t.open('python_types/typed.py'), 'ty')
-end)
+-- The checks are skipped where ty is not installed. Mason installs it with
+-- `python3`, and a copy that is only on the system is not started.
+t.needs('ty', 'python3')
 
 t.check('A type error in an open Python file is reported', function()
-  need_ty()
   local buf = t.open('python_types/mistyped.py')
   t.eq('the lines with a type error', { 2 }, function()
     return type_errors(buf)
@@ -82,7 +46,6 @@ t.check('A type error in an open Python file is reported', function()
 end)
 
 t.check("The type checker knows the packages in the project's virtual environment", function()
-  need_ty()
   -- ty takes an environment that is active in the shell before the `.venv`
   -- of the project. The checks may be run from such a shell, so the type
   -- checker of this project is started here, with no environment active.
@@ -96,24 +59,23 @@ t.check("The type checker knows the packages in the project's virtual environmen
 end)
 
 t.check('The inlay hint key shows the hints of every buffer and hides them again', function()
-  need_ty()
   local buf = t.open('python_types/hints.py')
   t.attached(buf, 'ty')
   t.cleanup(function()
     vim.lsp.inlay_hint.enable(false)
   end)
-  t.eq('the hints before the key is typed', {}, hints_shown(buf))
+  t.eq('the hints before the key is typed', {}, t.inlay_hints(buf))
 
   -- Typed in another file: the key is for the whole session.
   t.open('python_types/typed.py')
-  t.eq('what the key says', '  inlayhint', press_hint_key())
+  t.eq('what the key says', '  inlayhint', t.answer('\\t'))
   t.open('python_types/hints.py')
   t.wait('inlay hints to be shown', function()
-    return #hints_shown(buf) > 0
+    return #t.inlay_hints(buf) > 0
   end)
 
-  t.eq('what the key says the second time', 'noinlayhint', press_hint_key())
+  t.eq('what the key says the second time', 'noinlayhint', t.answer('\\t'))
   t.eq('the hints after the key is typed again', {}, function()
-    return hints_shown(buf)
+    return t.inlay_hints(buf)
   end)
 end)
