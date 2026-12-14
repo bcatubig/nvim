@@ -17,13 +17,18 @@ t.files({
   ['ansible/playbooks/sole.yml'] = '---\n- name: Play\n  hosts: all\n',
 })
 
-local function available(path)
-  t.open(path)
+-- The snippets that the list has for the place of the cursor, by their prefix.
+local function listed()
   local items = {}
   for _, item in ipairs(MiniSnippets.expand({ match = false, insert = false })) do
     items[item.prefix] = item
   end
   return items
+end
+
+local function available(path)
+  t.open(path)
+  return listed()
 end
 
 t.check('Snippets follow the language and keep the local date definition', function()
@@ -362,6 +367,8 @@ jobs:
         run: |
           echo "${{ runner.os }}"
 ]],
+  -- Named like an action, but not where GitHub looks for one, and not one yet.
+  ['snippets/actions/tools/build/action.yml'] = 'name: Build\ndescription: Builds\n',
   ['snippets/other'] = '\n',
 })
 local workflow = 'snippets/actions/.github/workflows/build.yml'
@@ -383,11 +390,7 @@ local function listed_at(text)
   t.highlights(0, text)
   api.nvim_win_set_cursor(0, { 1, 0 })
   vim.fn.search('\\V' .. text, 'c')
-  local items = {}
-  for _, item in ipairs(MiniSnippets.expand({ match = false, insert = false })) do
-    items[item.prefix] = item
-  end
-  return items
+  return listed()
 end
 
 -- Fails if GitHub's language server finds something wrong with a buffer, and
@@ -481,6 +484,20 @@ t.check('A place with an expression in it has the snippets of the workflow', fun
     t.eq('local date at ' .. text, "Today's date as YYYY-MM-DD", items.date.desc)
     t.eq('the volumes of Compose at ' .. text, nil, items.volumes)
   end
+end)
+
+t.check('A file that becomes an action gets the snippets of one', function()
+  t.parsers('yaml')
+  local buf = t.open('snippets/actions/tools/build/action.yml')
+  t.eq('the filetype at first', 'yaml', vim.bo[buf].filetype)
+  t.eq('the volumes of Compose at first', true, listed().volumes ~= nil)
+  t.eq('a step at first', nil, listed().step)
+  -- What a file named action.yml is, is decided again when it is saved.
+  t.keys('Goruns:<CR>  using: composite<Esc>')
+  vim.cmd('silent write')
+  t.eq('the filetype once saved', 'yaml.ghaction', vim.bo[buf].filetype)
+  t.eq('the volumes of Compose once saved', nil, listed().volumes)
+  t.eq('a step once saved', 'Composite step that runs a script', listed().step.desc)
 end)
 
 t.check('A step is a job step in a workflow and a composite step in an action', function()
