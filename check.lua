@@ -102,7 +102,12 @@
 --                         The names of the highlights that the parser of
 --                         `lang` gives the first place where `text` is: for
 --                         a YAML file `yaml`, and `jinja` or `bash` for what
---                         is written in those inside its strings.
+--                         is written in those inside its strings. Without
+--                         `lang`, the highlights that any parser gives that
+--                         place, each with its language before it and in
+--                         order: `properties.string`.
+--   t.languages(buf, text) The languages whose parsers give the first place
+--                         where `text` is a highlight, in order.
 --   t.must_highlight(buf, lang, texts)
 --                         Fails unless the parser of `lang` gives each of
 --                         these texts a highlight.
@@ -392,15 +397,30 @@ local function run_checks(root)
     local names = {}
     for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
       -- Spell checking and private captures such as @_host add no colour.
-      if
-        capture.lang == lang
-        and capture.capture ~= 'spell'
-        and not vim.startswith(capture.capture, '_')
-      then
-        names[#names + 1] = capture.capture
+      if capture.capture ~= 'spell' and not vim.startswith(capture.capture, '_') then
+        if not lang then
+          names[#names + 1] = capture.lang .. '.' .. capture.capture
+        elseif capture.lang == lang then
+          names[#names + 1] = capture.capture
+        end
       end
     end
+    if not lang then
+      -- Two languages that highlight the same place come in no fixed order.
+      table.sort(names)
+    end
     return names
+  end
+
+  function t.languages(buf, text)
+    local langs = {}
+    for _, name in ipairs(t.highlights(buf, text)) do
+      local lang = name:match('^[^.]+')
+      if not vim.list_contains(langs, lang) then
+        langs[#langs + 1] = lang
+      end
+    end
+    return langs
   end
 
   function t.must_highlight(buf, lang, texts)
