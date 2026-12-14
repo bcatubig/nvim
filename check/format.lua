@@ -101,6 +101,18 @@ local formatted = {
   },
 }
 
+-- Half a second after a Terraform file is saved, the config has tflint look
+-- at its folder. By then a later check is running, and what tflint has to
+-- say is shown there. This one stands in for it: it notes beside itself that
+-- it has run, and finds nothing.
+local tflint_ran = '../format-tools/tflint.ran'
+t.files({
+  ['../format-tools/tflint'] = '#!/bin/sh\n: >> "$0.ran"\necho \'{"issues":[],"errors":[]}\'\n',
+})
+
+-- The filetypes whose files tflint is run for.
+local linted = { 'terraform', 'terraform-vars' }
+
 for _, case in ipairs(formatted) do
   local what, program, file, filetype, untidy, tidy = unpack(case)
   t.files({ [file] = text(untidy) })
@@ -114,9 +126,20 @@ for _, case in ipairs(formatted) do
     if program == 'terraform' and vim.system({ 'terraform', 'version' }):wait().code ~= 0 then
       t.skip('terraform is on PATH and does not run')
     end
+    if vim.list_contains(linted, filetype) then
+      t.set(vim.env, 'PATH', t.path('../format-tools') .. ':' .. vim.env.PATH)
+      vim.fn.delete(t.path(tflint_ran))
+    end
     local buf = t.open(file)
     t.eq('the filetype', filetype, vim.bo[buf].filetype)
     t.save_gives(tidy)
+    if vim.list_contains(linted, filetype) then
+      -- The check ends only then: after it, the tflint on PATH is the real
+      -- one again.
+      t.wait('the stand-in for tflint to have run', function()
+        return vim.uv.fs_stat(t.path(tflint_ran))
+      end)
+    end
   end)
 end
 
