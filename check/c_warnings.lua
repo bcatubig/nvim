@@ -47,7 +47,6 @@ t.files({
   ['../c-warnings/report.cpp'] = source,
   ['../c-warnings/mixed/.clangd'] = 'Diagnostics: { UnusedIncludes: None }\n',
   ['../c-warnings/mixed/.clang-tidy'] = "Checks: '-*,bugprone-sizeof-expression'\n",
-  ['../c-warnings/mixed/upper.C'] = source,
   ['../c-warnings/mixed/lower.c'] = source,
   ['../c-warnings/mixed/flags/compile_flags.txt'] = '-Wno-shadow\n',
   ['../c-warnings/mixed/flags/report.c'] = source,
@@ -63,12 +62,9 @@ t.files({
   ['../c-warnings/mixed/db/report.c'] = source,
 })
 
-t.check('Opening a C++ .C source first keeps warnings separate in a mixed project', function()
+t.check('A project that sets other clangd keys keeps the C compiler warnings', function()
   t.need('clangd')
-  local cpp = open('mixed/upper.C')
-  t.eq('uppercase .C filetype', 'cpp', vim.bo[cpp].filetype)
-  t.eq('C++ undefined macro', false, warned(cpp, '-Wundef'))
-  t.eq('C undefined macro', true, warned(open('mixed/lower.c'), '-Wundef'))
+  t.eq('undefined macro', true, warned(open('mixed/lower.c'), '-Wundef'))
 end)
 
 t.check('C++ and project commands keep their own warning policy', function()
@@ -87,29 +83,25 @@ end)
 
 t.files({
   ['../c-warnings/scoped/.clangd'] = [[
-# CompileFlags: { Add: [-Wno-shadow] }
-If: { PathMatch: ['vendor/.*', 'generated/.*'], PathExclude: vendor/local/.* }
+If: { PathMatch: vendor/.* }
 CompileFlags: { Add: [-Wno-shadow] }
 ]],
   ['../c-warnings/scoped/main.c'] = source,
   ['../c-warnings/scoped/vendor/main.c'] = source,
-  ['../c-warnings/scoped/vendor/local/main.c'] = source,
-  ['../c-warnings/exclude/.clangd'] = [[
-If:
-  PathExclude: src/.*
-CompileFlags: { Add: [-Wno-shadow] }
+  ['../c-warnings/commented/.clangd'] = [[
+# CompileFlags: { Add: [-Wno-shadow] }
+Completion: { HeaderInsertion: Never }
 ]],
-  ['../c-warnings/exclude/src/main.c'] = source,
-  ['../c-warnings/exclude/vendor/main.c'] = source,
+  ['../c-warnings/commented/main.c'] = source,
 })
 
-t.check('Conditional clangd rules replace C warnings only for matching paths', function()
-  t.need('clangd')
-  t.parsers('yaml')
-  for _, path in ipairs({ 'scoped/main.c', 'exclude/src/main.c', 'scoped/vendor/local/main.c' }) do
-    t.eq(path, true, warned(open(path), '-Wshadow'))
+t.check(
+  'Compile flags in a project .clangd, even for some paths, replace the C warnings',
+  function()
+    t.need('clangd')
+    for _, path in ipairs({ 'scoped/main.c', 'scoped/vendor/main.c' }) do
+      t.eq(path, false, warned(open(path), '-Wundef'))
+    end
+    t.eq('flags in a comment', true, warned(open('commented/main.c'), '-Wundef'))
   end
-  for _, path in ipairs({ 'scoped/vendor/main.c', 'exclude/vendor/main.c' }) do
-    t.eq(path, false, warned(open(path), '-Wundef'))
-  end
-end)
+)

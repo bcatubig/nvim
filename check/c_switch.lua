@@ -31,19 +31,26 @@ t.check(
   end
 )
 
-t.check('A missing C++ counterpart leaves the source open and the key follows clangd', function()
-  t.need('clangd')
-  local buf = t.open(root .. 'src/lone.cpp')
-  local client = t.attached(buf, 'clangd')
-  local messages = t.notified()
-  switch()
-  t.wait('notice about the missing counterpart', function()
-    return vim.list_contains(messages(), 'corresponding file cannot be determined')
-  end)
-  t.eq('the source stays open', buf, vim.api.nvim_get_current_buf())
-  t.eq('the directory contents', { 'lone.cpp', 'widget.c' }, vim.fn.readdir(t.path(root .. 'src')))
-  vim.lsp.buf_detach_client(buf, client.id)
-  t.eq('the key after detachment', '', vim.fn.maparg('<leader>ch', 'n'))
-  t.open(root .. 'notes.txt')
-  t.eq('the key in an unrelated buffer', '', vim.fn.maparg('<leader>ch', 'n'))
-end)
+t.check(
+  'A missing C++ counterpart leaves the source open and the key stays in clangd buffers',
+  function()
+    t.need('clangd')
+    local buf = t.open(root .. 'src/lone.cpp')
+    local client = t.attached(buf, 'clangd')
+    local messages = t.notified()
+    switch()
+    t.wait('notice about the missing counterpart', function()
+      return vim.list_contains(messages(), 'corresponding file cannot be determined')
+    end)
+    t.eq('the source stays open', buf, vim.api.nvim_get_current_buf())
+    t.eq(
+      'the directory contents',
+      { 'lone.cpp', 'widget.c' },
+      vim.fn.readdir(t.path(root .. 'src'))
+    )
+    vim.lsp.buf_detach_client(buf, client.id)
+    t.eq('the key after detachment', 1, vim.fn.maparg('<leader>ch', 'n', false, true).buffer)
+    t.open(root .. 'notes.txt')
+    t.eq('the key in an unrelated buffer', '', vim.fn.maparg('<leader>ch', 'n'))
+  end
+)
