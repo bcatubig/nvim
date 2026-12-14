@@ -1,6 +1,6 @@
 -- Checks that this config behaves as intended. Run from the repo root:
 --
---   nvim -l check.lua [project]
+--   nvim -l check.lua
 --
 -- This starts a second, headless Neovim on the config in this checkout (the
 -- one this file is in, wherever that is), opens files of a small project that
@@ -8,9 +8,6 @@
 -- fail or skip. A check is skipped when a tool it needs is not installed.
 -- The exit status is 0 when no check failed, 1 when one did, and 2 when the
 -- run could not be carried out.
---
--- `project` is the path of a real project. Checks that need one are skipped
--- without it, and they only read from it.
 --
 -- Plugins, parsers and tools come from Neovim's usual data directory. State
 -- and cache are kept in the temporary directory, which is removed at the end,
@@ -55,8 +52,6 @@
 --   t.wait_message(buf, text) Waits for a diagnostic containing the given text.
 --   t.need(tool)          Skips the check unless `tool` is on PATH.
 --   t.skip(reason)        Skips the check.
---   t.project()           The project given on the command line. Skips the
---                         check when there is none.
 --
 -- Waiting never sleeps for a fixed time: it ends as soon as the awaited thing
 -- is there, and fails the check when it is not there after 30 seconds.
@@ -120,8 +115,7 @@ end
 -- The Neovim under test: loads the checks, builds the project, runs each
 -- check and reports it. Returns the number of checks that failed.
 ---@param root string the temporary directory of this run
----@param project? string
-local function run_checks(root, project)
+local function run_checks(root)
   local config = uv.fs_realpath(vim.fn.stdpath('config'))
   if config ~= checkout then
     error(('this Neovim took its config from %s, not from %s'):format(config, checkout), 0)
@@ -217,10 +211,6 @@ local function run_checks(root, project)
     if vim.fn.executable(tool) == 0 then
       t.skip(tool .. ' is not on PATH')
     end
-  end
-
-  function t.project()
-    return project or t.skip('no project was given')
   end
 
   function t.parsers(...)
@@ -443,11 +433,8 @@ end
 -- cleans up after it. Returns the exit status of the run.
 ---@param args string[]
 local function drive(args)
-  local project = args[1] and uv.fs_realpath(args[1])
-  if #args > 1 then
-    abort('usage: nvim -l check.lua [project]')
-  elseif args[1] and vim.fn.isdirectory(project or '') == 0 then
-    abort('not a directory: ' .. args[1])
+  if #args > 0 then
+    abort('usage: nvim -l check.lua')
   end
 
   -- Inside this Neovim's own temporary directory, which Neovim removes when
@@ -461,7 +448,6 @@ local function drive(args)
   local env = vim.fn.environ()
   env.NVIM_LOG_FILE = nil
   env.CHECK_ROOT = root
-  env.CHECK_PROJECT = project
   env.XDG_STATE_HOME = vim.fs.joinpath(root, 'state')
   env.XDG_CACHE_HOME = vim.fs.joinpath(root, 'cache')
 
@@ -533,7 +519,7 @@ elseif vim.env.CHECK_ROOT then
   vim.api.nvim_create_autocmd('VimEnter', {
     once = true,
     callback = vim.schedule_wrap(function()
-      local ok, failed = pcall(run_checks, vim.env.CHECK_ROOT, vim.env.CHECK_PROJECT)
+      local ok, failed = pcall(run_checks, vim.env.CHECK_ROOT)
       if not ok then
         abort(failed)
       end
