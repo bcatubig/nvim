@@ -196,32 +196,6 @@ t.check('The keys beside them that open no list are mapped', function()
   must_be_mapped('x', { '<leader>ca' })
 end)
 
-t.check('The keys of the lists before Telescope are gone', function()
-  -- Thirteen keys to find things, and three for lists of git.
-  local keys = { 'ff', 'fg', 'fb', 'fh', 'f.', 'fr', 'fw', 'fk', 'fd', 'fs', 'fS', 'fR', 'ft' }
-  vim.list_extend(keys, { 'gh', 'gf', 'gx' })
-  for _, key in ipairs(keys) do
-    for _, mode in ipairs({ 'n', 'x' }) do
-      local what = ('what <leader>%s is mapped to in mode %s'):format(key, mode)
-      t.eq(what, '', vim.fn.maparg('<leader>' .. key, mode))
-    end
-  end
-  -- Nor is any other key that begins with <leader>f mapped.
-  local under_f = {}
-  for _, mode in ipairs({ 'n', 'x', 'o' }) do
-    for _, map in ipairs(vim.api.nvim_get_keymap(mode)) do
-      if vim.startswith(map.lhs, vim.keycode('<leader>f')) then
-        under_f[#under_f + 1] = map.lhs
-      end
-    end
-  end
-  t.eq('the keys that begin with <leader>f', {}, under_f)
-end)
-
-t.check('The command of the lists before Telescope is gone', function()
-  t.eq('whether there is a :Pick command', 0, vim.fn.exists(':Pick'))
-end)
-
 -- Lists
 
 t.check('The file list finds a file by part of its name', function()

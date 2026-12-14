@@ -137,3 +137,38 @@ t.check('Saving a Go file adds the import that it is missing', function()
   end)
   t.eq('the text of the file', with_import, vim.fn.readfile(t.path('go/imports/imports.go')))
 end)
+
+-- A module of its own, beside the project: the check saves its file.
+local test_file = '../go-edit/example_test.go'
+
+t.files({
+  ['../go-edit/go.mod'] = 'module example.test/edit\n\ngo 1.21\n',
+  [test_file] = [[
+package example
+
+import "testing"
+
+func TestExample(t *testing.T) {}
+]],
+})
+
+t.check('Saving a Go test formats it and keeps its highlighting and analysis', function()
+  need_gopls()
+  t.parsers('go')
+  local buf = t.open(test_file)
+  t.attached(buf, 'gopls')
+  t.must_highlight(buf, 'go', { 'func', 'TestExample' })
+
+  vim.api.nvim_buf_set_lines(buf, 4, -1, false, {
+    'func TestExample(t *testing.T){',
+    't.Log(unknown)',
+    '}',
+  })
+  vim.cmd('silent write')
+  t.eq('formatted call', '\tt.Log(unknown)', vim.fn.readfile(t.path(test_file))[6])
+  t.wait('a diagnostic for the undefined name', function()
+    return vim.iter(vim.diagnostic.get(buf)):any(function(item)
+      return item.lnum == 5 and item.message:find('unknown', 1, true)
+    end)
+  end)
+end)

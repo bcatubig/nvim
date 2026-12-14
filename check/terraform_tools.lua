@@ -20,9 +20,6 @@ case "$1" in
   *) echo "terraform $*" >> "$TF_CHECK_OPERATIONS" ;;
 esac
 ]=],
-  [bin .. '/trivy'] = [=[#!/bin/sh
-echo "trivy $*" >> "$TF_CHECK_OPERATIONS"
-]=],
   [bin .. '/tflint'] = [=[#!/bin/sh
 echo "$*" >> lint.args
 if [ -e slow ]; then

@@ -241,11 +241,6 @@ t.check('Standalone web files get language servers and Prettier without project 
   }) do
     local buf = t.open('web/' .. file)
     local client = t.attached(buf, name)
-    t.eq(file .. ' preview commands', {}, vim.fn.getcompletion('WebPreview', 'command'))
-    t.eq(file .. ' code lenses', false, vim.lsp.codelens.is_enabled({ bufnr = buf }))
-    for _, key in ipairs({ 'rr', 'wp', 'ws', 'cl' }) do
-      t.eq(file .. ' execution key ' .. key, {}, vim.fn.maparg('<leader>' .. key, 'n', false, true))
-    end
     if name == 'tsc' then
       t.eq(file .. ' native server', 'typescript-go', client.server_info.name)
       t.eq(

@@ -1,8 +1,7 @@
 local t = ...
 
 -- What Neovim does for git inside a buffer, and what it starts lazygit with
--- for the rest. Lists of git are left to lazygit: check/find.lua has the
--- three keys that went with them.
+-- for the rest. Lists of git are left to lazygit.
 
 t.files({
   -- A merge conflict, as git writes one with the diff3 conflict style.
