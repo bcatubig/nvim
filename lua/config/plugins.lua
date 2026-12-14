@@ -190,6 +190,8 @@ do
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
       { 'yamlls', condition = when_on_path('npm') },
+      -- GitHub's own server for workflows and actions: after/lsp/gh_actions_ls.lua.
+      { 'gh_actions_ls', condition = when_on_path('npm') },
       { 'html', condition = when_on_path('npm') },
       { 'cssls', condition = when_on_path('npm') },
       -- Offers Emmet expansions in the completion menu, as VS Code does.
