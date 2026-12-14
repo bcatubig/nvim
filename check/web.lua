@@ -126,54 +126,6 @@ t.check('Block edits leave the surrounding element or function intact', function
   t.eq('only the void element', '<p>BeforeAfter</p>', api.nvim_get_current_line())
 end)
 
--- Type in Insert mode and read what Neovim sends to the popup menu. Accept
--- the item labelled `label` and return true. Return false when a menu
--- without it stays up, or when none appears.
-local function complete(typed, label)
-  local ns = api.nvim_create_namespace('check.web.completion')
-  local found, left, settle = false, false, nil
-  -- Once only: a second <Esc> would wait in the queue for the next keys.
-  local function leave()
-    if not left then
-      left = true
-      api.nvim_input('<Esc>')
-    end
-  end
-  vim.ui_attach(ns, { ext_popupmenu = true }, function(event, items)
-    if event ~= 'popupmenu_show' or found then
-      return
-    end
-    for i, item in ipairs(items) do
-      if item[1] == label then
-        found = true
-        vim.schedule(function()
-          api.nvim_input(('<C-n>'):rep(i) .. '<C-y>')
-        end)
-        return
-      end
-    end
-    settle = settle or vim.defer_fn(leave, 1000)
-  end)
-  -- Let the completion insert its snippet before leaving insert mode.
-  local done = api.nvim_create_autocmd('CompleteDone', {
-    callback = function()
-      if found then
-        vim.schedule(leave)
-      end
-    end,
-  })
-  local timeout = vim.defer_fn(leave, 10000)
-  api.nvim_feedkeys(vim.keycode(typed), 'mx!', false)
-  for _, timer in ipairs({ timeout, settle }) do
-    if not timer:is_closing() then
-      timer:close()
-    end
-  end
-  api.nvim_del_autocmd(done)
-  vim.ui_detach(ns)
-  return found
-end
-
 local function emmet(path)
   local buf = edit(path)
   t.attached(buf, 'emmet_language_server')
@@ -185,12 +137,12 @@ t.needs('emmet-language-server')
 t.check('Emmet completes in markup and styles but not scripts, with editable fields', function()
   t.parsers('html', 'javascript', 'css')
   emmet('emmet.html')
-  t.eq('CSS offered in a style element', true, complete('2Godf', 'display: flex;'))
+  t.eq('CSS offered in a style element', 'display: flex;', t.complete('2Godf', 'display: flex;'))
   t.eq('CSS expansion', 'display: flex;', vim.trim(api.nvim_get_current_line()))
   vim.cmd('edit!')
-  t.eq('nothing offered in a script', false, complete('5Godf', 'display: flex;'))
+  t.eq('CSS offered in a script', nil, t.complete('5Godf', 'display: flex;'))
   vim.cmd('edit!')
-  t.eq('HTML offered', true, complete('Goul>li.item*2', 'ul>li.item*2'))
+  t.eq('HTML offered', 'ul>li.item*2', t.complete('Goul>li.item*2', 'ul>li.item*2'))
   t.eq(
     'HTML repetition',
     { '<ul>', '  <li class="item"></li>', '  <li class="item"></li>', '</ul>' },
@@ -202,7 +154,7 @@ end)
 t.check('JSX uses className and TSX recognizes components', function()
   t.parsers('javascript', 'tsx')
   emmet('component.jsx')
-  t.eq('JSX offered', true, complete('idiv.box', 'div.box'))
+  t.eq('JSX offered', 'div.box', t.complete('idiv.box', 'div.box'))
   t.eq('JSX expansion', '<div className="box"></div>', api.nvim_get_current_line())
   MiniSnippets.session.stop()
   vim.cmd('edit!')

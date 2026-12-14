@@ -74,6 +74,15 @@
 --   t.keys(keys)          Types keys as a person would, mappings included,
 --                         and returns once Neovim has dealt with them:
 --                         `<leader>cf`, `ggdd`, `<Esc>`.
+--   t.complete(typed, label, action)
+--                         Types keys that end in Insert mode and waits for a
+--                         completion menu with an item that contains `label`.
+--                         Chooses that item and types `action` (`<C-y>` to
+--                         accept it, which is what happens without one, or
+--                         `<C-e>` to turn it down), leaves Insert mode and
+--                         returns the whole text of the item. Returns nil
+--                         when no menu has such an item: a second after a
+--                         menu without it, or after 30 seconds without one.
 --   t.lines(buf)          The lines of a buffer, or of the current one.
 --   t.save_gives(lines)   Saves the current buffer. Fails unless the buffer
 --                         and its file then both have these lines.
@@ -221,6 +230,54 @@ local function run_checks(root)
 
   function t.keys(keys)
     vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+  end
+
+  function t.complete(typed, label, action)
+    local ns = vim.api.nvim_create_namespace('check.complete')
+    local found, left, settle
+    -- Once only: a second <Esc> would wait in the queue for the next keys.
+    local function leave()
+      if not left then
+        left = true
+        vim.api.nvim_input('<Esc>')
+      end
+    end
+    -- Neovim tells a screen that draws the menu itself what the menu holds.
+    vim.ui_attach(ns, { ext_popupmenu = true }, function(event, items)
+      if event ~= 'popupmenu_show' or found then
+        return
+      end
+      for i, item in ipairs(items) do
+        if item[1]:find(label, 1, true) then
+          found = item[1]
+          vim.schedule(function()
+            vim.api.nvim_input(('<C-n>'):rep(i) .. (action or '<C-y>'))
+          end)
+          return
+        end
+      end
+      -- A menu without the item: a later one may still have it.
+      settle = settle or vim.defer_fn(leave, 1000)
+    end)
+    -- Insert mode is left only once the completion has made its changes.
+    local done = vim.api.nvim_create_autocmd('CompleteDone', {
+      callback = function()
+        if found then
+          vim.schedule(leave)
+        end
+      end,
+    })
+    local timeout = vim.defer_fn(leave, patience * 1000)
+    -- Returns when Insert mode is left.
+    vim.api.nvim_feedkeys(vim.keycode(typed), 'mx!', false)
+    for _, timer in ipairs({ timeout, settle }) do
+      if not timer:is_closing() then
+        timer:close()
+      end
+    end
+    vim.api.nvim_del_autocmd(done)
+    vim.ui_detach(ns)
+    return found
   end
 
   function t.lines(buf)

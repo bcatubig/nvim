@@ -33,41 +33,11 @@ local function open(dir)
   return buf
 end
 
--- Read the labels Neovim sends to the popup menu while still in insert mode.
+-- Asks for completion at the end of the unfinished name, chooses
+-- `sensor_count` and types `action`. Returns what the menu showed for it.
 local function complete(action)
-  local ns = api.nvim_create_namespace('check.c.completion')
-  local label
-  vim.ui_attach(ns, { ext_popupmenu = true }, function(event, items)
-    if event ~= 'popupmenu_show' or label then
-      return
-    end
-    for i, item in ipairs(items) do
-      if item[1]:find('sensor_count', 1, true) then
-        label = item[1]
-        vim.schedule(function()
-          api.nvim_input(('<C-n>'):rep(i) .. action)
-        end)
-        break
-      end
-    end
-  end)
-  -- Let the completion apply any extra edits before leaving insert mode.
-  local done = api.nvim_create_autocmd('CompleteDone', {
-    callback = vim.schedule_wrap(function()
-      api.nvim_input('<Esc>')
-    end),
-  })
-  local timeout = vim.defer_fn(function()
-    api.nvim_input('<Esc>')
-  end, 30000)
   vim.fn.search('sensor_cou;', 'cw')
-  api.nvim_feedkeys(vim.keycode('$i<C-Space>'), 'mx!', false)
-  if not timeout:is_closing() then
-    timeout:close()
-  end
-  api.nvim_del_autocmd(done)
-  vim.ui_detach(ns)
-  return assert(label, 'sensor_count missing from completion menu')
+  return t.complete('$i<C-Space>', 'sensor_count', action)
 end
 
 t.needs('clangd')
