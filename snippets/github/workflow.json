@@ -40,10 +40,7 @@
   },
   "Run step": {
     "prefix": "step",
-    "body": [
-      "- name: ${1:Name}",
-      "  run: ${2:command}"
-    ],
+    "body": ["- name: ${1:Name}", "  run: ${2:command}"],
     "description": "Step that runs a script"
   },
   "Run step with a variable": {
@@ -58,19 +55,12 @@
   },
   "Matrix": {
     "prefix": "matrix",
-    "body": [
-      "strategy:",
-      "  matrix:",
-      "    ${1:name}: [${2:values}]"
-    ],
+    "body": ["strategy:", "  matrix:", "    ${1:name}: [${2:values}]"],
     "description": "Run a job once for each value"
   },
   "Pull request trigger": {
     "prefix": "onpr",
-    "body": [
-      "pull_request:",
-      "  branches: [${1:main}]"
-    ],
+    "body": ["pull_request:", "  branches: [${1:main}]"],
     "description": "Start on pull requests to a branch"
   },
   "Dispatch trigger": {
@@ -86,10 +76,7 @@
   },
   "Schedule trigger": {
     "prefix": "onschedule",
-    "body": [
-      "schedule:",
-      "  - cron: '${1:0} ${2:0} ${3:*} ${4:*} ${5:*}'"
-    ],
+    "body": ["schedule:", "  - cron: '${1:0} ${2:0} ${3:*} ${4:*} ${5:*}'"],
     "description": "Start on a schedule: minute, hour, day of the month, month, day of the week (UTC)"
   },
   "Workflow call trigger": {
@@ -114,10 +101,7 @@
   },
   "Permissions": {
     "prefix": "permissions",
-    "body": [
-      "permissions:",
-      "  ${1:contents}: ${2:read}"
-    ],
+    "body": ["permissions:", "  ${1:contents}: ${2:read}"],
     "description": "What the token of a workflow or a job may do"
   }
 }
