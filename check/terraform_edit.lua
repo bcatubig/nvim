@@ -47,6 +47,17 @@ t.check(']x and [x jump between the conflict markers of a Terraform file', funct
   end
 end)
 
+t.check('New Terraform and HCL files indent with two spaces before the first save', function()
+  for _, name in ipairs({ 'tf-indent/new.tf', 'tf-indent/new.tftest.hcl' }) do
+    local buf = t.open(name)
+    t.cleanup(function()
+      vim.bo[buf].modified = false
+    end)
+    press('irun "example" {<CR>command = plan<Esc>')
+    t.eq('the line typed inside a block of ' .. name, '  command = plan', vim.fn.getline(2))
+  end
+end)
+
 t.check('Terraform objects use parsed blocks, ignoring braces in strings', function()
   t.parsers('terraform')
   t.open(main)
