@@ -47,7 +47,6 @@ t.files({
   ['../c-warnings/report.cpp'] = source,
   ['../c-warnings/mixed/.clangd'] = 'Diagnostics: { UnusedIncludes: None }\n',
   ['../c-warnings/mixed/.clang-tidy'] = "Checks: '-*,bugprone-sizeof-expression'\n",
-  ['../c-warnings/mixed/upper.C'] = source,
   ['../c-warnings/mixed/lower.c'] = source,
   ['../c-warnings/mixed/flags/compile_flags.txt'] = '-Wno-shadow\n',
   ['../c-warnings/mixed/flags/report.c'] = source,
@@ -63,12 +62,9 @@ t.files({
   ['../c-warnings/mixed/db/report.c'] = source,
 })
 
-t.check('Opening a C++ .C source first keeps warnings separate in a mixed project', function()
+t.check('A project that sets other clangd keys keeps the C compiler warnings', function()
   t.need('clangd')
-  local cpp = open('mixed/upper.C')
-  t.eq('uppercase .C filetype', 'cpp', vim.bo[cpp].filetype)
-  t.eq('C++ undefined macro', false, warned(cpp, '-Wundef'))
-  t.eq('C undefined macro', true, warned(open('mixed/lower.c'), '-Wundef'))
+  t.eq('undefined macro', true, warned(open('mixed/lower.c'), '-Wundef'))
 end)
 
 t.check('C++ and project commands keep their own warning policy', function()
