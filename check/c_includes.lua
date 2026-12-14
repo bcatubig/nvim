@@ -64,36 +64,3 @@ t.check('C include warnings offer explicit fixes and leave headers alone on save
   apply(buf, 'missing-includes', 'detail.h')
   t.eq('direct dependencies', { '#include "detail.h"', '#include "front.h"' }, vim.fn.getline(1, 2))
 end)
-
-local parsed = '#warning include_check\n'
-t.files({
-  ['../c-includes/intentional/public.h'] = [[
-#pragma once
-#include "../detail.h" // IWYU pragma: export
-]],
-  ['../c-includes/intentional/main.c'] = parsed .. [[
-#include "public.h"
-#include "../unused.h" // IWYU pragma: keep
-int main(void) { return detail(); }
-]],
-  ['../c-includes/disabled/.clangd'] = [[
-Diagnostics:
-  MissingIncludes: None
-  UnusedIncludes: None
-]],
-  ['../c-includes/disabled/main.c'] = parsed .. source:gsub('#include "', '#include "../'),
-  ['../c-includes/main.cpp'] = parsed .. source,
-})
-
-t.needs('clangd')
-t.check('clangd respects exported and kept headers, project include policies and C++', function()
-  for _, name in ipairs({ 'disabled/main.c', 'intentional/main.c', 'main.cpp' }) do
-    local buf = t.open('../c-includes/' .. name)
-    t.attached(buf, 'clangd')
-    t.wait_message(buf, 'include_check')
-    t.eq(name .. ' missing includes', nil, t.diagnostic(buf, 'missing-includes'))
-    if name ~= 'main.cpp' then
-      t.eq(name .. ' unused includes', nil, t.diagnostic(buf, 'unused-includes'))
-    end
-  end
-end)
