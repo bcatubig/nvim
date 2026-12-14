@@ -1,7 +1,6 @@
 local M = {}
 local api = vim.api
 local snippets = require('mini.snippets')
-local ns = api.nvim_create_namespace('config.snippets')
 
 -- Some files serve several languages, and a filename can name a framework
 -- (e.g. kubernetes.json) instead of the language it belongs to (yaml).
@@ -70,138 +69,29 @@ function M.setup(plugin)
   })
 end
 
--- Walk normalized placeholders recursively. Keep byte positions as we go so
--- the marks still line up after multibyte text and multiline defaults.
-local function render(buf, nodes)
-  local lines, stops = { '' }, {}
-  local first = math.huge
-  local function append(parts)
-    for _, node in ipairs(parts) do
-      local row, col = #lines - 1, #lines[#lines]
-      if node.placeholder then
-        append(node.placeholder)
-      else
-        for i, line in ipairs(vim.split(node.text, '\n', { plain = true })) do
-          if i == 1 then
-            lines[#lines] = lines[#lines] .. line
-          else
-            lines[#lines + 1] = line
-          end
-        end
-      end
-      if node.tabstop then
-        local id = tonumber(node.tabstop)
-        if id > 0 then
-          first = math.min(first, id)
-        end
-        table.insert(
-          stops,
-          { id = id, row = row, col = col, end_row = #lines - 1, end_col = #lines[#lines] }
-        )
-      end
-    end
-  end
-  append(nodes)
-  api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  for _, stop in ipairs(stops) do
-    local active, final = stop.id == first, stop.id == 0
-    local group = final and 'MiniSnippetsFinal'
-      or active and 'MiniSnippetsCurrentReplace'
-      or 'MiniSnippetsUnvisited'
-    local opts = {
-      end_row = stop.end_row,
-      end_col = stop.end_col,
-      hl_group = group,
-      priority = active and 202 or 201,
-    }
-    -- Virtual text leaves the preview valid input for the syntax highlighter.
-    if final or (stop.row == stop.end_row and stop.col == stop.end_col) then
-      opts.virt_text = { { final and '▏' or '•', group } }
-      opts.virt_text_pos = 'inline'
-    end
-    api.nvim_buf_set_extmark(buf, ns, stop.row, stop.col, opts)
-  end
-end
-
-local function previewer(win, lang)
-  return require('telescope.previewers').new_buffer_previewer({
-    title = 'Snippet preview',
-    define_preview = function(self, entry)
-      local buf = self.state.bufnr
-      -- Resolve filename, line and other variables in the editing window.
-      local ok, nodes = pcall(api.nvim_win_call, win, function()
-        return snippets.parse(entry.value.body, { normalize = true })
-      end)
-      if not ok then
-        api.nvim_buf_set_lines(buf, 0, -1, false, { 'Unable to preview this snippet.' })
-        return
-      end
-      render(buf, nodes)
-      vim.bo[buf].tabstop = vim.bo[api.nvim_win_get_buf(win)].tabstop
-      require('telescope.previewers.utils').highlighter(buf, lang)
-    end,
-  })
-end
-
-local function select_snippet(items, insert)
-  local actions = require('telescope.actions')
-  local win, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
-  local pos, was_insert = api.nvim_win_get_cursor(win), vim.fn.mode() == 'i'
-  local _, context = snippets.default_prepare({})
-  local selected
-
-  -- Wait until the prompt has closed. A normal-mode cursor cannot sit one
-  -- byte past the last character, so resume with :startinsert! there.
-  local function restore()
-    if api.nvim_get_current_win() ~= win or api.nvim_get_current_buf() ~= buf then
+-- The stock list is a Telescope list here. Closing it ends Insert mode and
+-- moves the cursor, so put both back before the snippet goes in, and after a
+-- cancel that began in Insert mode.
+local function select(items, insert)
+  local pos, was_insert = api.nvim_win_get_cursor(0), vim.fn.mode() == 'i'
+  snippets.default_select(items, function(item)
+    if not (item or was_insert) then
       return
     end
-    api.nvim_win_set_cursor(win, pos)
-    if was_insert or selected then
-      if selected then
-        api.nvim_create_autocmd('ModeChanged', {
-          pattern = '*:i',
-          once = true,
-          callback = function()
-            if api.nvim_get_current_buf() == buf then
-              insert(selected)
-            end
-          end,
-        })
-      end
-      vim.cmd.startinsert({ bang = pos[2] == #api.nvim_get_current_line() })
-    end
-  end
-
-  require('telescope.pickers')
-    .new({}, {
-      prompt_title = 'Search snippets',
-      cache_picker = false,
-      layout_config = { horizontal = { preview_cutoff = 0 } },
-      finder = require('telescope.finders').new_table({
-        results = items,
-        entry_maker = function(item)
-          local label = item.prefix .. '  ' .. item.desc:gsub('%s+', ' ')
-          return { value = item, display = label, ordinal = label }
-        end,
-      }),
-      sorter = require('telescope.config').values.generic_sorter({}),
-      previewer = previewer(win, context.lang),
-      attach_mappings = function(prompt)
-        require('telescope.actions.set').select:replace(function()
-          local entry = require('telescope.actions.state').get_selected_entry()
-          selected = entry and entry.value
-          actions.close(prompt)
-        end)
-        actions.close:enhance({ post = vim.schedule_wrap(restore) })
-        return true
+    api.nvim_create_autocmd('ModeChanged', {
+      pattern = '*:i',
+      once = true,
+      callback = function()
+        api.nvim_win_set_cursor(0, pos)
+        insert(item)
       end,
     })
-    :find()
+    vim.cmd.startinsert()
+  end)
 end
 
 function M.pick()
-  snippets.expand({ match = false, select = select_snippet })
+  snippets.expand({ match = false, select = select })
 end
 
 return M
