@@ -53,6 +53,9 @@ function M.setup()
     },
     filename = { tfplan = 'terraform-plan' },
   })
+  -- nvim-treesitter registers this too, but from its plugin/ directory, which
+  -- `nvim --noplugin` does not load.
+  vim.treesitter.language.register('terraform', 'terraform-vars')
   vim.treesitter.language.register('json', 'terraform-state')
   -- Don't feed a saved plan's binary payload to an editor buffer. Leave
   -- generic .plan files to normal detection, since they can be plain text.
