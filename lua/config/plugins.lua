@@ -285,6 +285,25 @@ do
           end
         end,
       },
+      -- No filetype above names this one: <leader>cf runs it in an Ansible
+      -- buffer (after/ftplugin/ansible.lua). conform's own definition has the
+      -- linter work on a copy of the buffer beside the file and takes the
+      -- exit statuses it ends with after a fix; this changes the rest.
+      ['ansible-lint'] = {
+        -- The project's own linter where a virtual environment above the
+        -- file has one. vim.fs.root gives the folder the linter is in.
+        command = function(_, ctx)
+          local bin = vim.fs.root(ctx.dirname, '.venv/bin/ansible-lint')
+          return bin and vim.fs.joinpath(bin, 'ansible-lint') or 'ansible-lint'
+        end,
+        -- The linter never fetches collections or schemas from the network.
+        args = { '--fix', '--offline', '$FILENAME' },
+        -- Where the language server has the file linted: in its project, and
+        -- a file in no project in its own folder.
+        cwd = function(_, ctx)
+          return vim.fs.root(ctx.buf, require('config.ansible').root_markers) or ctx.dirname
+        end,
+      },
       prettier = {
         -- Prettier cannot infer a parser from this extensionless YAML file.
         -- Keep --stdin-filepath so project overrides still apply.
@@ -337,7 +356,7 @@ do
     'gowork',
     -- Go templates: see "Filetypes" in options.lua.
     'gotmpl',
-    -- For plugin/template_host.lua: languages that templates generate and
+    -- For lua/config/template_host.lua: languages that templates generate and
     -- that nothing else here needs.
     'properties',
     'xml',

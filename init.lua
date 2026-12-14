@@ -6,8 +6,8 @@ vim.g.mapleader = ' '
 require('config.options')
 require('config.keymaps')
 require('config.autocmds')
--- Check for a pending Ansible fix before the format-on-save hook runs.
 require('config.ansible')
+require('config.template_host')
 require('config.plugins')
 require('config.web').setup()
 require('config.terraform').setup()

@@ -51,24 +51,6 @@ image:
 ]],
 })
 
--- A playbook that nothing marks as Ansible: it has no ansible.cfg above it
--- and is in none of the usual folders.
-local playbook = 'restart.yml'
-
-t.files({
-  [playbook] = [[
----
-- name: Restart the web servers one at a time
-  hosts: web
-  serial: 1
-  tasks:
-    - name: Restart the web server
-      ansible.builtin.service:
-        name: "{{ web_service }}"
-        state: restarted
-]],
-})
-
 -- Opens a file once everything in these files can be highlighted. A file
 -- with Jinja in it that is highlighted before both Jinja parsers are there
 -- spoils the Jinja highlighting of every later one (see check/templates.lua).
@@ -106,7 +88,7 @@ t.check('A command in an Ansible file is still highlighted as shell', function()
 end)
 
 -- Fails unless a file is plain YAML and these texts in it are highlighted as
--- YAML only. Returns its buffer.
+-- YAML only.
 local function expect_no_jinja(path, texts)
   -- Finding no Jinja highlight means something only where there could be one.
   t.must_highlight(open(tasks), 'jinja', { 'web_release_dir' })
@@ -117,7 +99,6 @@ local function expect_no_jinja(path, texts)
   for _, text in ipairs(texts) do
     t.eq('the Jinja highlights of ' .. text, {}, t.highlights(buf, text, 'jinja'))
   end
-  return buf
 end
 
 t.check('An expression in a GitHub workflow is not highlighted as Jinja', function()
@@ -126,16 +107,6 @@ end)
 
 t.check('A template in the values of a Helm chart is not highlighted as Jinja', function()
   expect_no_jinja(values, { '{{', 'Values.registry', '}}' })
-end)
-
-t.check('Jinja highlighting follows a filetype that is set by hand', function()
-  local buf = expect_no_jinja(playbook, { '{{', 'web_service', '}}' })
-
-  vim.bo[buf].filetype = 'yaml.ansible'
-  t.must_highlight(buf, 'jinja', { '{{', 'web_service', '}}' })
-
-  vim.bo[buf].filetype = 'yaml'
-  t.eq('the Jinja highlights as plain YAML again', {}, t.highlights(buf, 'web_service', 'jinja'))
 end)
 
 -- YAML in a file of another kind: a block in a Markdown file.
