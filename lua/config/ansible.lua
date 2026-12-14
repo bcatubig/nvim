@@ -241,33 +241,4 @@ vim.treesitter.query.add_predicate('ansible-buffer?', function(_, _, source)
   return type(source) == 'number' and vim.bo[source].filetype == 'yaml.ansible'
 end, { force = true })
 
--- Whether each YAML buffer was an Ansible buffer when its filetype was last
--- set.
-local was_ansible = {} ---@type table<integer, boolean>
-
--- A buffer's parser asks that question when it reads the text, and not again
--- until the text changes. So a buffer that becomes an Ansible buffer after
--- it was read, for example with `:set filetype=yaml.ansible` in a playbook
--- that was not recognised, has its parser read it afresh, and so has one
--- that stops being an Ansible buffer.
-vim.api.nvim_create_autocmd('FileType', {
-  group = vim.api.nvim_create_augroup('config.ansible.jinja', { clear = true }),
-  pattern = 'yaml*',
-  desc = 'Look for Jinja again in a buffer that becomes Ansible or stops being Ansible',
-  callback = function(ev)
-    local is_ansible = vim.bo[ev.buf].filetype == 'yaml.ansible'
-    local was = was_ansible[ev.buf]
-    was_ansible[ev.buf] = is_ansible
-    -- A buffer that gets its first filetype has not been read yet, and one
-    -- that gets the same filetype again has been read with the right answer.
-    if was == nil or was == is_ansible then
-      return
-    end
-    local parser = vim.treesitter.get_parser(ev.buf, nil, { error = false })
-    if parser then
-      parser:invalidate(true)
-    end
-  end,
-})
-
 return M
