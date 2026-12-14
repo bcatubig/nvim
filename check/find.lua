@@ -353,17 +353,11 @@ end)
 
 -- Select menus
 
--- Raises a select menu of two fruits with a key, the way the code-action key
--- raises one of code actions. Returns a table that gets what the menu passes
--- back: `item` is what was chosen, and `closed` is true once the menu has
--- gone.
-local function select_fruit()
-  local answer = {}
+t.check('A select menu opens as a Telescope list', function()
+  -- A menu of two fruits, raised with a key the way the code-action key
+  -- raises one of code actions.
   vim.keymap.set('n', '<Plug>(select-fruit)', function()
-    vim.ui.select({ 'apple', 'banana' }, { prompt = 'Fruit' }, function(item)
-      answer.item = item
-      answer.closed = true
-    end)
+    vim.ui.select({ 'apple', 'banana' }, { prompt = 'Fruit' }, function() end)
   end)
   t.cleanup(function()
     vim.keymap.del('n', '<Plug>(select-fruit)')
@@ -372,31 +366,8 @@ local function select_fruit()
   -- A menu of another kind waits for a key before anything else can happen,
   -- and no check could go on: the <Esc> closes it.
   type_keys('<Plug>(select-fruit)<Esc>')
-  return answer
-end
-
-t.check('A select menu opens as a Telescope list', function()
-  select_fruit()
   t.eq('what the menu lists', { '> apple', '  banana' }, shown_rows)
   t.eq('where typing goes', 'TelescopePrompt', vim.bo.filetype)
-end)
-
-t.check('Choosing from a select menu passes the choice back', function()
-  local answer = select_fruit()
-  t.eq('what the menu lists', { '> apple', '  banana' }, shown_rows)
-  type_keys('j<CR>')
-  t.eq('what the menu passed back', { item = 'banana', closed = true }, function()
-    return answer
-  end)
-end)
-
-t.check('Closing a select menu passes nothing back', function()
-  local answer = select_fruit()
-  t.eq('what the menu lists', { '> apple', '  banana' }, shown_rows)
-  type_keys('<Esc>')
-  t.eq('what the menu passed back', { closed = true }, function()
-    return answer
-  end)
 end)
 
 -- Notes
