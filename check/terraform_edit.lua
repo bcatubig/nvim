@@ -14,6 +14,16 @@ module "network" {
   source = "./network"
 }
 ]],
+  -- A merge conflict, as git writes one.
+  ['tf-conflict/main.tf'] = [[
+resource "random_pet" "name" {
+<<<<<<< HEAD
+  length = 2
+=======
+  length = 3
+>>>>>>> other
+}
+]],
   ['tf-nav/main.tf'] = [[
 variable "region_code" {
   type = string
@@ -28,7 +38,16 @@ local function press(keys)
   api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
 end
 
-t.check('Terraform objects and motions use parsed blocks, ignoring braces in strings', function()
+t.check(']x and [x jump between the conflict markers of a Terraform file', function()
+  t.open('tf-conflict/main.tf')
+  api.nvim_win_set_cursor(0, { 1, 0 })
+  for _, item in ipairs({ { ']x', 2 }, { ']x', 4 }, { ']X', 6 }, { '[x', 4 }, { '[X', 2 } }) do
+    press(item[1])
+    t.eq('destination of ' .. item[1], item[2], vim.fn.line('.'))
+  end
+end)
+
+t.check('Terraform objects use parsed blocks, ignoring braces in strings', function()
   t.parsers('terraform')
   t.open(main)
   t.cleanup(function()
@@ -47,11 +66,6 @@ t.check('Terraform objects and motions use parsed blocks, ignoring braces in str
   t.eq('nested block', 'nested {\n    value = "braces } {"\n  }', selection('ax'))
   t.eq('top-level block', true, selection('aR'):match('^resource') ~= nil)
   t.eq('inside top-level block', true, selection('iR'):match('^provider') ~= nil)
-  api.nvim_win_set_cursor(0, { 1, 0 })
-  for _, item in ipairs({ { ']x', 4 }, { ']X', 8 }, { '[x', 4 }, { '[X', 1 } }) do
-    press(item[1])
-    t.eq('destination of ' .. item[1], item[2], vim.fn.line('.'))
-  end
 end)
 
 t.check('K shows a Terraform variable and gd jumps to its declaration', function()
