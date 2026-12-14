@@ -58,11 +58,24 @@ local function expand(prefix)
   return lines
 end
 
+-- The row of the open list that Enter would take, as the list shows it: the
+-- one with the mark in front.
+local function marked_row()
+  for _, win in ipairs(api.nvim_list_wins()) do
+    local buf = api.nvim_win_get_buf(win)
+    if vim.bo[buf].filetype == 'TelescopeResults' then
+      return vim.iter(t.lines(buf)):find(function(line)
+        return vim.startswith(line, '> ')
+      end)
+    end
+  end
+end
+
 -- Opens the snippet list, types `query` and waits until the row that Enter
 -- would take shows `row`.
 local function pick(binding, query, row)
-  local state = require('telescope.actions.state')
-  t.set(state.get_current_history(), 'enabled', false)
+  -- Accepting a search normally appends it to the user's Telescope history.
+  t.set(require('telescope.actions.state').get_current_history(), 'enabled', false)
   t.cleanup(function()
     t.keys('<Esc>')
     t.idle()
@@ -73,8 +86,7 @@ local function pick(binding, query, row)
   t.keys(binding .. query)
   t.eq('the prompt', 'TelescopePrompt', vim.bo.filetype)
   t.wait(row .. ' in the list for ' .. query, function()
-    local entry = state.get_selected_entry()
-    return entry and entry.ordinal:find(row, 1, true)
+    return (marked_row() or ''):find(row, 1, true)
   end)
 end
 
