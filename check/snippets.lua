@@ -341,6 +341,28 @@ t.files({
   ['snippets/actions/.git/HEAD'] = 'ref: refs/heads/main\n',
   ['snippets/actions/.github/workflows/build.yml'] = 'name: Build\n',
   ['snippets/actions/action.yml'] = 'name: Build\n',
+  ['snippets/actions/.github/workflows/script.yml'] = [[
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          make
+          make check
+]],
+  ['snippets/actions/.github/workflows/expressions.yml'] = [[
+name: Build ${{ github.ref_name }}
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref_name == 'main'
+        run: |
+          echo "${{ runner.os }}"
+]],
+  ['snippets/other'] = '\n',
 })
 local workflow = 'snippets/actions/.github/workflows/build.yml'
 local action = 'snippets/actions/action.yml'
@@ -351,6 +373,21 @@ local function put(keys)
   t.keys(keys .. '<C-j>')
   t.idle()
   MiniSnippets.session.stop()
+end
+
+-- The snippets that are listed with the cursor at the first place where
+-- `text` is in the current buffer, by their prefix. Which ones they are
+-- depends on the language of that place, which a screen would have worked
+-- out to highlight it.
+local function listed_at(text)
+  t.highlights(0, text)
+  api.nvim_win_set_cursor(0, { 1, 0 })
+  vim.fn.search('\\V' .. text, 'c')
+  local items = {}
+  for _, item in ipairs(MiniSnippets.expand({ match = false, insert = false })) do
+    items[item.prefix] = item
+  end
+  return items
 end
 
 -- Fails if GitHub's language server finds something wrong with a buffer, and
@@ -379,6 +416,70 @@ t.check('YAML snippets for Kubernetes and Compose stay out of workflows and acti
     end
     t.eq('local date in ' .. path, "Today's date as YYYY-MM-DD", items.date.desc)
     t.eq('collection time stamp in ' .. path, 'ISO date time stamp', items.diso.desc)
+  end
+end)
+
+t.check('Workflows and actions list their own snippets and the ones they share', function()
+  -- A file of no language lists the snippets that every file has.
+  local everywhere = available('snippets/other')
+  local function own(path)
+    local prefixes = vim.tbl_filter(function(prefix)
+      return not everywhere[prefix]
+    end, vim.tbl_keys(available(path)))
+    table.sort(prefixes)
+    return prefixes
+  end
+  t.eq('the snippets of a workflow', {
+    'concurrency',
+    'expression',
+    'job',
+    'jobcall',
+    'matrix',
+    'oncall',
+    'ondispatch',
+    'onpr',
+    'onschedule',
+    'permissions',
+    'step',
+    'stepenv',
+    'uses',
+    'workflow',
+  }, own(workflow))
+  t.eq('the snippets of an action', {
+    'composite',
+    'docker',
+    'expression',
+    'input',
+    'javascript',
+    'output',
+    'step',
+    'stepenv',
+    'uses',
+  }, own(action))
+end)
+
+t.check('A script in a workflow has the snippets of the shell and of the workflow', function()
+  t.parsers('yaml', 'bash')
+  local items = available('snippets/actions/.github/workflows/script.yml')
+  t.eq('shell echo outside the script', nil, items.echo)
+  t.must_highlight(0, 'bash', { 'make' })
+  items = listed_at('make')
+  t.eq('shell echo', 'Echo a message.', items.echo.desc)
+  t.eq('local date', "Today's date as YYYY-MM-DD", items.date.desc)
+  t.eq('a step', 'Step that runs a script', items.step.desc)
+  t.eq('an expression', 'Expression', items.expression.desc)
+  t.eq('the volumes of Compose', nil, items.volumes)
+end)
+
+t.check('A place with an expression in it has the snippets of the workflow', function()
+  t.parsers('yaml', 'bash')
+  t.open('snippets/actions/.github/workflows/expressions.yml')
+  for _, text in ipairs({ 'github.ref_name', "== 'main'", 'runner.os' }) do
+    local items = listed_at(text)
+    t.eq('a step at ' .. text, 'Step that runs a script', items.step.desc)
+    t.eq('an expression at ' .. text, 'Expression', items.expression.desc)
+    t.eq('local date at ' .. text, "Today's date as YYYY-MM-DD", items.date.desc)
+    t.eq('the volumes of Compose at ' .. text, nil, items.volumes)
   end
 end)
 
@@ -576,7 +677,7 @@ t.check('A Docker action starts from its outline', function()
   nothing_wrong(buf)
 end)
 
-t.check('A JavaScript action starts from an outline that leaves the version of Node open', function()
+t.check('A JavaScript action starts from an outline with no version of Node', function()
   t.cleanup(MiniSnippets.session.stop)
   local buf = t.open('snippets/actions/.github/actions/javascript/action.yml')
   t.keys('ijavascript<C-j>')
