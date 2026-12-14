@@ -44,7 +44,7 @@ end
 -- reads.
 ---@param path string an absolute path; the file need not exist
 ---@return boolean
-function M.is_ansible_file(path)
+local function is_ansible_file(path)
   if within(path, not_ansible) then
     return false
   end
@@ -223,7 +223,7 @@ vim.filetype.add({
   -- to Neovim's own rules.
   pattern = {
     ['.*%.ya?ml'] = function(path)
-      return M.is_ansible_file(path) and 'yaml.ansible' or nil
+      return is_ansible_file(path) and 'yaml.ansible' or nil
     end,
   },
   -- ansible-lint's configuration is YAML, with no extension to say so.
