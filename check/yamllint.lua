@@ -97,6 +97,33 @@ t.check('yamllint skips Ansible and stops at an unconfigured worktree root', fun
   t.eq('YAML server', {}, vim.lsp.get_clients({ bufnr = buf, name = 'yamlls' }))
 end)
 
+t.files({
+  ['yaml/.clang-format'] = 'BasedOnStyle: LLVM\n',
+  ['yaml/source.yml'] = 'enabled: yes\n',
+})
+
+t.check(
+  'yamllint runs only for names `yamllint .` checks and for the file that was saved',
+  function()
+    t.set(vim.g, 'disable_autoformat', true)
+    t.set(vim.env, 'PATH', t.path('../yaml-watch') .. ':' .. vim.env.PATH)
+    t.set(vim.env, 'CHECK_YAML_LOG', t.path('yaml/saves'))
+    local style = save('yaml/.clang-format')
+    t.eq('type of .clang-format', 'yaml', vim.bo[style].filetype)
+    t.open('yaml/source.yml')
+    vim.cmd('silent write ' .. vim.fn.fnameescape(t.path('yaml/copy.yml')))
+    -- Wait for a later eligible save so deferred invocations are visible.
+    -- Neovim gives the rules file no type of its own.
+    local rules = t.open('yaml/.yamllint')
+    vim.bo[rules].filetype = 'yaml'
+    vim.cmd('silent write')
+    t.wait('lint of the rules file', function()
+      return t.diagnostic(rules, 'control')
+    end)
+    t.eq('linted files', { '.yamllint' }, vim.fn.readfile(vim.env.CHECK_YAML_LOG))
+  end
+)
+
 t.check('yamllint clears stale findings on rename, filetype change and missing tools', function()
   t.need('yamllint')
   local buf = save('yaml/stale.yml')

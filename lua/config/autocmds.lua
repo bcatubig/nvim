@@ -115,10 +115,15 @@ vim.api.nvim_create_autocmd('BufWritePre', {
 
 vim.api.nvim_create_autocmd('BufWritePost', {
   group = group,
+  -- The names that `yamllint .` checks unless the project says otherwise.
+  -- Neovim calls more files YAML than that: `.clang-format`, `yarn.lock`.
+  pattern = { '*.yaml', '*.yml', '.yamllint' },
   desc = "Check saved YAML against the project's yamllint rules",
   callback = function(ev)
     local bo = vim.bo[ev.buf]
-    if bo.buftype == '' and bo.filetype == 'yaml' then
+    -- `:w other.yml` writes another file and leaves the buffer's own as it was.
+    local own = ev.match == vim.api.nvim_buf_get_name(ev.buf)
+    if own and bo.buftype == '' and bo.filetype == 'yaml' then
       require('config.yamllint').saved(ev.buf)
     end
   end,
