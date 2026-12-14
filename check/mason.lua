@@ -2,6 +2,7 @@ local t = ...
 
 t.files({
   ['yaml/basic.yaml'] = 'key: value\n',
+  ['.github/workflows/ci.yml'] = '---\n',
   ['go/go.mod'] = 'module example.test/check\n\ngo 1.21\n',
   ['go/main.go'] = 'package main\n\nfunc main() {}\n',
   ['lua/stylua.toml'] = 'indent_type = "Spaces"\nindent_width = 2\n',
@@ -27,12 +28,19 @@ local servers = {
   -- Mason builds this one with `go`, and it is started only after asking `go`
   -- where its module cache is.
   { 'The Go language server', 'gopls', 'gopls', 'go/main.go', needs = 'go' },
-  -- Mason installs these two with `npm`.
+  -- Mason installs these three with `npm`.
   {
     'The YAML language server',
     'yamlls',
     'yaml-language-server',
     'yaml/basic.yaml',
+    needs = 'npm',
+  },
+  {
+    "GitHub's language server",
+    'gh_actions_ls',
+    'gh-actions-language-server',
+    '.github/workflows/ci.yml',
     needs = 'npm',
   },
   {

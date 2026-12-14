@@ -1,6 +1,12 @@
 -- GitHub Actions: workflows and the metadata of actions
 local M = {}
 
+-- The filetypes of a workflow and of the metadata of an action. Neovim
+-- treats both as YAML (parser, indentation, comments, folds), and GitHub's
+-- language server attaches to them without attaching to other YAML:
+-- after/lsp/gh_actions_ls.lua.
+M.filetypes = { 'yaml.ghworkflow', 'yaml.ghaction' }
+
 -- What the metadata of every action has, whether the action is composite,
 -- JavaScript or a container: a top-level `runs` that says what the action is
 -- run with.
@@ -58,19 +64,24 @@ function M.filetype(path, buf)
   end
 end
 
+-- The repository that a workflow or an action belongs to, and nil for a file
+-- outside one: the nearest directory above the file that holds .git, which a
+-- linked worktree has too.
+---@param buf integer
+---@return string?
+function M.root(buf)
+  return vim.fs.root(buf, '.git')
+end
+
 vim.filetype.add({
-  -- Neovim treats both filetypes as YAML (parser, indentation, comments,
-  -- folds), and GitHub's language server attaches to them without attaching
-  -- to other YAML: after/lsp/gh_actions_ls.lua. The priority puts these rules
-  -- before the one for Ansible files (lua/config/ansible.lua), so a workflow
-  -- or an action below ansible.cfg is not taken for Ansible.
+  -- The priority puts these rules before the one for Ansible files
+  -- (lua/config/ansible.lua), so a workflow or an action below ansible.cfg is
+  -- not taken for Ansible.
   pattern = {
     ['.*/%.github/workflows/[^/]+%.ya?ml'] = { M.filetype, { priority = 10 } },
     ['.*/action%.ya?ml'] = { M.filetype, { priority = 10 } },
   },
 })
-
-local filetypes = { 'yaml.ghworkflow', 'yaml.ghaction' }
 
 -- Gives a buffer the filetype it would be opened with now, where it is one of
 -- the two above or stops being one. Other YAML is left as it is.
@@ -83,7 +94,7 @@ local function decide_again(ev)
   -- Everything that gives a file its filetype is asked, so a file that is no
   -- longer a workflow or an action is plain YAML or Ansible again.
   local detected = vim.filetype.match({ buf = ev.buf })
-  local ours = vim.list_contains(filetypes, now) or vim.list_contains(filetypes, detected)
+  local ours = vim.list_contains(M.filetypes, now) or vim.list_contains(M.filetypes, detected)
   if ours and detected and detected ~= now then
     vim.bo[ev.buf].filetype = detected
   end
@@ -100,7 +111,7 @@ vim.api.nvim_create_autocmd('FileType', {
     -- file is opened again.
     local now = vim.bo[ev.buf].filetype
     local yaml = vim.api.nvim_buf_get_name(ev.buf):find('%.ya?ml$') ~= nil
-    vim.b[ev.buf].filetype_chosen = (yaml or vim.list_contains(filetypes, now))
+    vim.b[ev.buf].filetype_chosen = (yaml or vim.list_contains(M.filetypes, now))
       and vim.filetype.match({ buf = ev.buf }) ~= now
   end,
 })
