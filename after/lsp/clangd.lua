@@ -32,21 +32,30 @@ local function workspace(buf)
   end
 end
 
--- User config takes precedence over project YAML. Supply only defaults
--- for settings the user and project have left alone.
-local function fallbacks(root, user)
-  local policy = require('config.c.policy')
-  local rules = {}
-  policy.read(rules, user)
-  local tidy, flags
+-- The C defaults that nobody has replaced, as one clangd config fragment. A
+-- key written in the user config or in a .clangd above the file, even for
+-- some paths only, leaves that setting to its author in the whole workspace.
+local function defaults(root, user)
+  local set = {}
+  local function scan(lines)
+    for _, line in ipairs(lines) do
+      if not line:match('^%s*#') then
+        for _, key in ipairs({ 'ClangTidy', 'MissingIncludes', 'CompileFlags' }) do
+          set[key] = set[key] or line:find(key, 1, true) ~= nil
+        end
+      end
+    end
+  end
+  scan(user)
   local dir = root
   while dir do
     local file = vim.fs.joinpath(dir, '.clangd')
     if vim.fn.filereadable(file) == 1 then
-      policy.read(rules, vim.fn.readfile(file), dir)
+      scan(vim.fn.readfile(file))
     end
-    tidy = tidy or vim.uv.fs_stat(vim.fs.joinpath(dir, '.clang-tidy'))
-    flags = flags
+    -- A project's own check selection and compile command count as well.
+    set.ClangTidy = set.ClangTidy or vim.uv.fs_stat(vim.fs.joinpath(dir, '.clang-tidy'))
+    set.CompileFlags = set.CompileFlags
       or vim.uv.fs_stat(vim.fs.joinpath(dir, 'compile_flags.txt'))
       or vim.uv.fs_stat(vim.fs.joinpath(dir, 'compile_commands.json'))
       or build_database(dir)
@@ -54,14 +63,17 @@ local function fallbacks(root, user)
     dir = parent ~= dir and parent or nil
   end
 
-  if not tidy then
-    policy.add(user, rules, 'ClangTidy', { Add = checks })
-  end
-  for _, name in ipairs({ 'MissingIncludes', 'UnusedIncludes' }) do
-    policy.add(user, rules, name, 'Strict')
-  end
-  if not flags then
-    policy.add(user, rules, 'CompileFlags', { Add = warnings })
+  local diagnostics = {
+    ClangTidy = not set.ClangTidy and { Add = checks } or nil,
+    MissingIncludes = not set.MissingIncludes and 'Strict' or nil,
+  }
+  local fragment = {
+    If = { PathMatch = [[.*\.c]] },
+    CompileFlags = not set.CompileFlags and { Add = warnings } or nil,
+    Diagnostics = next(diagnostics) and diagnostics or nil,
+  }
+  if fragment.CompileFlags or fragment.Diagnostics then
+    return vim.json.encode(fragment)
   end
 end
 
@@ -73,11 +85,11 @@ local function environment(root)
   local base = mac and vim.env.HOME or vim.env.XDG_CONFIG_HOME or vim.fn.expand('~/.config')
   local file = vim.fs.joinpath(base, path)
   local user = vim.fn.filereadable(file) == 1 and vim.fn.readfile(file) or {}
-  local count = #user
-  fallbacks(root, user)
-  if #user == count then
+  local fragment = defaults(root, user)
+  if not fragment then
     return
   end
+  vim.list_extend(user, { '---', fragment })
   local home = vim.fn.tempname()
   local config = vim.fs.joinpath(home, path)
   vim.fn.mkdir(vim.fs.dirname(config), 'p')

@@ -87,29 +87,25 @@ end)
 
 t.files({
   ['../c-warnings/scoped/.clangd'] = [[
-# CompileFlags: { Add: [-Wno-shadow] }
-If: { PathMatch: ['vendor/.*', 'generated/.*'], PathExclude: vendor/local/.* }
+If: { PathMatch: vendor/.* }
 CompileFlags: { Add: [-Wno-shadow] }
 ]],
   ['../c-warnings/scoped/main.c'] = source,
   ['../c-warnings/scoped/vendor/main.c'] = source,
-  ['../c-warnings/scoped/vendor/local/main.c'] = source,
-  ['../c-warnings/exclude/.clangd'] = [[
-If:
-  PathExclude: src/.*
-CompileFlags: { Add: [-Wno-shadow] }
+  ['../c-warnings/commented/.clangd'] = [[
+# CompileFlags: { Add: [-Wno-shadow] }
+Completion: { HeaderInsertion: Never }
 ]],
-  ['../c-warnings/exclude/src/main.c'] = source,
-  ['../c-warnings/exclude/vendor/main.c'] = source,
+  ['../c-warnings/commented/main.c'] = source,
 })
 
-t.check('Conditional clangd rules replace C warnings only for matching paths', function()
-  t.need('clangd')
-  t.parsers('yaml')
-  for _, path in ipairs({ 'scoped/main.c', 'exclude/src/main.c', 'scoped/vendor/local/main.c' }) do
-    t.eq(path, true, warned(open(path), '-Wshadow'))
+t.check(
+  'Compile flags in a project .clangd, even for some paths, replace the C warnings',
+  function()
+    t.need('clangd')
+    for _, path in ipairs({ 'scoped/main.c', 'scoped/vendor/main.c' }) do
+      t.eq(path, false, warned(open(path), '-Wundef'))
+    end
+    t.eq('flags in a comment', true, warned(open('commented/main.c'), '-Wundef'))
   end
-  for _, path in ipairs({ 'scoped/vendor/main.c', 'exclude/vendor/main.c' }) do
-    t.eq(path, false, warned(open(path), '-Wundef'))
-  end
-end)
+)
