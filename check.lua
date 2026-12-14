@@ -105,10 +105,10 @@
 --                         a YAML file `yaml`, and `jinja` or `bash` for what
 --                         is written in those inside its strings. Without
 --                         `lang`, the highlights that any parser gives that
---                         place, each with its language before it and in
---                         order: `properties.string`.
+--                         place, sorted, each with its language before it:
+--                         `properties.string`.
 --   t.languages(buf, text) The languages whose parsers give the first place
---                         where `text` is a highlight, in order.
+--                         where `text` is a highlight, sorted.
 --   t.must_highlight(buf, lang, texts)
 --                         Fails unless the parser of `lang` gives each of
 --                         these texts a highlight.
