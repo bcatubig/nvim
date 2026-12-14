@@ -164,10 +164,11 @@ or `MissingIncludes` to `None` under `Diagnostics` in `.clangd`.
 
 ## C snippets
 
-Use `Space s i` or `Ctrl-G s` in insert mode to search and preview snippets.
-Press Enter to insert one, or type its prefix and press `Ctrl-J` in insert mode.
-Move between fields with `Ctrl-L` and `Ctrl-H`. These C snippets take precedence
-over matching friendly-snippets entries. Other snippets stay available.
+Use `Space s i` or `Ctrl-G s` in insert mode to search snippets by prefix or
+description. Press Enter to insert one, or type its prefix and press `Ctrl-J`
+in insert mode. Move between fields with `Ctrl-L` and `Ctrl-H`. These C
+snippets take precedence over matching friendly-snippets entries. Other
+snippets stay available.
 
 - `main` takes command-line arguments. Replace the two unused-argument casts
   with your code. Use `mainn` for `int main(void)`.
