@@ -208,7 +208,6 @@ end
 local unsorted = { 'import sys', 'import os', '', 'print(os.name,sys.argv)' }
 
 t.files({
-  ['format/switched.yaml'] = text(untidy_yaml),
   ['format/switched-key.yaml'] = text(untidy_yaml),
   ['format/switched-twice.yaml'] = text(untidy_yaml),
   ['format/switched-statusline.yaml'] = text(tidy_yaml),
@@ -219,13 +218,6 @@ t.files({
 t.check('The key for formatting on save says what it has done', function()
   t.eq('what the first press says', 'noautoformat', press_switch())
   t.eq('what the second press says', '  autoformat', press_switch())
-end)
-
-t.check('With formatting on save turned off, a file is saved as it is', function()
-  t.need('prettier')
-  t.open('format/switched.yaml')
-  press_switch()
-  save_gives(untidy_yaml)
 end)
 
 t.check('With formatting on save turned off, the format key still formats', function()

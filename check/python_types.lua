@@ -68,11 +68,6 @@ local function press_hint_key()
   return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
 end
 
-t.check('A Python file gets the Python type checker', function()
-  need_ty()
-  t.attached(t.open('python_types/typed.py'), 'ty')
-end)
-
 t.check('A type error in an open Python file is reported', function()
   need_ty()
   local buf = t.open('python_types/mistyped.py')

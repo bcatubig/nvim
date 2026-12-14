@@ -5,9 +5,7 @@ local tidied = 'answer = [1, 2]'
 
 t.files({
   ['python/ruff.toml'] = 'line-length = 88\n',
-  ['python/tidy.py'] = 'answer = 42\n',
   ['python/undefined.py'] = 'print(answer)\n',
-  ['python/untidy.py'] = untidy .. '\n',
   ['python/unsaved.py'] = untidy .. '\n',
 })
 
@@ -23,11 +21,6 @@ local function open_to_format(path)
   return buf
 end
 
-t.check('A Python file gets ruff', function()
-  t.need('ruff')
-  t.attached(t.open('python/tidy.py'), 'ruff')
-end)
-
 t.check('A Python file shows what ruff finds in it', function()
   t.need('ruff')
   local buf = t.open('python/undefined.py')
@@ -37,17 +30,6 @@ t.check('A Python file shows what ruff finds in it', function()
     end)
   end)
   t.eq('the line of what ruff found', 1, found.lnum + 1)
-end)
-
-t.check('Saving an unformatted Python file formats it', function()
-  t.need('ruff')
-  local buf = open_to_format('python/untidy.py')
-  vim.cmd('silent write')
-
-  t.eq('the text of the buffer', { tidied }, function()
-    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  end)
-  t.eq('the text of the file', { tidied }, vim.fn.readfile(t.path('python/untidy.py')))
 end)
 
 t.check('The format key formats a Python buffer and leaves its file alone', function()

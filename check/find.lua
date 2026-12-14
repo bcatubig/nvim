@@ -150,53 +150,14 @@ local function ask_server(keys)
   escape_at_end()
 end
 
--- Keys
-
--- Fails unless each of these keys is mapped in the mode.
-local function must_be_mapped(mode, keys)
-  for _, key in ipairs(keys) do
-    local what = ('whether %s is mapped in mode %s'):format(key, mode)
-    t.eq(what, true, vim.fn.maparg(key, mode) ~= '')
-  end
-end
-
-t.check('Every key that opens a list is mapped', function()
-  must_be_mapped('n', {
-    '<leader><leader>',
-    '<leader>/',
-    '<leader>sf',
-    '<leader>sg',
-    '<leader>sw',
-    '<leader>sh',
-    '<leader>sk',
-    '<leader>sc',
-    '<leader>sd',
-    '<leader>sr',
-    '<leader>s.',
-    '<leader>sv',
-    '<leader>Ss',
-    '<leader>ss',
-    '<leader>s/',
-    '<leader>sn',
-    '<leader>st',
-    -- These ask the language server. The two symbol lists, gO and gW, have
-    -- their keys only in a buffer with a language server: a check below.
-    'gd',
-    '<leader>ci',
-    '<leader>ct',
-    '<leader>cR',
-  })
-  must_be_mapped('x', { '<leader>sw' })
-end)
-
-t.check('The keys beside them that open no list are mapped', function()
-  -- These go to the language server. The git keys that open no list are in
-  -- check/git.lua.
-  must_be_mapped('n', { '<leader>ca', '<leader>cr', '<leader>cf' })
-  must_be_mapped('x', { '<leader>ca' })
-end)
-
 -- Lists
+
+-- The other keys that open a list are typed by the checks below.
+t.check('The grep and session lists, which no check opens, have their keys', function()
+  for _, key in ipairs({ '<leader>sg', '<leader>Ss' }) do
+    t.eq('whether ' .. key .. ' is mapped', true, vim.fn.maparg(key, 'n') ~= '')
+  end
+end)
 
 t.check('The file list finds a file by part of its name', function()
   type_keys('<leader>sfxyzzy')

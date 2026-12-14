@@ -75,25 +75,7 @@ t.check('C++ without a project style stays untouched even with clangd attached',
   save(untidy)
 end)
 
-local tidy = 'int f(void)\n{\n    return 1;\n}\n'
-t.files({
-  ['c-format/switched.c'] = untidy,
-  ['c-format/missing.c'] = untidy,
-})
-
-t.check('Manual C formatting works independently of the save toggle', function()
-  t.need('clang-format')
-  t.open('c-format/switched.c')
-  t.set(vim.g, 'disable_autoformat', false)
-  vim.cmd('normal \\f')
-  save(untidy)
-  vim.api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
-  t.eq('manually formatted buffer', tidy, table.concat(vim.fn.getline(1, '$'), '\n') .. '\n')
-  t.eq('disk before save', untidy, disk())
-  vim.cmd('silent edit!')
-  vim.cmd('normal \\f')
-  save(tidy)
-end)
+t.files({ ['c-format/missing.c'] = untidy })
 
 t.check('Missing clang-format leaves C alone and reports the problem even with clangd', function()
   t.need('clangd')

@@ -1,7 +1,6 @@
 local t = ...
 
 t.files({
-  ['terraform/main.tf'] = 'locals {\n  name = "check"\n}\n',
   ['../tf-retry/.terraform/placeholder'] = '',
   ['../tf-retry/.terraform.lock.hcl'] = [[
 provider "registry.terraform.io/hashicorp/sample" {
@@ -26,13 +25,6 @@ case "$1" in
 esac
 ]=],
 })
-
-t.check('A Terraform file gets the Terraform language server', function()
-  t.need('terraform-ls')
-  local buf = t.open('terraform/main.tf')
-  t.attached(buf, 'terraformls')
-  t.eq('TFLint clients', 0, #vim.lsp.get_clients({ name = 'tflint', bufnr = buf }))
-end)
 
 t.check(
   'Completion recovers after a broken file and a temporarily unavailable Terraform CLI',

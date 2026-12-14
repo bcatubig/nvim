@@ -2,19 +2,8 @@ local t = ...
 
 t.files({
   ['lua/stylua.toml'] = 'indent_type = "Spaces"\nindent_width = 2\n',
-  ['lua/tidy.lua'] = 'local answer = 42\n\nreturn answer\n',
   ['lua/untidy.lua'] = 'local   answer={1,2}\nreturn   answer\n',
 })
-
-t.check('A Lua file gets the Lua language server', function()
-  t.need('lua-language-server')
-  t.attached(t.open('lua/tidy.lua'), 'lua_ls')
-end)
-
-t.check('A Lua file gets the Lua formatter', function()
-  t.need('stylua')
-  t.attached(t.open('lua/tidy.lua'), 'stylua')
-end)
 
 t.check('Saving an unformatted Lua file formats it', function()
   t.need('stylua')

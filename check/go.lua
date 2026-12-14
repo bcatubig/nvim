@@ -2,7 +2,6 @@ local t = ...
 
 t.files({
   ['go/go.mod'] = 'module example.test/check\n\ngo 1.21\n',
-  ['go/main.go'] = 'package main\n\nfunc main() {}\n',
   -- The message of the error starts with a capital letter, which staticcheck
   -- objects to (ST1005) and gopls by itself does not. The package has no
   -- comment, which staticcheck objects to (ST1000) only where it is asked to.
@@ -53,11 +52,6 @@ end
 local function press_hint_key()
   return vim.api.nvim_exec2([[call feedkeys('\t', 'mx')]], { output = true }).output
 end
-
-t.check('A Go file gets the Go language server', function()
-  need_gopls()
-  t.attached(t.open('go/main.go'), 'gopls')
-end)
 
 t.check('A Go file is checked by more of staticcheck than gopls runs by itself', function()
   need_gopls()

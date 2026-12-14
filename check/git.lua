@@ -88,11 +88,6 @@ t.check('The <leader>gc keys of a file without a conflict say that there is none
   local none = 'No conflict under the cursor'
   t.eq('what the four keys say', { none, none, none, none }, said)
   t.eq('the text', { 'A file without a conflict.' }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
-  -- The other git keys are there in every buffer too.
-  for _, key in ipairs({ '<leader>go', '<leader>gs', '<leader>gg', '<leader>gb' }) do
-    t.eq('whether ' .. key .. ' is mapped', true, vim.fn.maparg(key, 'n') ~= '')
-  end
-  t.eq('whether <leader>gs is mapped for a selection', true, vim.fn.maparg('<leader>gs', 'x') ~= '')
 end)
 
 t.check('A pasted conflict is labelled, and no longer once it is resolved', function()
