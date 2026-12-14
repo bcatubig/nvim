@@ -55,11 +55,9 @@ Completion:
 ## Source files and headers
 
 Open a `.c` file or a new or ambiguous `.h` file for C editing. A conditional
-`extern "C"` wrapper still counts as C. Neovim checks the first 200 lines of a
-`.h` file for C++ declarations such as namespaces (including inline
-namespaces), classes, templates, `using` aliases and scoped enums
-(`enum class` or `enum struct`). Objective-C interfaces keep Neovim's
-native detection. If the guess is wrong, use `:setlocal filetype=cpp` or
+`extern "C"` wrapper still counts as C. Neovim opens a `.h` file as C++ when
+one of its first 100 lines starts with `namespace`, `class`, `template` or
+`using`. If the guess is wrong, use `:setlocal filetype=cpp` or
 `:setlocal filetype=c`. This changes editing behaviour and leaves the
 project's compiler command alone.
 
@@ -109,17 +107,18 @@ terminal. Neovim doesn't run a build or create a database or symlink.
 
 ## Diagnostics while editing
 
-The extra compiler warnings, clang-tidy checks and strict include defaults
+The extra compiler warnings, clang-tidy checks and missing-include warnings
 apply only to `.c` sources. Headers and C++ files retain clangd's own
-behaviour. On macOS, clangd matches paths case-insensitively, so Neovim
-uses a separate clangd client for uppercase `.C` files in a mixed project.
+behaviour. On macOS, clangd matches paths case-insensitively, so an
+uppercase `.C` C++ source gets the C defaults as well.
 For C defaults, Neovim gives clangd a temporary copy of your user config.
 The original stays in place. Restart clangd after changing policy files.
 
-Neovim uses the automatically installed YAML parser to read conditional
-rules in your clangd configuration. Before that parser is ready, or when
-several rules for one setting have overlapping path exceptions, Neovim
-may leave the setting to clangd across a broader set of files.
+Each default gives way to your own setting. When `CompileFlags`, `ClangTidy`
+or `MissingIncludes` appears in your clangd user config or in a `.clangd`
+above the file, Neovim leaves that setting to you in the whole workspace,
+even if an `If:` condition limits your rule to some paths. Comment lines
+don't count.
 
 ### Compiler warnings
 

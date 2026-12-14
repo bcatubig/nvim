@@ -56,19 +56,3 @@ for _, lang in ipairs({ 'c', 'cpp' }) do
     end)
   end)
 end
-
-for name, text in pairs({
-  ['version.h'] = 'inline namespace v1 { int f(); }\n',
-  ['state.h'] = 'enum class State{On,Off};\n',
-  ['mode.h'] = 'enum struct Mode{Fast,Slow};\n',
-}) do
-  local path = 'c-types/' .. name
-  t.files({ [path] = text })
-  t.check(name .. ' keeps C++ editing and stays unchanged on save without a style', function()
-    t.need('clang-format')
-    local buf = t.open(path)
-    t.eq('header filetype', 'cpp', vim.bo[buf].filetype)
-    vim.cmd('silent write')
-    t.eq('saved header', text, table.concat(vim.fn.readfile(t.path(path), 'b'), '\n'))
-  end)
-end
