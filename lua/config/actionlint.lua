@@ -36,21 +36,46 @@ end
 local shown = {} ---@type table<string, table<integer, true>>
 
 -- Shows what a run found in a repository, in place of what the run before it
--- found there.
+-- found there. A buffer with unsaved changes is left as it is: the run read
+-- the file, whose lines are no longer the buffer's, and saving the buffer
+-- starts a run for the text it then has.
 ---@param root string
 ---@param found table<integer, vim.Diagnostic[]>
 local function publish(root, found)
+  local now = {}
   for buf in pairs(shown[root] or {}) do
-    if not found[buf] and vim.api.nvim_buf_is_valid(buf) then
-      vim.diagnostic.reset(ns, buf)
+    if vim.api.nvim_buf_is_valid(buf) then
+      if vim.bo[buf].modified then
+        now[buf] = true
+      elseif not found[buf] then
+        vim.diagnostic.reset(ns, buf)
+      end
     end
   end
-  shown[root] = {}
   for buf, items in pairs(found) do
-    vim.diagnostic.set(ns, buf, items)
-    shown[root][buf] = true
+    if not vim.bo[buf].modified then
+      vim.diagnostic.set(ns, buf, items)
+      now[buf] = true
+    end
   end
+  shown[root] = now
 end
+
+vim.api.nvim_create_autocmd('BufFilePost', {
+  group = vim.api.nvim_create_augroup('config.actionlint', { clear = true }),
+  desc = 'Drop the findings that a renamed buffer had under its old name',
+  callback = function(ev)
+    -- The buffer keeps its number, and its findings are those of a file it
+    -- no longer is. The next run in its old repository must not clear what
+    -- it has been given under its new name since.
+    for _, buffers in pairs(shown) do
+      if buffers[ev.buf] then
+        vim.diagnostic.reset(ns, ev.buf)
+        buffers[ev.buf] = nil
+      end
+    end
+  end,
+})
 
 -- Whether a repository has a workflow for actionlint to check. Without one
 -- actionlint goes on to look in the repository around this one, and fails
@@ -77,11 +102,12 @@ local function run(root)
   if not has_workflows(root) or vim.fn.executable('actionlint') == 0 then
     return publish(root, {})
   end
-  local job
   -- No file is named: actionlint then checks the workflows of the repository
   -- it is run in, with the repository's settings, and reads an action only to
   -- check the workflows that use it.
-  job = vim.system(
+  local ok, job
+  ok, job = pcall(
+    vim.system,
     { 'actionlint', '-format', '{{json .}}' },
     { cwd = root, text = true },
     vim.schedule_wrap(function(out)
@@ -90,10 +116,25 @@ local function run(root)
         return
       end
       running[root] = nil
-      publish(root, diagnostics(root, out.stdout))
+      -- actionlint ends with 1 when it has found something, and with more
+      -- when it could not check: settings it cannot read, a ShellCheck that
+      -- fails. Then it prints no findings, and what is shown stays.
+      local done, found = pcall(diagnostics, root, out.stdout)
+      if done and out.code <= 1 then
+        return publish(root, found)
+      end
+      -- Said for each run that fails, not once: where nothing was found
+      -- before, nothing else tells such a run from a clean one.
+      local why = vim.trim(out.stderr or ''):match('[^\n]+') or 'No usable output'
+      local message = 'actionlint (%s) failed (%d): %s'
+      vim.notify(message:format(vim.fs.basename(root), out.code, why), vim.log.levels.WARN)
     end)
   )
-  running[root] = job
+  if ok then
+    running[root] = job
+  else
+    vim.notify(tostring(job), vim.log.levels.WARN)
+  end
 end
 
 -- Checks the workflows of a repository in which a workflow or an action was
