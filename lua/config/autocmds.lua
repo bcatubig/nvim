@@ -123,7 +123,11 @@ vim.api.nvim_create_autocmd('BufWritePost', {
     local bo = vim.bo[ev.buf]
     -- `:w other.yml` writes another file and leaves the buffer's own as it was.
     local own = ev.match == vim.api.nvim_buf_get_name(ev.buf)
-    if own and bo.buftype == '' and bo.filetype == 'yaml' then
+    -- Workflows and actions are linted as other YAML is. Ansible files have
+    -- a linter of their own.
+    local actions = require('config.github_actions').filetypes
+    local yaml = bo.filetype == 'yaml' or vim.list_contains(actions, bo.filetype)
+    if own and bo.buftype == '' and yaml then
       require('config.yamllint').saved(ev.buf)
     end
   end,

@@ -5,9 +5,11 @@ vim.g.mapleader = ' '
 
 require('config.options')
 require('config.keymaps')
+-- Before the autocmds: saving a file first decides what it is, and what is
+-- done with a saved file comes after that.
+require('config.github_actions')
 require('config.autocmds')
 require('config.ansible')
-require('config.github_actions')
 require('config.template_host')
 require('config.plugins')
 require('config.web').setup()
