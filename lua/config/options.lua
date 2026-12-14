@@ -4,6 +4,11 @@ local o = vim.opt
 o.foldlevelstart = 99
 o.swapfile = false
 
+-- No Python provider: nothing here uses `:python3` or a Python remote plugin.
+-- Left on, the first Python file waits while Neovim looks for an interpreter
+-- that has `pynvim`.
+vim.g.loaded_python3_provider = 0
+
 -- Two sign slots, so a git sign and a diagnostic icon can share a line.
 -- Set here, before mini.basics loads: it only sets options not already set.
 o.signcolumn = 'yes:2'
@@ -64,32 +69,4 @@ vim.diagnostic.config({
 -- told of the same endings in lsp/gopls.lua.
 vim.filetype.add({
   extension = { tmpl = 'gotmpl', gotmpl = 'gotmpl', gohtml = 'gotmpl' },
-})
-
--- Neovim 0.13 defaults ambiguous headers to C. Older releases default to
--- C++, so handle plain headers there without forcing all .h files to C.
-vim.filetype.add({
-  pattern = {
-    ['.*%.h'] = function(_, buf)
-      for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, 200, false)) do
-        if
-          line:match('^%s*namespace%f[^%w_]')
-          or line:match('^%s*inline%s+namespace%f[^%w_]')
-          or line:match('^%s*enum%s+class%f[^%w_]')
-          or line:match('^%s*enum%s+struct%f[^%w_]')
-          or line:match('^%s*class%f[^%w_]')
-          or line:match('^%s*template%f[^%w_]')
-          or line:match('^%s*using%f[^%w_]')
-        then
-          return 'cpp'
-        end
-        if line:match('^%s*@[%a]+') then
-          return -- Leave Objective-C declarations to the native detector.
-        end
-      end
-      if vim.fn.has('nvim-0.13') == 0 then
-        return 'c'
-      end
-    end,
-  },
 })

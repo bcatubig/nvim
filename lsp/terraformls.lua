@@ -1,8 +1,6 @@
 -- Terraform language server: https://github.com/hashicorp/terraform-ls
 -- Mason installs it: see the install list in lua/config/plugins.lua.
--- nvim-lspconfig ships a config for this server, and this file adds to it:
--- nvim-lspconfig sets nothing that is set here. A file in lsp/ could not
--- change what it does set, which takes one in after/lsp/: see init.lua.
+-- Adds to the config that nvim-lspconfig ships for this server: see init.lua.
 
 local project = require('config.terraform.project')
 

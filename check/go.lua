@@ -108,3 +108,32 @@ t.check('The inlay hint key shows hints in a Go file', function()
     return hints_shown(buf)
   end)
 end)
+
+-- Saving sorts the imports of a file before it formats the file. gopls, which
+-- formats a Go file, leaves an import that is missing out: only sorting the
+-- imports adds it.
+local missing_import = { 'package imports', '', 'func Name() string {', '\treturn os.Args[0]', '}' }
+local with_import = {
+  'package imports',
+  '',
+  'import "os"',
+  '',
+  'func Name() string {',
+  '\treturn os.Args[0]',
+  '}',
+}
+
+t.files({ ['go/imports/imports.go'] = table.concat(missing_import, '\n') .. '\n' })
+
+t.check('Saving a Go file adds the import that it is missing', function()
+  need_gopls()
+  local buf = t.open('go/imports/imports.go')
+  t.attached(buf, 'gopls')
+  -- gopls has no import to add until it has read the package.
+  t.wait_message(buf, 'undefined: os')
+  vim.cmd('silent write')
+  t.eq('the text of the buffer', with_import, function()
+    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  end)
+  t.eq('the text of the file', with_import, vim.fn.readfile(t.path('go/imports/imports.go')))
+end)

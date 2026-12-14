@@ -3,9 +3,6 @@
 
 ---@type vim.lsp.Config
 return {
-  cmd = { 'lua-language-server' },
-  filetypes = { 'lua' },
-  root_markers = { '.luarc.json', '.luarc.jsonc', 'stylua.toml', '.stylua.toml', '.git' },
   settings = {
     Lua = {
       -- Neovim runs LuaJIT, and its runtime provides the types for `vim.*`.
