@@ -446,7 +446,7 @@ t.check('Workflows and actions share the step that uses an action, and the expre
 end)
 
 t.check('A workflow is put together from its snippets', function()
-  t.open('snippets/actions/.github/workflows/whole.yml')
+  local buf = t.open('snippets/actions/.github/workflows/whole.yml')
   put('iworkflow')
   -- The outline ends where the first step goes.
   put('GAstep')
@@ -511,6 +511,18 @@ t.check('A workflow is put together from its snippets', function()
     '    with:',
     '      input: value',
   }, t.lines())
+  -- GitHub's language server finds nothing wrong with it. It says so by
+  -- saying nothing, so a mistake is added, which must be all that it finds.
+  t.need('gh-actions-language-server')
+  t.attached(buf, 'gh_actions_ls')
+  t.keys('Go<C-u>mistake: true')
+  t.wait('the mistake to be found', function()
+    return t.diagnostics(buf, { text = 'mistake' })[1]
+  end)
+  local findings = vim.tbl_map(function(found)
+    return found.message
+  end, t.diagnostics(buf))
+  t.eq('the findings', { 'Unexpected value \'mistake\'' }, findings)
 end)
 
 t.needs('lua-language-server')
