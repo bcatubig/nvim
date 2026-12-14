@@ -38,17 +38,6 @@ local function open(name, lang)
   return t.open(templates .. name)
 end
 
--- The languages that highlight the first place where `text` is.
-local function languages(buf, text)
-  local found = {}
-  for _, lang in ipairs({ 'gotmpl', 'html', 'yaml', 'ini' }) do
-    if #t.highlights(buf, text, lang) > 0 then
-      found[#found + 1] = lang
-    end
-  end
-  return found
-end
-
 t.check('A file ending in .tmpl, .gotmpl or .gohtml is a Go template', function()
   t.parsers('gotmpl', 'html', 'yaml')
   for _, name in ipairs({ 'index.html.tmpl', 'app.yaml.gotmpl', 'page.gohtml', 'motd.tmpl' }) do
@@ -76,7 +65,7 @@ t.check('The text of a Go template is highlighted as the language its name gives
     local name, text, lang = unpack(kind)
     local buf = open(name, lang)
     local what = ('the languages that highlight `%s` in %s'):format(text, name)
-    t.eq(what, { lang }, languages(buf, text))
+    t.eq(what, { lang }, t.languages(buf, text))
   end
 end)
 
@@ -86,25 +75,13 @@ t.check('Text that a {{ }} part interrupts is highlighted as one piece', functio
   -- quotes, and `class` would not be the name of an attribute.
   local what = 'the highlights of the rest of the value, which are those of its start'
   t.eq(what, t.highlights(buf, '/users/', 'html'), t.highlights(buf, '/edit', 'html'))
-  t.eq('the languages that highlight the next attribute', { 'html' }, languages(buf, 'class'))
+  t.eq('the languages that highlight the next attribute', { 'html' }, t.languages(buf, 'class'))
 end)
 
 t.check('A Go template of an unknown kind is highlighted as a Go template only', function()
   local buf = open('motd.tmpl', 'gotmpl')
-  t.eq('the languages that highlight its text', {}, languages(buf, 'Welcome'))
-  t.eq('the languages that highlight a field', { 'gotmpl' }, languages(buf, 'Host'))
-end)
-
-t.check('A mistake in a Go template is reported by the Go language server', function()
-  t.need('gopls')
-  t.need('go')
-  local buf = t.open(templates .. 'broken.tmpl')
-  t.attached(buf, 'gopls')
-  t.eq('the lines with an error', { 2 }, function()
-    return vim.tbl_map(function(diagnostic)
-      return diagnostic.lnum + 1
-    end, vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR }))
-  end)
+  t.eq('the languages that highlight its text', {}, t.languages(buf, 'Welcome'))
+  t.eq('the languages that highlight a field', { 'gotmpl' }, t.languages(buf, 'Host'))
 end)
 
 t.check('Commenting a line disables Go template actions even in HTML and YAML', function()
@@ -119,9 +96,21 @@ t.check('Commenting a line disables Go template actions even in HTML and YAML', 
     -- Put the cursor in the host language after its highlighting is active.
     vim.treesitter.get_parser(buf):parse(true)
     vim.api.nvim_win_set_cursor(0, { 1, 0 })
-    vim.api.nvim_feedkeys('gcc', 'mx', false)
+    t.keys('gcc')
     t.eq('the comment in ' .. name, '{{/* ' .. line .. ' */}}', vim.api.nvim_get_current_line())
-    vim.api.nvim_feedkeys('gcc', 'mx', false)
+    t.keys('gcc')
     t.eq('the restored line in ' .. name, line, vim.api.nvim_get_current_line())
   end
+end)
+
+t.needs('gopls', 'go')
+
+t.check('A mistake in a Go template is reported by the Go language server', function()
+  local buf = t.open(templates .. 'broken.tmpl')
+  t.attached(buf, 'gopls')
+  t.eq('the lines with an error', { 2 }, function()
+    return vim.tbl_map(function(diagnostic)
+      return diagnostic.lnum + 1
+    end, t.diagnostics(buf, { severity = vim.diagnostic.severity.ERROR }))
+  end)
 end)

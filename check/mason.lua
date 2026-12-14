@@ -41,16 +41,15 @@ local servers = {
 for _, server in ipairs(servers) do
   local what, name, program, file = unpack(server)
 
+  t.needs(program, server.needs)
   t.check(what .. ' is the copy that Mason installed', function()
-    t.need(program)
-    if server.needs then
-      t.need(server.needs)
-    end
     t.attached(t.open(file), name)
     local found = vim.fs.normalize(vim.fn.exepath(program))
     t.eq('the ' .. program .. ' that Neovim runs', vim.fs.joinpath(mason_bin, program), found)
   end)
 end
+
+t.needs()
 
 t.check("Mason's window has the rounded border of the other floats", function()
   vim.cmd('Mason')

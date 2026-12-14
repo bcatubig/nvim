@@ -20,9 +20,6 @@ case "$1" in
   *) echo "terraform $*" >> "$TF_CHECK_OPERATIONS" ;;
 esac
 ]=],
-  [bin .. '/trivy'] = [=[#!/bin/sh
-echo "trivy $*" >> "$TF_CHECK_OPERATIONS"
-]=],
   [bin .. '/tflint'] = [=[#!/bin/sh
 echo "$*" >> lint.args
 if [ -e slow ]; then
@@ -47,11 +44,7 @@ local function tools(dir)
 end
 
 local function finding(buf)
-  for _, item in ipairs(vim.diagnostic.get(buf)) do
-    if item.source == 'tflint' then
-      return item
-    end
-  end
+  return t.diagnostics(buf, { source = 'tflint' })[1]
 end
 
 local function wait_for_file(path)
@@ -157,7 +150,7 @@ t.check('The format key and save toggle use the module formatter for sources and
   api.nvim_exec2([[call feedkeys('\f', 'mx')]], { output = true })
   vim.cmd('silent write')
   t.eq('formatting off', 0, vim.fn.filereadable(log))
-  api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  t.keys('<leader>cf')
   t.eq('manual formatting', 'locals { example = 42 }', api.nvim_get_current_line())
   vim.cmd('silent write')
   api.nvim_exec2([[call feedkeys('\f', 'mx')]], { output = true })
@@ -165,7 +158,7 @@ t.check('The format key and save toggle use the module formatter for sources and
   vim.cmd('silent write')
   t.eq('test formatted', 'run "example" { command = plan }', api.nvim_get_current_line())
   t.open(fmt .. '/.terraform/modules/example/main.tf')
-  api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  t.keys('<leader>cf')
   vim.cmd('silent write')
   t.eq('downloaded module', 'locals { example=42 }', api.nvim_get_current_line())
   t.eq('formatter directories', { t.path(fmt), t.path(fmt) }, vim.fn.readfile(log))
@@ -188,7 +181,7 @@ t.check('Renaming across the downloaded module boundary updates formatting and l
   tools(rename)
   t.open(rename .. '/main.tf')
   vim.cmd.file(vim.fn.fnameescape(t.path(cache .. '/main.tf')))
-  api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mx', false)
+  t.keys('<leader>cf')
   vim.cmd('silent write')
   t.eq('renamed into cache', 'locals { example=42 }', api.nvim_get_current_line())
   t.open(cache .. '/cached.tf')

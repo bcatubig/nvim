@@ -53,7 +53,9 @@ image:
 
 -- Opens a file once everything in these files can be highlighted. A file
 -- with Jinja in it that is highlighted before both Jinja parsers are there
--- spoils the Jinja highlighting of every later one (see check/templates.lua).
+-- spoils the Jinja highlighting of every later one: Neovim reads the
+-- highlighting rules of a language once, and `jinja` lacks most of its rules
+-- until `jinja_inline` is built as well.
 local function open(path)
   t.parsers('yaml', 'bash', 'jinja', 'jinja_inline')
   return t.open(path)

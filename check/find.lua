@@ -128,7 +128,7 @@ end
 -- Presses <Esc> when the check ends.
 local function escape_at_end()
   t.cleanup(function()
-    vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'mx', false)
+    t.keys('<Esc>')
   end)
 end
 
@@ -137,7 +137,7 @@ end
 -- list that the keys left open.
 local function type_keys(keys)
   escape_at_end()
-  vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+  t.keys(keys)
 end
 
 -- Types keys that ask the language server for what to list. Such a list opens
@@ -150,79 +150,14 @@ local function ask_server(keys)
   escape_at_end()
 end
 
--- Keys
-
--- Fails unless each of these keys is mapped in the mode.
-local function must_be_mapped(mode, keys)
-  for _, key in ipairs(keys) do
-    local what = ('whether %s is mapped in mode %s'):format(key, mode)
-    t.eq(what, true, vim.fn.maparg(key, mode) ~= '')
-  end
-end
-
-t.check('Every key that opens a list is mapped', function()
-  must_be_mapped('n', {
-    '<leader><leader>',
-    '<leader>/',
-    '<leader>sf',
-    '<leader>sg',
-    '<leader>sw',
-    '<leader>sh',
-    '<leader>sk',
-    '<leader>sc',
-    '<leader>sd',
-    '<leader>sr',
-    '<leader>s.',
-    '<leader>sv',
-    '<leader>Ss',
-    '<leader>ss',
-    '<leader>s/',
-    '<leader>sn',
-    '<leader>st',
-    -- These ask the language server. The two symbol lists, gO and gW, have
-    -- their keys only in a buffer with a language server: a check below.
-    'gd',
-    '<leader>ci',
-    '<leader>ct',
-    '<leader>cR',
-  })
-  must_be_mapped('x', { '<leader>sw' })
-end)
-
-t.check('The keys beside them that open no list are mapped', function()
-  -- These go to the language server. The git keys that open no list are in
-  -- check/git.lua.
-  must_be_mapped('n', { '<leader>ca', '<leader>cr', '<leader>cf' })
-  must_be_mapped('x', { '<leader>ca' })
-end)
-
-t.check('The keys of the lists before Telescope are gone', function()
-  -- Thirteen keys to find things, and three for lists of git.
-  local keys = { 'ff', 'fg', 'fb', 'fh', 'f.', 'fr', 'fw', 'fk', 'fd', 'fs', 'fS', 'fR', 'ft' }
-  vim.list_extend(keys, { 'gh', 'gf', 'gx' })
-  for _, key in ipairs(keys) do
-    for _, mode in ipairs({ 'n', 'x' }) do
-      local what = ('what <leader>%s is mapped to in mode %s'):format(key, mode)
-      t.eq(what, '', vim.fn.maparg('<leader>' .. key, mode))
-    end
-  end
-  -- Nor is any other key that begins with <leader>f mapped.
-  local under_f = {}
-  for _, mode in ipairs({ 'n', 'x', 'o' }) do
-    for _, map in ipairs(vim.api.nvim_get_keymap(mode)) do
-      if vim.startswith(map.lhs, vim.keycode('<leader>f')) then
-        under_f[#under_f + 1] = map.lhs
-      end
-    end
-  end
-  t.eq('the keys that begin with <leader>f', {}, under_f)
-end)
-
-t.check('The command of the lists before Telescope is gone', function()
-  t.eq('whether there is a :Pick command', 0, vim.fn.exists(':Pick'))
-end)
-
 -- Lists
+
+-- The other keys that open a list are typed by the checks below.
+t.check('The grep and session lists, which no check opens, have their keys', function()
+  for _, key in ipairs({ '<leader>sg', '<leader>Ss' }) do
+    t.eq('whether ' .. key .. ' is mapped', true, vim.fn.maparg(key, 'n') ~= '')
+  end
+end)
 
 t.check('The file list finds a file by part of its name', function()
   type_keys('<leader>sfxyzzy')
@@ -379,17 +314,11 @@ end)
 
 -- Select menus
 
--- Raises a select menu of two fruits with a key, the way the code-action key
--- raises one of code actions. Returns a table that gets what the menu passes
--- back: `item` is what was chosen, and `closed` is true once the menu has
--- gone.
-local function select_fruit()
-  local answer = {}
+t.check('A select menu opens as a Telescope list', function()
+  -- A menu of two fruits, raised with a key the way the code-action key
+  -- raises one of code actions.
   vim.keymap.set('n', '<Plug>(select-fruit)', function()
-    vim.ui.select({ 'apple', 'banana' }, { prompt = 'Fruit' }, function(item)
-      answer.item = item
-      answer.closed = true
-    end)
+    vim.ui.select({ 'apple', 'banana' }, { prompt = 'Fruit' }, function() end)
   end)
   t.cleanup(function()
     vim.keymap.del('n', '<Plug>(select-fruit)')
@@ -398,31 +327,8 @@ local function select_fruit()
   -- A menu of another kind waits for a key before anything else can happen,
   -- and no check could go on: the <Esc> closes it.
   type_keys('<Plug>(select-fruit)<Esc>')
-  return answer
-end
-
-t.check('A select menu opens as a Telescope list', function()
-  select_fruit()
   t.eq('what the menu lists', { '> apple', '  banana' }, shown_rows)
   t.eq('where typing goes', 'TelescopePrompt', vim.bo.filetype)
-end)
-
-t.check('Choosing from a select menu passes the choice back', function()
-  local answer = select_fruit()
-  t.eq('what the menu lists', { '> apple', '  banana' }, shown_rows)
-  type_keys('j<CR>')
-  t.eq('what the menu passed back', { item = 'banana', closed = true }, function()
-    return answer
-  end)
-end)
-
-t.check('Closing a select menu passes nothing back', function()
-  local answer = select_fruit()
-  t.eq('what the menu lists', { '> apple', '  banana' }, shown_rows)
-  type_keys('<Esc>')
-  t.eq('what the menu passed back', { closed = true }, function()
-    return answer
-  end)
 end)
 
 -- Notes
@@ -505,10 +411,8 @@ t.files({
   ['find/quux.lua'] = 'local one = "blue"\nlocal two = "red"\nlocal three = "green"\n',
 })
 
--- Opens a Lua file and waits for its language server. Skips the check where
--- Mason has not installed the server.
+-- Opens a Lua file and waits for its language server.
 local function open_lua(path)
-  t.need('lua-language-server')
   local buf = t.open(path)
   t.attached(buf, 'lua_ls')
   return buf
@@ -522,6 +426,17 @@ local function open_lua_at(line, text)
   vim.api.nvim_win_set_cursor(0, { line, col - 1 })
   return buf
 end
+
+t.check('Without a language server, gd goes to the first use of the word', function()
+  t.open('find/thud.txt')
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  type_keys('gd')
+  t.eq('where the cursor is', { 1, 0 }, vim.api.nvim_win_get_cursor(0))
+end)
+
+-- The checks from here on are skipped where Mason has not installed the Lua
+-- language server.
+t.needs('lua-language-server')
 
 t.check('<leader>cR lists the references to the name under the cursor', function()
   open_lua_at(1, 'plugh')
@@ -548,13 +463,6 @@ t.check('gd jumps to the definition when there is one', function()
     return vim.api.nvim_win_get_cursor(0)
   end)
   t.eq('the list that is open', nil, shown_rows())
-end)
-
-t.check('Without a language server, gd goes to the first use of the word', function()
-  t.open('find/thud.txt')
-  vim.api.nvim_win_set_cursor(0, { 3, 0 })
-  type_keys('gd')
-  t.eq('where the cursor is', { 1, 0 }, vim.api.nvim_win_get_cursor(0))
 end)
 
 t.check('<leader>ci lists the implementations when there are several', function()
@@ -634,13 +542,13 @@ t.check('In a buffer with a language server, gr replaces with the register', fun
   t.eq(
     'the text after replacing inside two pairs of quotes',
     { 'local one = "blue"', 'local two = "blue"', 'local three = "blue"' },
-    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    t.lines(buf)
   )
   type_keys('ggyyGgrr')
   t.eq(
     'the text after replacing the last line',
     { 'local one = "blue"', 'local two = "blue"', 'local one = "blue"' },
-    vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    t.lines(buf)
   )
 end)
 

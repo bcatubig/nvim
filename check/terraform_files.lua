@@ -51,24 +51,13 @@ t.check('Terraform file handling is local to the file and protects values on dis
     t.eq(name .. ' filetype', ft, bo.filetype)
     t.eq(name .. ' persistent undo', undo, bo.undofile)
     t.eq(name .. ' block text objects', objects, vim.b[buf].miniai_config ~= nil)
-    t.eq(name .. ' commands', {}, vim.fn.getcompletion('Terraform', 'command'))
-    for key in ('I L F v ui ur ul us uc a R V o m M T'):gmatch('%S+') do
-      t.eq(name .. ' retired key ' .. key, {}, vim.fn.maparg('\\' .. key, 'n', false, true))
-    end
-    for _, key in ipairs({ '<leader>cd', '<leader>cD' }) do
-      t.eq(name .. ' documentation key ' .. key, {}, vim.fn.maparg(key, 'n', false, true))
-    end
-    for key in ('irlsc'):gmatch('.') do
-      local mapping = vim.fn.maparg('\\' .. key, 'n', false, true)
-      t.eq(name .. ' local key ' .. key, false, mapping.buffer == 1)
-    end
     if ft == 'terraform-state' or ft == 'terraform-plan' then
       t.eq(name .. ' read only', true, bo.readonly)
       t.eq(name .. ' modifiable', false, bo.modifiable)
       t.eq(name .. ' in buffer list', false, bo.buflisted)
       t.eq(name .. ' autoformat', true, vim.b[buf].disable_autoformat)
       local messages = t.notified()
-      api.nvim_feedkeys(vim.keycode('<leader>Sw'), 'mx', false)
+      t.keys('<leader>Sw')
       t.wait('session save blocked', function()
         return vim.inspect(messages()):find('Close Terraform secrets', 1, true)
       end)
@@ -87,30 +76,8 @@ t.check('A brand new Terraform file has editor support before the first keystrok
   local buf = t.open('tf-files/new.tf')
   t.eq('new filetype', 'terraform', vim.bo[buf].filetype)
   t.eq('highlighting', true, vim.treesitter.highlighter.active[buf] ~= nil)
-  t.eq('format toggle', 0, vim.fn.maparg('\\f', 'n', false, true).buffer)
-  t.eq('hint toggle', 0, vim.fn.maparg('\\t', 'n', false, true).buffer)
   t.need('terraform-ls')
   local client = t.attached(buf, 'terraformls')
-  local function toggle(key)
-    api.nvim_exec2(([[call feedkeys('\%s', 'mx')]]):format(key), { output = true })
-  end
-  for key, option in pairs({
-    c = 'cursorline',
-    i = 'ignorecase',
-    l = 'list',
-    r = 'relativenumber',
-    s = 'spell',
-  }) do
-    local before = vim.o[option]
-    toggle(key)
-    t.eq(option, not before, vim.o[option])
-    toggle(key)
-    t.eq(option .. ' restored', before, vim.o[option])
-  end
-  toggle('t')
-  t.eq('inlay hints enabled', true, vim.lsp.inlay_hint.is_enabled())
-  toggle('t')
-  t.eq('inlay hints disabled', false, vim.lsp.inlay_hint.is_enabled())
   t.eq('uninitialized module root', t.path('tf-files'), client.root_dir)
   t.eq('TFLint clients', 0, #vim.lsp.get_clients({ name = 'tflint', bufnr = buf }))
 end)

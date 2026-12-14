@@ -34,15 +34,11 @@ output "zone" {
 ]],
 })
 
-local function press(keys)
-  api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
-end
-
 t.check(']x and [x jump between the conflict markers of a Terraform file', function()
   t.open('tf-conflict/main.tf')
   api.nvim_win_set_cursor(0, { 1, 0 })
   for _, item in ipairs({ { ']x', 2 }, { ']x', 4 }, { ']X', 6 }, { '[x', 4 }, { '[X', 2 } }) do
-    press(item[1])
+    t.keys(item[1])
     t.eq('destination of ' .. item[1], item[2], vim.fn.line('.'))
   end
 end)
@@ -53,7 +49,7 @@ t.check('New Terraform and HCL files indent with two spaces before the first sav
     t.cleanup(function()
       vim.bo[buf].modified = false
     end)
-    press('irun "example" {<CR>command = plan<Esc>')
+    t.keys('irun "example" {<CR>command = plan<Esc>')
     t.eq('the line typed inside a block of ' .. name, '  command = plan', vim.fn.getline(2))
   end
 end)
@@ -62,13 +58,13 @@ t.check('Terraform objects use parsed blocks, ignoring braces in strings', funct
   t.parsers('terraform')
   t.open(main)
   t.cleanup(function()
-    press('<Esc>')
+    t.keys('<Esc>')
   end)
   local function selection(obj)
     api.nvim_win_set_cursor(0, { 5, 14 })
-    press('v' .. obj)
+    t.keys('v' .. obj)
     local lines = vim.fn.getregion(vim.fn.getpos('v'), vim.fn.getpos('.'), { type = vim.fn.mode() })
-    press('<Esc>')
+    t.keys('<Esc>')
     return vim.trim(table.concat(lines, '\n'))
   end
   t.eq('value', '"braces } {"', selection('iA'))
@@ -79,24 +75,24 @@ t.check('Terraform objects use parsed blocks, ignoring braces in strings', funct
   t.eq('inside top-level block', true, selection('iR'):match('^provider') ~= nil)
 end)
 
+t.needs('terraform-ls')
 t.check('K shows a Terraform variable and gd jumps to its declaration', function()
-  t.need('terraform-ls')
   local buf = t.open('tf-nav/main.tf')
   t.attached(buf, 'terraformls')
   api.nvim_win_set_cursor(0, { 5, 16 })
-  press('K')
+  t.keys('K')
   t.wait('variable hover', function()
     for _, win in ipairs(api.nvim_list_wins()) do
       local other = api.nvim_win_get_buf(win)
       if other ~= buf then
-        local text = table.concat(api.nvim_buf_get_lines(other, 0, -1, false), '\n')
+        local text = table.concat(t.lines(other), '\n')
         if text:find('var.region_code', 1, true) then
           return true
         end
       end
     end
   end)
-  press('gd')
+  t.keys('gd')
   t.eq('definition', 'variable "region_code" {', function()
     return api.nvim_get_current_line()
   end)

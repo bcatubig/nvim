@@ -92,27 +92,22 @@ local function lists(title)
   end)
 end
 
--- What the statusline of the current window shows.
-local function statusline()
-  return vim.api.nvim_eval_statusline(vim.wo.statusline, {}).str
-end
-
 t.check('A task of a language server is listed, and the statusline only names it', function()
   t.open('progress/busy.txt')
   local report = start_server('busy-server')
   t.eq('whether the statusline names the server', true, function()
-    return statusline():find('busy-server', 1, true) ~= nil
+    return t.statusline():find('busy-server', 1, true) ~= nil
   end)
-  local idle = statusline()
+  local idle = t.statusline()
 
   report('begin', 'Reading the workspace')
   t.eq('whether the task is listed', true, function()
     return lists('Reading the workspace')
   end)
-  t.eq('the statusline while the server is busy', idle, statusline())
+  t.eq('the statusline while the server is busy', idle, t.statusline())
 
   report('end', 'Reading the workspace')
-  t.eq('the statusline once the server has finished', idle, statusline())
+  t.eq('the statusline once the server has finished', idle, t.statusline())
 end)
 
 t.check('A task that begins while you type is not listed', function()

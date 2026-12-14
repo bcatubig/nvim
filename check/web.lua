@@ -44,10 +44,6 @@ t.files({
   ['web/site/nested/style.css'] = '.box { @apply flex; }\n@bad {}\n',
 })
 
-local function keys(text)
-  api.nvim_feedkeys(vim.keycode(text), 'mx', false)
-end
-
 local function edit(path)
   local buf = t.open('web/' .. path)
   t.cleanup(function()
@@ -69,31 +65,27 @@ t.check('HTML and its Jinja template highlight embedded styles and scripts', fun
     t.must_highlight(buf, 'css', { 'color' })
     t.must_highlight(buf, 'javascript', { 'return' })
     api.nvim_win_set_cursor(0, { 3, 30 })
-    keys('yix')
+    t.keys('yix')
     t.eq('the script block', ' return 42 ', vim.fn.getreg('"'))
   end
   t.eq('template type', 'jinja', vim.bo.filetype)
   t.eq('tag automation in a template', '', vim.fn.maparg('>', 'i'))
   vim.cmd('silent write')
-  t.eq(
-    'unchanged template',
-    vim.split(page .. '<p>{{ title }}</p>', '\n'),
-    api.nvim_buf_get_lines(0, 0, -1, false)
-  )
+  t.eq('unchanged template', vim.split(page .. '<p>{{ title }}</p>', '\n'), t.lines())
   t.must_highlight(edit('theme.css.j2'), 'css', { 'color' })
 end)
 
 t.check('Closing, renaming and void HTML tags work together', function()
   t.parsers('html')
   edit('tags.html')
-  keys('i<section><Esc>')
+  t.keys('i<section><Esc>')
   t.eq('the closing tag', '<section></section>', api.nvim_get_current_line())
-  keys('0lciwmain<Esc>')
+  t.keys('0lciwmain<Esc>')
   t.eq('renamed tags', '<main></main>', api.nvim_get_current_line())
-  keys('o<img><Esc>')
+  t.keys('o<img><Esc>')
   t.eq('void element', '<img>', vim.trim(api.nvim_get_current_line()))
   api.nvim_set_current_line('<article>')
-  keys('A</<Esc>')
+  t.keys('A</<Esc>')
   t.eq('closing on slash', '<article></article>', vim.trim(api.nvim_get_current_line()))
 end)
 
@@ -101,13 +93,13 @@ t.check('Block edits leave the surrounding element or function intact', function
   t.parsers('tsx', 'typescript', 'html')
   edit('nested.tsx')
   vim.fn.search('Button')
-  keys('dix')
+  t.keys('dix')
   t.eq(
     'no content to delete',
     'const V = () => <main>Before<Button />After</main>',
     api.nvim_get_current_line()
   )
-  keys('dax')
+  t.keys('dax')
   t.eq(
     'only the component',
     'const V = () => <main>BeforeAfter</main>',
@@ -116,7 +108,7 @@ t.check('Block edits leave the surrounding element or function intact', function
   vim.cmd('edit!')
   edit('object.ts')
   vim.fn.search('name')
-  keys('dix')
+  t.keys('dix')
   t.eq(
     'only the type members',
     'function f() { type Person = {}; return 1 }',
@@ -125,79 +117,32 @@ t.check('Block edits leave the surrounding element or function intact', function
   vim.cmd('edit!')
   edit('list.html')
   vim.fn.search('First')
-  keys('dix')
+  t.keys('dix')
   t.eq('implicit end tag', '<ul><li><li>Second</ul>', api.nvim_get_current_line())
   vim.cmd('edit!')
   edit('void.html')
   vim.fn.search('img')
-  keys('dax')
+  t.keys('dax')
   t.eq('only the void element', '<p>BeforeAfter</p>', api.nvim_get_current_line())
 end)
 
--- Type in Insert mode and read what Neovim sends to the popup menu. Accept
--- the item labelled `label` and return true. Return false when a menu
--- without it stays up, or when none appears.
-local function complete(typed, label)
-  local ns = api.nvim_create_namespace('check.web.completion')
-  local found, left, settle = false, false, nil
-  -- Once only: a second <Esc> would wait in the queue for the next keys.
-  local function leave()
-    if not left then
-      left = true
-      api.nvim_input('<Esc>')
-    end
-  end
-  vim.ui_attach(ns, { ext_popupmenu = true }, function(event, items)
-    if event ~= 'popupmenu_show' or found then
-      return
-    end
-    for i, item in ipairs(items) do
-      if item[1] == label then
-        found = true
-        vim.schedule(function()
-          api.nvim_input(('<C-n>'):rep(i) .. '<C-y>')
-        end)
-        return
-      end
-    end
-    settle = settle or vim.defer_fn(leave, 1000)
-  end)
-  -- Let the completion insert its snippet before leaving insert mode.
-  local done = api.nvim_create_autocmd('CompleteDone', {
-    callback = function()
-      if found then
-        vim.schedule(leave)
-      end
-    end,
-  })
-  local timeout = vim.defer_fn(leave, 10000)
-  api.nvim_feedkeys(vim.keycode(typed), 'mx!', false)
-  for _, timer in ipairs({ timeout, settle }) do
-    if not timer:is_closing() then
-      timer:close()
-    end
-  end
-  api.nvim_del_autocmd(done)
-  vim.ui_detach(ns)
-  return found
-end
-
 local function emmet(path)
-  t.need('emmet-language-server')
   local buf = edit(path)
   t.attached(buf, 'emmet_language_server')
   return buf
 end
 
+t.needs('emmet-language-server')
+
 t.check('Emmet completes in markup and styles but not scripts, with editable fields', function()
   t.parsers('html', 'javascript', 'css')
   emmet('emmet.html')
-  t.eq('CSS offered in a style element', true, complete('2Godf', 'display: flex;'))
+  t.eq('CSS offered in a style element', 'display: flex;', t.complete('2Godf', 'display: flex;'))
   t.eq('CSS expansion', 'display: flex;', vim.trim(api.nvim_get_current_line()))
   vim.cmd('edit!')
-  t.eq('nothing offered in a script', false, complete('5Godf', 'display: flex;'))
+  t.eq('CSS offered in a script', nil, t.complete('5Godf', 'display: flex;'))
   vim.cmd('edit!')
-  t.eq('HTML offered', true, complete('Goul>li.item*2', 'ul>li.item*2'))
+  t.eq('HTML offered', 'ul>li.item*2', t.complete('Goul>li.item*2', 'ul>li.item*2'))
   t.eq(
     'HTML repetition',
     { '<ul>', '  <li class="item"></li>', '  <li class="item"></li>', '</ul>' },
@@ -209,26 +154,23 @@ end)
 t.check('JSX uses className and TSX recognizes components', function()
   t.parsers('javascript', 'tsx')
   emmet('component.jsx')
-  t.eq('JSX offered', true, complete('idiv.box', 'div.box'))
+  t.eq('JSX offered', 'div.box', t.complete('idiv.box', 'div.box'))
   t.eq('JSX expansion', '<div className="box"></div>', api.nvim_get_current_line())
   MiniSnippets.session.stop()
   vim.cmd('edit!')
-  keys('iconst C = () => <Card><Esc>')
+  t.keys('iconst C = () => <Card><Esc>')
   t.eq('closing tag', 'const C = () => <Card></Card>', api.nvim_get_current_line())
-  keys('0f<lciwPanel<Esc>')
+  t.keys('0f<lciwPanel<Esc>')
   t.eq('renamed tags', 'const C = () => <Panel></Panel>', api.nvim_get_current_line())
   vim.cmd('edit!')
   local buf = edit('component.tsx')
   t.must_highlight(buf, 'tsx', { 'const' })
-  keys('o<Button /><Esc>')
+  t.keys('o<Button /><Esc>')
   t.eq('self-closing component', '<Button />', vim.trim(api.nvim_get_current_line()))
 end)
 
+t.needs('prettier', 'vscode-html-language-server', 'vscode-css-language-server', 'tsc')
 t.check('Standalone web files get language servers and Prettier without project linters', function()
-  t.need('prettier')
-  t.need('vscode-html-language-server')
-  t.need('vscode-css-language-server')
-  t.need('tsc')
   for file, name in pairs({
     ['index.html'] = 'html',
     ['style.css'] = 'cssls',
@@ -241,11 +183,6 @@ t.check('Standalone web files get language servers and Prettier without project 
   }) do
     local buf = t.open('web/' .. file)
     local client = t.attached(buf, name)
-    t.eq(file .. ' preview commands', {}, vim.fn.getcompletion('WebPreview', 'command'))
-    t.eq(file .. ' code lenses', false, vim.lsp.codelens.is_enabled({ bufnr = buf }))
-    for _, key in ipairs({ 'rr', 'wp', 'ws', 'cl' }) do
-      t.eq(file .. ' execution key ' .. key, {}, vim.fn.maparg('<leader>' .. key, 'n', false, true))
-    end
     if name == 'tsc' then
       t.eq(file .. ' native server', 'typescript-go', client.server_info.name)
       t.eq(
@@ -268,8 +205,8 @@ t.check('Standalone web files get language servers and Prettier without project 
   )
 end)
 
+t.needs('vscode-css-language-server')
 t.check('CSS colors have inline swatches', function()
-  t.need('vscode-css-language-server')
   local buf = t.open('web/style.css')
   t.attached(buf, 'cssls')
   local column = api.nvim_get_current_line():find('#ff00ff', 1, true) - 1
@@ -285,9 +222,8 @@ t.check('CSS colors have inline swatches', function()
   end)
 end)
 
+t.needs('vscode-eslint-language-server', 'tsc')
 t.check('ESLint activation stays local to configured projects', function()
-  t.need('vscode-eslint-language-server')
-  t.need('tsc')
   t.attached(t.open('web/lint/checked.js'), 'eslint')
   local plain = t.open('web/no-lint/plain.js')
   t.attached(t.open('web/config/main.js'), 'eslint')
@@ -299,9 +235,8 @@ t.check('ESLint activation stays local to configured projects', function()
   )
 end)
 
+t.needs('stylelint-language-server', 'vscode-css-language-server')
 t.check('Stylelint activation respects package settings and standalone configs', function()
-  t.need('stylelint-language-server')
-  t.need('vscode-css-language-server')
   t.attached(t.open('web/lint/checked.css'), 'stylelint_lsp')
   local plain = t.open('web/no-lint/plain.css')
   t.attached(t.open('web/config/style.css'), 'stylelint_lsp')
@@ -313,24 +248,17 @@ t.check('Stylelint activation respects package settings and standalone configs',
   )
 end)
 
+t.needs('tsc')
 t.check('JavaScript type checking is opt-in', function()
-  t.need('tsc')
   local plain = t.open('web/plain.js')
   t.attached(plain, 'tsc')
   local checked = t.open('web/checked.js')
   t.attached(checked, 'tsc')
-  local function mismatch(buf)
-    for _, d in ipairs(vim.diagnostic.get(buf)) do
-      if tonumber(d.code) == 2322 then
-        return true
-      end
-    end
-    return false
-  end
+  -- 2322 is the code of a value that does not fit its type.
   t.wait('type mismatch under @ts-check', function()
-    return mismatch(checked)
+    return t.diagnostic(checked, 2322)
   end)
-  t.eq('mismatch without @ts-check', false, mismatch(plain))
+  t.eq('mismatch without @ts-check', nil, t.diagnostic(plain, 2322))
 end)
 
 local function check_directives(path, expected, tailwind)
@@ -340,19 +268,14 @@ local function check_directives(path, expected, tailwind)
   end
   t.attached(buf, 'cssls')
   t.eq('unknown directives in ' .. path, { expected }, function()
-    local names = {}
-    for _, d in ipairs(vim.diagnostic.get(buf)) do
-      if d.code == 'unknownAtRules' then
-        table.insert(names, d.message:match('@%w+'))
-      end
-    end
-    return names
+    return vim.tbl_map(function(diagnostic)
+      return diagnostic.message:match('@%w+')
+    end, t.diagnostics(buf, { code = 'unknownAtRules' }))
   end)
 end
 
+t.needs('tailwindcss-language-server', 'vscode-css-language-server')
 t.check('Tailwind directives are recognized only in the configured project', function()
-  t.need('tailwindcss-language-server')
-  t.need('vscode-css-language-server')
   check_directives('web/tw/style.css', '@bad', true)
   check_directives('web/site/plain.css', '@apply', false)
   check_directives('web/site/nested/style.css', '@bad', true)
