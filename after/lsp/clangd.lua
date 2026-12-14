@@ -1,9 +1,10 @@
+-- Naming any check replaces clangd's own short list, so the one from that
+-- list that matters in C, the sizeof check, is named here as well.
 local checks = {
   'bugprone-macro-parentheses',
   'bugprone-sizeof-expression',
   'bugprone-suspicious-memset-usage',
   'cert-msc30-c',
-  'portability-simd-intrinsics',
   'readability-redundant-control-flow',
 }
 
@@ -97,8 +98,6 @@ local function environment(root)
   return mac and { HOME = home } or { XDG_CONFIG_HOME = home }
 end
 
-local command = { 'clangd', '--clang-tidy' }
-
 ---@type vim.lsp.Config
 return {
   filetypes = { 'c', 'cpp' },
@@ -109,7 +108,7 @@ return {
     on_dir(workspace(buf))
   end,
   cmd = function(dispatchers, config)
-    return vim.lsp.rpc.start(command, dispatchers, {
+    return vim.lsp.rpc.start({ 'clangd' }, dispatchers, {
       cwd = config.root_dir,
       env = environment(config.root_dir),
     })

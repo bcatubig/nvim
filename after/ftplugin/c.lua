@@ -9,7 +9,6 @@ o.shiftwidth = 4
 o.softtabstop = 4
 o.tabstop = 4
 o.indentexpr = ''
-o.cindent = true
 o.cinoptions = ':0' -- Align case labels with the switch.
 
-vim.b.undo_ftplugin = vim.b.undo_ftplugin .. ' | setlocal et< sw< sts< ts< inde< cin< cino<'
+vim.b.undo_ftplugin = vim.b.undo_ftplugin .. ' | setlocal et< sw< sts< ts< inde< cino<'

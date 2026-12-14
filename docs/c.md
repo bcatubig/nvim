@@ -145,7 +145,6 @@ for fast checks. The installed version determines which checks run.
 | `bugprone-sizeof-expression` | Suspicious sizes in allocations and other expressions |
 | `bugprone-suspicious-memset-usage` | Mistaken byte values or lengths |
 | `cert-msc30-c` | Reliance on the weak randomness of `rand()` |
-| `portability-simd-intrinsics` | Architecture-specific SIMD calls with portable alternatives |
 | `readability-redundant-control-flow` | Unneeded jumps or returns |
 
 A project `.clang-tidy` or `ClangTidy` section in an ancestor `.clangd` or
