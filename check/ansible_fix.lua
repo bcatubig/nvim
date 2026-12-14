@@ -156,6 +156,11 @@ t.files({
   -- A playbook in no project: nothing above it says where one begins. It is
   -- Ansible by the name of its folder.
   ['../fix-loose/playbooks/site.yml'] = short,
+  -- A project whose virtual environment holds a linter and no Ansible, so
+  -- that it does not count as the project's. Its linter fixes nothing.
+  ['../fix-other/ansible.cfg'] = '[defaults]\n',
+  ['../fix-other/site.yml'] = short,
+  ['../fix-other/.venv/bin/ansible-lint'] = '#!/bin/sh\nexit 1\n',
 })
 
 -- The path of a playbook of the project `fix`, as `t.open` takes it.
@@ -412,6 +417,15 @@ t.check('A file in no project is fixed with ansible-lint run in its own folder',
   -- be, which may be a project with a lint configuration of its own.
   local runs = fix_runs()
   t.eq('the folder the linter was run in', t.path('../fix-loose/playbooks'), runs[#runs].cwd)
+end)
+
+t.check('The format key runs the linter that the language server has run', function()
+  -- The server takes no linter from an environment without Ansible: it has
+  -- the one on PATH run, which for this check is the stand-in.
+  local path = t.path('../fix/.venv/bin') .. ':' .. t.path_without('ansible-language-server')
+  local buf = t.open_with_path(path, '../fix-other/site.yml')
+  t.keys('<leader>cf')
+  must_show(buf, fixed)
 end)
 
 t.check('The format key does not hold up the editor while ansible-lint runs', function()

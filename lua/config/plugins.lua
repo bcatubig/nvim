@@ -290,11 +290,13 @@ do
       -- linter work on a copy of the buffer beside the file and takes the
       -- exit statuses it ends with after a fix; this changes the rest.
       ['ansible-lint'] = {
-        -- The project's own linter where a virtual environment above the
-        -- file has one. vim.fs.root gives the folder the linter is in.
+        -- The linter that the language server has run: the one of the
+        -- project's virtual environment where that has one, otherwise the
+        -- one on PATH (after/lsp/ansiblels.lua).
         command = function(_, ctx)
-          local bin = vim.fs.root(ctx.dirname, '.venv/bin/ansible-lint')
-          return bin and vim.fs.joinpath(bin, 'ansible-lint') or 'ansible-lint'
+          local ansible = require('config.ansible')
+          local bin = ansible.venv_bin(vim.fs.root(ctx.buf, ansible.root_markers))
+          return ansible.program_path(bin, 'ansible-lint') or 'ansible-lint'
         end,
         -- The linter never fetches collections or schemas from the network.
         args = { '--fix', '--offline', '$FILENAME' },
