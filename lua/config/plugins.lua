@@ -500,6 +500,7 @@ do
   vim.pack.add({
     gh('folke/todo-comments.nvim'),
     gh('j-hui/fidget.nvim'),
+    gh('lukas-reineke/indent-blankline.nvim'),
   })
 
   local icons = require('mini.icons')
@@ -538,13 +539,9 @@ do
   -- lines a range covers.
   require('mini.cmdline').setup({})
 
-  local indentscope = require('mini.indentscope')
-  indentscope.setup({
-    symbol = '│',
-    draw = { delay = 0, animation = indentscope.gen_animation.none() },
-    -- On a line that opens a block (a function header), show the block's scope.
-    options = { try_as_border = true },
-  })
+  -- A thin line down each level of indent. The line of the block that the
+  -- cursor is in stands out.
+  require('ibl').setup({})
 
   local hipatterns = require('mini.hipatterns')
   hipatterns.setup({
@@ -659,6 +656,7 @@ do
     },
     extensions = {
       'oil',
+      'nvim-tree',
       'quickfix',
       -- The start screen and the prompt of a Telescope list show the mode only.
       {
@@ -772,7 +770,17 @@ do
 
   -- A menu that asks to choose one thing, such as the code actions, opens as a
   -- small Telescope dropdown.
+  --
+  -- The file list and the greps take in hidden files, such as those of
+  -- `.github`. What git keeps for itself in `.git` is left out of every list,
+  -- and so is what `.gitignore` names, as before.
   require('telescope').setup({
+    defaults = { file_ignore_patterns = { '^%.git/', '/%.git/' } },
+    pickers = {
+      find_files = { hidden = true },
+      live_grep = { hidden = true },
+      grep_string = { hidden = true },
+    },
     extensions = { ['ui-select'] = { require('telescope.themes').get_dropdown() } },
   })
   require('telescope').load_extension('ui-select')
@@ -852,6 +860,23 @@ do
     },
   })
   map('n', '-', oil.open_float, { desc = 'Open file explorer' })
+
+  -- A tree of the project in a window at the left, for an overview that stays
+  -- open beside the files. Hidden files are listed and what `.gitignore`
+  -- names is not, as in the Telescope file list.
+  vim.pack.add({ gh('nvim-tree/nvim-tree.lua') })
+  require('nvim-tree').setup({
+    -- A directory that is opened as a buffer stays with oil.
+    hijack_netrw = false,
+    hijack_directories = { enable = false },
+    -- The tree is of the working directory, which follows the git repository
+    -- of the current file (see above), and it has that file selected.
+    sync_root_with_cwd = true,
+    update_focused_file = { enable = true },
+    -- What git keeps for itself is left out.
+    filters = { custom = { '^\\.git$' } },
+  })
+  map('n', '<leader>e', '<Cmd>NvimTreeToggle<CR>', { desc = 'Toggle file tree' })
 end
 
 -- ============================================================

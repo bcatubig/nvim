@@ -11,6 +11,10 @@ t.files({
   -- A note in a comment, and the same word where it is not a note.
   ['find/notes.lua'] = "-- TODO: feed the plugh\nlocal label = 'TODO: not a note'\n\nreturn label\n",
   ['find/color.txt'] = 'The color #ff0000 is red.\n',
+  -- A hidden file, and a file that git keeps for itself, with the same rare
+  -- letters in their names and the same rare word in their text.
+  ['find/repo/.github/workflows/zyzzyva.yml'] = 'name: gnusto\n',
+  ['find/repo/.git/zyzzyva'] = 'gnusto\n',
 })
 
 -- Reading the Telescope list that is open
@@ -153,15 +157,24 @@ end
 -- Lists
 
 -- The other keys that open a list are typed by the checks below.
-t.check('The grep and session lists, which no check opens, have their keys', function()
-  for _, key in ipairs({ '<leader>sg', '<leader>Ss' }) do
-    t.eq('whether ' .. key .. ' is mapped', true, vim.fn.maparg(key, 'n') ~= '')
-  end
+t.check('The session list, which no check opens, has its key', function()
+  t.eq('whether <leader>Ss is mapped', true, vim.fn.maparg('<leader>Ss', 'n') ~= '')
 end)
 
 t.check('The file list finds a file by part of its name', function()
   type_keys('<leader>sfxyzzy')
   t.eq('the files that are left', { 'find/xyzzy.txt' }, settled_paths)
+end)
+
+t.check('The file list has hidden files, but not those that git keeps for itself', function()
+  type_keys('<leader>sfzyzzyva')
+  t.eq('the files that are left', { 'find/repo/.github/workflows/zyzzyva.yml' }, settled_paths)
+end)
+
+t.check('<leader>sg greps hidden files, but not those that git keeps for itself', function()
+  t.need('rg')
+  type_keys('<leader>sggnusto')
+  t.eq('the files with "gnusto"', { 'find/repo/.github/workflows/zyzzyva.yml' }, settled_grep_files)
 end)
 
 t.check('<leader><leader> lists the open buffers, the current one included', function()

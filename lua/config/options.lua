@@ -21,6 +21,11 @@ o.signcolumn = 'yes:2'
 o.winborder = 'rounded'
 o.pumborder = 'rounded'
 o.pumheight = 12
+-- The menu is no wider than this, so the documentation of the chosen entry has
+-- room beside it. A language server that lists a long type for every entry (ty
+-- does) otherwise stretches the menu to the edge of the screen, which leaves
+-- the documentation a sliver. A longer row is cut short and ends in `>`.
+o.pummaxwidth = 50
 -- The completion menu lists what starts with the typed text and keeps the
 -- order mini.completion gives it, snippets last. With `fuzzy` here, Neovim
 -- sorts the menu again by its own score, which puts short snippet names first.
