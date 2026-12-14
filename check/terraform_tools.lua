@@ -93,6 +93,34 @@ for _, case in ipairs({
   end)
 end
 
+-- A project can link a settings file in from elsewhere, for several
+-- repositories to share.
+local linked = '../tf-linked'
+local shared = '../tf-linked-shared/tflint.hcl'
+t.files({
+  [shared] = '',
+  [linked .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [linked .. '/modules/vpc/main.tf'] = 'locals {}\n',
+  [linked .. '/modules/vpc/variables.tf'] = '# Inputs\nvariable "count" {}\n',
+})
+
+t.check('TFLint takes a settings file that is a link at the Git root', function()
+  local dir, link = linked .. '/modules/vpc', t.path(linked .. '/.tflint.hcl')
+  assert(vim.uv.fs_symlink(t.path(shared), link))
+  tools(dir)
+  local other = t.open(dir .. '/variables.tf')
+  t.open(dir .. '/main.tf')
+  vim.cmd('silent write')
+  t.wait('lint warning in variables.tf', function()
+    return finding(other)
+  end)
+  t.eq(
+    'lint arguments',
+    { '--format=json --config=' .. link },
+    vim.fn.readfile(t.path(dir .. '/lint.args'))
+  )
+end)
+
 local race = root .. '/race'
 t.files({
   [race .. '/example/main.tf'] = 'locals {}\n',
