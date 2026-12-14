@@ -1,0 +1,7 @@
+{
+  "Run step": {
+    "prefix": "step",
+    "body": ["- name: ${1:Name}", "  run: ${2:command}"],
+    "description": "Step that runs a script"
+  }
+}

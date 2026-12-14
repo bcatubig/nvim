@@ -358,6 +358,18 @@ t.check('YAML snippets for Kubernetes and Compose stay out of workflows and acti
   end
 end)
 
+t.check('A step is a job step in a workflow and a composite step in an action', function()
+  t.eq('in a workflow', 'Step that runs a script', available(workflow).step.desc)
+  t.eq('in an action', 'Composite step that runs a script', available(action).step.desc)
+  t.open('snippets/actions/.github/workflows/step.yml')
+  t.eq('the job step', { '- name: Name', '  run: command' }, expand('step'))
+  t.open('snippets/actions/.github/actions/step/action.yml')
+  t.eq('the composite step', { '- name: Name', '  shell: bash', '  run: command' }, expand('step'))
+  for _, path in ipairs({ 'snippets/config.yaml', 'ansible/playbooks/site.yml' }) do
+    t.eq('a step in ' .. path, nil, available(path).step)
+  end
+end)
+
 t.needs('lua-language-server')
 
 t.check('The completion menu lists snippets below everything else that matches', function()

@@ -1,0 +1,7 @@
+{
+  "Composite run step": {
+    "prefix": "step",
+    "body": ["- name: ${1:Name}", "  shell: ${2:bash}", "  run: ${3:command}"],
+    "description": "Composite step that runs a script"
+  }
+}
