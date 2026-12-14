@@ -141,6 +141,7 @@ end
 do
   vim.pack.add({
     gh('neovim/nvim-lspconfig'),
+    gh('b0o/SchemaStore.nvim'),
     gh('mason-org/mason.nvim'),
     gh('mason-org/mason-lspconfig.nvim'),
     gh('WhoIsSethDaniel/mason-tool-installer.nvim'),
@@ -171,10 +172,10 @@ do
   -- Nothing is updated until `:MasonToolsUpdate` is run.
   --
   -- The system still has to provide:
-  -- - Node 24 or newer, with npm, for Ansible, web development and Prettier;
+  -- - Node 24 or newer, with npm, for Ansible, YAML, web development and Prettier;
   -- - Go, to build gopls;
   -- - a C compiler, to build the treesitter parsers;
-  -- - `python3`, with its virtual environment module, for ty;
+  -- - `python3`, with its virtual environment module, for ty and yamllint;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
   --   tools on this list and the parsers.
   require('mason-tool-installer').setup({
@@ -188,6 +189,7 @@ do
       'clangd',
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
+      { 'yamlls', condition = when_on_path('npm') },
       { 'html', condition = when_on_path('npm') },
       { 'cssls', condition = when_on_path('npm') },
       -- Offers Emmet expansions in the completion menu, as VS Code does.
@@ -199,6 +201,7 @@ do
       -- the executable used by nvim-lspconfig.
       { 'stylelint-language-server', condition = when_on_path('npm') },
       { 'ty', condition = when_on_path('python3') },
+      { 'yamllint', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.
@@ -231,7 +234,7 @@ do
       c = { 'clang-format', lsp_format = 'never' },
       cpp = { 'clang-format', lsp_format = 'never' },
       -- Ansible files too: their filetype is `yaml.ansible`.
-      yaml = { 'prettier' },
+      yaml = { 'prettier', lsp_format = 'never' },
       markdown = { 'prettier' },
       json = { 'prettier' },
       jsonc = { 'prettier' },

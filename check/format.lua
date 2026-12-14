@@ -180,6 +180,33 @@ t.check('A project with a prettier of its own in node_modules gets that one', fu
   t.eq("whether the project's own prettier was started", true, vim.uv.fs_stat(started) ~= nil)
 end)
 
+t.files({
+  ['format/missing.yaml'] = text(untidy_yaml),
+  ['format/failing/node_modules/.bin/prettier'] = '#!/bin/sh\n: > "$0.started"\nexit 1\n',
+  ['format/failing/check.yml'] = text(untidy_yaml),
+})
+
+t.check('Missing Prettier leaves YAML alone even with yamlls attached', function()
+  t.need('yaml-language-server')
+  local buf = t.open('format/missing.yaml')
+  t.attached(buf, 'yamlls')
+  t.set(vim.env, 'PATH', t.path_without('prettier'))
+  local _, use_lsp = require('conform').list_formatters_to_run(buf)
+  t.eq('language server formatting', false, use_lsp)
+  t.save_gives(untidy_yaml)
+end)
+
+t.check('A failed project Prettier still allows a YAML write', function()
+  t.open('format/failing/check.yml')
+  vim.api.nvim_set_current_line('name:   changed')
+  t.save_gives({ 'name:   changed', 'items:', '    - one', '    -   two' })
+  t.eq(
+    'Prettier tried',
+    1,
+    vim.fn.filereadable(t.path('format/failing/node_modules/.bin/prettier.started'))
+  )
+end)
+
 -- Where a program is missing. No other check saves a JSON file without
 -- prettier: conform says that a filetype has no formatter once.
 t.files({ ['format/missing.json'] = '{"name":"check"}\n' })
