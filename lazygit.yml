@@ -1,5 +1,5 @@
 # Used on top of your own lazygit config when lazygit is opened from Neovim
-# with <leader>gg (see lua/config/git.lua). Lazygit started from a shell does
+# (see lua/config/git.lua and docs/git.md). Lazygit started from a shell does
 # not read this file.
 #
 # Editing a file from lazygit opens it in the Neovim that lazygit runs in.
