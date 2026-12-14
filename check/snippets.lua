@@ -39,18 +39,10 @@ t.check('YAML snippets for Kubernetes and Compose stay out of Ansible', function
   t.eq('global date in Ansible', 'date', ansible.date.prefix)
 end)
 
-t.check('Terraform example names are fields and HCL expressions stay literal', function()
+t.check('Terraform files offer the local snippets without the collection Terraform set', function()
   local items = available('snippets/main.tf')
-  for _, item in pairs(items) do
-    MiniSnippets.parse(item.body)
-  end
-  t.eq('variable name', 'variable "${1:myVariable}" { }', items['tf-variable'].body)
-  local command = items['tf-local_exec_provisioner'].body
-  t.eq(
-    'escaped interpolation',
-    true,
-    command:find([[\${aws_instance.web.private_ip}]], 1, true) ~= nil
-  )
+  t.eq('local date', "Today's date as YYYY-MM-DD", items.date.desc)
+  t.eq('collection variable snippet', nil, items['tf-variable'])
 end)
 
 local function keys(text)

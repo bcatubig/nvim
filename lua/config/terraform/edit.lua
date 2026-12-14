@@ -53,45 +53,6 @@ local function object(tag, top)
   end
 end
 
-local function jump(forward, top)
-  local parser = vim.treesitter.get_parser(0, nil, { error = false })
-  if not parser then
-    return
-  end
-  local blocks = {}
-  local function collect(node)
-    if node:type() == 'block' then
-      local row, col = node:start()
-      blocks[#blocks + 1] = { row + 1, col }
-      if top then
-        return
-      end
-    end
-    for child in node:iter_children() do
-      if child:type() == 'block' or child:type() == 'body' then
-        collect(child)
-      end
-    end
-  end
-  collect(parser:parse()[1]:root())
-  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-  local count = vim.v.count1
-  for i = 1, #blocks do
-    local pos = blocks[forward and i or #blocks - i + 1]
-    if
-      (pos[1] ~= row or pos[2] ~= col)
-      and forward == (pos[1] > row or pos[1] == row and pos[2] > col)
-    then
-      count = count - 1
-      if count == 0 then
-        vim.cmd("normal! m'")
-        vim.api.nvim_win_set_cursor(0, pos)
-        return
-      end
-    end
-  end
-end
-
 function M.setup(buf)
   vim.b[buf].miniai_config = {
     custom_textobjects = {
@@ -100,15 +61,5 @@ function M.setup(buf)
       A = object('attribute'),
     },
   }
-  for _, prefix in ipairs({ '[', ']' }) do
-    for _, suffix in ipairs({ 'x', 'X' }) do
-      local desc = (prefix == ']' and 'Next' or 'Previous')
-        .. (suffix == 'X' and ' top-level' or '')
-        .. ' Terraform block'
-      vim.keymap.set({ 'n', 'x', 'o' }, prefix .. suffix, function()
-        jump(prefix == ']', suffix == 'X')
-      end, { buffer = buf, desc = desc })
-    end
-  end
 end
 return M

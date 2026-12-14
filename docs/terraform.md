@@ -16,8 +16,7 @@ across files. A clean run clears the module's findings.
 
 Nested examples have their own working directories. TFLint uses the nearest
 `.tflint.hcl` from the module up to the Git root. Saving works the same before
-and after initialization. Run initialization, validation, scans, lint plugin
-installation and fixes separately in your terminal.
+and after initialization.
 
 Press `Space c f` to format the current buffer without saving. Use `\f` to toggle
 formatting on save. Linting stays on. Conform runs `terraform fmt` in the module
@@ -29,25 +28,16 @@ If a syntax error prevents provider completions from loading in a module with
 a lock file, correct it and save. Neovim retries `terraform providers` on save
 until it succeeds, then asks the language server to refresh the schemas.
 
-The usual `\c`, `\i`, `\l`, `\r` and `\s` keys toggle the cursor line, ignore case,
-list characters, relative numbers and spelling. Use `\t` to toggle inlay hints.
-
 ## Navigation and editing
 
 | Keys | Action |
 | --- | --- |
-| `Space s f`, `Space s g` | Find files by path or grep the project with Telescope |
-| `gO`, `gW` | List symbols in the current file or search workspace symbols |
-| `K`, `gd`, `Space c R` | Show hover information, go to a definition or list references |
 | `ix`, `ax` | Select inside or around the nearest block |
 | `iR`, `aR` | Select inside or around the top-level declaration |
 | `iA`, `aA` | Select an attribute value or the whole assignment |
-| `[x`, `]x` | Jump to the previous or next block |
-| `[X`, `]X` | Jump to the previous or next top-level declaration |
 
 For example, use `ciA` to change a value, `dax` to delete a nested block and
-`yaR` to copy the enclosing resource. The text objects and block motions
-work on HCL syntax. Symbol lists and hover depend on language server support.
+`yaR` to copy the enclosing resource. The text objects work on HCL syntax.
 
 ## Editing tests and mocks
 
@@ -57,8 +47,7 @@ Prettier. Saving either format schedules TFLint for the module. Files directly
 inside `tests/` belong to the parent module.
 
 Use `Space s f` to find a test file by name or `Space s g` to search for a
-run block such as `run "example"`. Run tests from a terminal or CI.
-Opening, editing and saving these files never starts a test.
+run block such as `run "example"`.
 
 ## Sensitive files
 
