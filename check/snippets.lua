@@ -404,6 +404,39 @@ t.check('A step takes an expression through a variable that its script reads', f
   end
 end)
 
+t.check('Workflows and actions share the step that uses an action, and the expression', function()
+  t.cleanup(MiniSnippets.session.stop)
+  for _, path in ipairs({
+    'snippets/actions/.github/workflows/shared.yml',
+    'snippets/actions/.github/actions/shared/action.yml',
+  }) do
+    local items = available(path)
+    t.eq('a step that uses an action in ' .. path, true, items.uses ~= nil)
+    t.eq('an expression in ' .. path, true, items.expression ~= nil)
+    -- The action and its ref are fields: no action and no version is filled in.
+    t.keys('iuses<C-j>octocat/hello')
+    -- Feedkeys returns before Neovim would announce the edit and clear the field.
+    vim.cmd.doautocmd('TextChanged')
+    t.keys('i<C-l>')
+    t.idle()
+    t.keys('imain')
+    vim.cmd.doautocmd('TextChanged')
+    MiniSnippets.session.stop()
+    t.keys('oif: expression<C-j>github.actor')
+    t.eq(
+      'the step and its condition in ' .. path,
+      { '- uses: octocat/hello@main', '  if: ${{ github.actor }}' },
+      t.lines()
+    )
+    MiniSnippets.session.stop()
+  end
+  for _, path in ipairs({ 'snippets/config.yaml', 'ansible/playbooks/site.yml' }) do
+    local items = available(path)
+    t.eq('a step that uses an action in ' .. path, nil, items.uses)
+    t.eq('an expression in ' .. path, nil, items.expression)
+  end
+end)
+
 t.needs('lua-language-server')
 
 t.check('The completion menu lists snippets below everything else that matches', function()

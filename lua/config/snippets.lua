@@ -65,9 +65,10 @@ local function github_actions(dir)
   local function from(name)
     return snippets.gen_loader.from_file(vim.fs.joinpath(dir, name .. '.json'))
   end
+  local shared = from('shared')
   local by_filetype = {
-    ['yaml.ghworkflow'] = from('workflow'),
-    ['yaml.ghaction'] = from('action'),
+    ['yaml.ghworkflow'] = { shared, from('workflow') },
+    ['yaml.ghaction'] = { shared, from('action') },
   }
   return function(context)
     return by_filetype[vim.bo[context.buf_id].filetype] or {}
