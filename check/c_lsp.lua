@@ -40,7 +40,7 @@ t.check('One Mason clangd resolves the C library in a standalone source', functi
   t.wait_message(buf, 'missing_message')
   vim.api.nvim_buf_set_lines(buf, 4, 5, false, { '    return puts("hello");' })
   t.eq('errors after correction', {}, function()
-    return vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR })
+    return t.diagnostics(buf, { severity = vim.diagnostic.severity.ERROR })
   end)
 end)
 

@@ -29,15 +29,9 @@ t.files({
 -- The lines of a buffer on which ty reports an error. Other language servers
 -- report on a Python file too.
 local function type_errors(buf)
-  return vim
-    .iter(vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR }))
-    :filter(function(diagnostic)
-      return diagnostic.source == 'ty'
-    end)
-    :map(function(diagnostic)
-      return diagnostic.lnum + 1
-    end)
-    :totable()
+  return vim.tbl_map(function(diagnostic)
+    return diagnostic.lnum + 1
+  end, t.diagnostics(buf, { source = 'ty', severity = vim.diagnostic.severity.ERROR }))
 end
 
 -- Types the key that turns inlay hints on and off, and returns what Neovim

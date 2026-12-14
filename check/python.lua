@@ -45,9 +45,7 @@ t.needs('ruff')
 t.check('A Python file shows what ruff finds in it', function()
   local buf = t.open('python/undefined.py')
   local found = t.wait('ruff to find the undefined name', function()
-    return vim.iter(vim.diagnostic.get(buf)):find(function(diagnostic)
-      return diagnostic.source == 'Ruff' and diagnostic.code == 'F821'
-    end)
+    return t.diagnostics(buf, { source = 'Ruff', code = 'F821' })[1]
   end)
   t.eq('the line of what ruff found', 1, found.lnum + 1)
 end)
@@ -88,12 +86,9 @@ end
 
 -- The codes of what ruff reports in a buffer, in order.
 local function reported(buf)
-  local codes = {}
-  for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
-    if diagnostic.source == 'Ruff' then
-      codes[#codes + 1] = diagnostic.code
-    end
-  end
+  local codes = vim.tbl_map(function(diagnostic)
+    return diagnostic.code
+  end, t.diagnostics(buf, { source = 'Ruff' }))
   table.sort(codes)
   return codes
 end

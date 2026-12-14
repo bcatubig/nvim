@@ -122,6 +122,6 @@ t.check('A mistake in a Go template is reported by the Go language server', func
   t.eq('the lines with an error', { 2 }, function()
     return vim.tbl_map(function(diagnostic)
       return diagnostic.lnum + 1
-    end, vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR }))
+    end, t.diagnostics(buf, { severity = vim.diagnostic.severity.ERROR }))
   end)
 end)

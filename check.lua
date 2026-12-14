@@ -58,6 +58,11 @@
 --                         function, waits until what it returns is equal.
 --   t.wait(what, fn)      Waits until `fn` returns something other than nil
 --                         or false, and returns that.
+--   t.diagnostics(buf, filter)
+--                         The diagnostics of a buffer that match each field
+--                         of `filter`: `source`, `code`, `severity` (one of
+--                         vim.diagnostic.severity) and `text`, a part of the
+--                         message in any case. All of them without a filter.
 --   t.diagnostic(buf, code) Returns the first diagnostic with that code, or nil.
 --   t.wait_message(buf, text) Waits for a diagnostic containing the given text.
 --
@@ -250,21 +255,24 @@ local function run_checks(root)
     return shown
   end
 
+  function t.diagnostics(buf, filter)
+    filter = filter or {}
+    return vim.tbl_filter(function(item)
+      -- A server gives a code as a number or as text.
+      return (filter.source == nil or item.source == filter.source)
+        and (filter.code == nil or tostring(item.code) == tostring(filter.code))
+        and (filter.severity == nil or item.severity == filter.severity)
+        and (filter.text == nil or item.message:lower():find(filter.text:lower(), 1, true) ~= nil)
+    end, vim.diagnostic.get(buf))
+  end
+
   function t.diagnostic(buf, code)
-    for _, item in ipairs(vim.diagnostic.get(buf)) do
-      if item.code == code then
-        return item
-      end
-    end
+    return t.diagnostics(buf, { code = code })[1]
   end
 
   function t.wait_message(buf, text)
     return t.wait('diagnostic containing ' .. text, function()
-      for _, item in ipairs(vim.diagnostic.get(buf)) do
-        if item.message:lower():find(text:lower(), 1, true) then
-          return item
-        end
-      end
+      return t.diagnostics(buf, { text = text })[1]
     end)
   end
 

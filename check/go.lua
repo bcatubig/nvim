@@ -39,16 +39,10 @@ t.needs('gopls', 'go')
 t.check('A Go file is checked by more of staticcheck than gopls runs by itself', function()
   local buf = t.open('go/lint/lint.go')
   t.eq('the lines that ST1005 is reported on', { 6 }, function()
-    return vim
-      .iter(vim.diagnostic.get(buf))
-      :filter(function(diagnostic)
-        -- gopls names the check as the source of what it reports.
-        return diagnostic.source == 'ST1005'
-      end)
-      :map(function(diagnostic)
-        return diagnostic.lnum + 1
-      end)
-      :totable()
+    -- gopls names the check as the source of what it reports.
+    return vim.tbl_map(function(diagnostic)
+      return diagnostic.lnum + 1
+    end, t.diagnostics(buf, { source = 'ST1005' }))
   end)
 end)
 
@@ -58,7 +52,7 @@ t.check('A Go file is not checked by what staticcheck itself leaves off', functi
   t.eq('the checks that report on the file', { 'ST1005' }, function()
     return vim.tbl_map(function(diagnostic)
       return diagnostic.source
-    end, vim.diagnostic.get(buf))
+    end, t.diagnostics(buf))
   end)
 end)
 
@@ -134,9 +128,5 @@ t.check('Saving a Go test formats it and keeps its highlighting and analysis', f
   })
   vim.cmd('silent write')
   t.eq('formatted call', '\tt.Log(unknown)', vim.fn.readfile(t.path(test_file))[6])
-  t.wait('a diagnostic for the undefined name', function()
-    return vim.iter(vim.diagnostic.get(buf)):any(function(item)
-      return item.lnum == 5 and item.message:find('unknown', 1, true)
-    end)
-  end)
+  t.eq('the line of the undefined name', 6, t.wait_message(buf, 'undefined: unknown').lnum + 1)
 end)

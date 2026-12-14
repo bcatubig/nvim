@@ -44,11 +44,7 @@ local function tools(dir)
 end
 
 local function finding(buf)
-  for _, item in ipairs(vim.diagnostic.get(buf)) do
-    if item.source == 'tflint' then
-      return item
-    end
-  end
+  return t.diagnostics(buf, { source = 'tflint' })[1]
 end
 
 local function wait_for_file(path)

@@ -302,18 +302,11 @@ t.check('JavaScript type checking is opt-in', function()
   t.attached(plain, 'tsc')
   local checked = t.open('web/checked.js')
   t.attached(checked, 'tsc')
-  local function mismatch(buf)
-    for _, d in ipairs(vim.diagnostic.get(buf)) do
-      if tonumber(d.code) == 2322 then
-        return true
-      end
-    end
-    return false
-  end
+  -- 2322 is the code of a value that does not fit its type.
   t.wait('type mismatch under @ts-check', function()
-    return mismatch(checked)
+    return t.diagnostic(checked, 2322)
   end)
-  t.eq('mismatch without @ts-check', false, mismatch(plain))
+  t.eq('mismatch without @ts-check', nil, t.diagnostic(plain, 2322))
 end)
 
 local function check_directives(path, expected, tailwind)
@@ -323,13 +316,9 @@ local function check_directives(path, expected, tailwind)
   end
   t.attached(buf, 'cssls')
   t.eq('unknown directives in ' .. path, { expected }, function()
-    local names = {}
-    for _, d in ipairs(vim.diagnostic.get(buf)) do
-      if d.code == 'unknownAtRules' then
-        table.insert(names, d.message:match('@%w+'))
-      end
-    end
-    return names
+    return vim.tbl_map(function(diagnostic)
+      return diagnostic.message:match('@%w+')
+    end, t.diagnostics(buf, { code = 'unknownAtRules' }))
   end)
 end
 

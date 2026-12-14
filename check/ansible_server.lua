@@ -111,12 +111,9 @@ end
 local function linter_path(buf)
   local what = 'a finding of the linter on ' .. vim.api.nvim_buf_get_name(buf)
   return t.wait(what, function()
-    for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
-      local path = diagnostic.message:match('^PATH=(.*)$')
-      if path then
-        return vim.split(path, ':')
-      end
-    end
+    local finding = t.diagnostics(buf, { text = 'PATH=' })[1]
+    local path = finding and finding.message:match('^PATH=(.*)$')
+    return path and vim.split(path, ':')
   end)
 end
 
@@ -187,9 +184,7 @@ t.check('Without ansible-lint the Ansible language server has Ansible check a pl
   local said = t.notified()
   local buf = open_with_path(t.path_without('ansible-lint'), '../no-linter/upgrade.yml')
   local found = t.wait('Ansible to find something in the playbook', function()
-    return vim.iter(vim.diagnostic.get(buf)):find(function(diagnostic)
-      return diagnostic.source == 'Ansible'
-    end)
+    return t.diagnostics(buf, { source = 'Ansible' })[1]
   end)
   t.eq('the line of what Ansible found', 8, found.lnum + 1)
   t.eq('the notifications since the file was opened', {}, said())
@@ -205,5 +200,5 @@ t.check('Without ansible-lint and Ansible a file opens and saves without a messa
   vim.cmd('silent write')
   reported(buf, seen)
   t.eq('the notifications since the file was opened', {}, said())
-  t.eq('what the server found in the file', {}, vim.diagnostic.get(buf))
+  t.eq('what the server found in the file', {}, t.diagnostics(buf))
 end)

@@ -39,7 +39,7 @@ t.check('Standalone C shows compiler warnings and clears them after an edit', fu
     '}',
   })
   t.eq('corrected diagnostics', {}, function()
-    return vim.diagnostic.get(buf)
+    return t.diagnostics(buf)
   end)
 end)
 

@@ -614,12 +614,9 @@ t.check('What ansible-lint could not fix is shown in the file afterwards', funct
   t.attached(buf, 'ansiblels')
   -- The findings of the linter that the buffer shows, as line and rule.
   local function findings()
-    local shown = {}
-    for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
-      if diagnostic.source == 'ansible-lint' then
-        shown[#shown + 1] = ('line %d: %s'):format(diagnostic.lnum + 1, diagnostic.code)
-      end
-    end
+    local shown = vim.tbl_map(function(diagnostic)
+      return ('line %d: %s'):format(diagnostic.lnum + 1, diagnostic.code)
+    end, t.diagnostics(buf, { source = 'ansible-lint' }))
     table.sort(shown)
     return shown
   end

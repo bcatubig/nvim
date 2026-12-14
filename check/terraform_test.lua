@@ -36,9 +36,7 @@ t.check('Saving Terraform tests and mocks formats and lints in the parent module
     vim.cmd('silent write')
     t.eq(name .. ' formatted on disk', { keyword .. ' "edited" {}' }, vim.fn.readfile(t.path(path)))
     t.wait(name .. ' lint warning in main.tf', function()
-      return vim.iter(vim.diagnostic.get(main)):any(function(item)
-        return item.source == 'tflint' and item.code == 'unused'
-      end)
+      return t.diagnostics(main, { source = 'tflint', code = 'unused' })[1]
     end)
   end
   t.eq('parent module formatting', { 'fmt', 'fmt' }, vim.fn.readfile(t.path(root .. 'fmt.calls')))
