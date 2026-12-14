@@ -83,6 +83,34 @@ function M.program_path(bin, program)
   return found ~= '' and found or nil
 end
 
+-- The rules that a project's ignore file exempts a file from, for a linter
+-- that is run in `dir`: the linter reads the ignore file of that folder, and
+-- the file names each file by its path from there. The format key passes
+-- them on, because the linter is given a copy of the buffer under another
+-- name, which the ignore file does not list ("Formatting" in plugins.lua).
+---@param dir string
+---@param path string
+---@return string[]
+function M.ignored_rules(dir, path)
+  local rules = {}
+  local file = vim.fs.relpath(dir, path)
+  -- The linter reads the first of these that is there.
+  for _, name in ipairs({ '.ansible-lint-ignore', '.config/ansible-lint-ignore.txt' }) do
+    local ignore = vim.fs.joinpath(dir, name)
+    if vim.fn.filereadable(ignore) == 1 then
+      for _, line in ipairs(vim.fn.readfile(ignore)) do
+        -- A path and a rule, and whatever follows them: `skip`, a comment.
+        local listed, rule = line:match('^%s*([^#%s]+)%s+([^#%s]+)')
+        if listed == file then
+          rules[#rules + 1] = rule
+        end
+      end
+      break
+    end
+  end
+  return rules
+end
+
 -- What Neovim's Markdown highlighting shows in place of an HTML tag. A link
 -- is left as its text.
 local markup = { b = '**', strong = '**', em = '*', i = '*', hr = '\n\n---\n\n', a = '' }

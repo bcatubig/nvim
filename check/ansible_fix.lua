@@ -41,23 +41,26 @@ local latest = short:gsub('state: present', 'state: latest')
 -- the file. A package is not installed with `state: latest`, which it cannot
 -- fix. It ends as ansible-lint does: with 2 when it leaves a finding, with 8
 -- when it fixed the file and leaves none, with 0 when there was nothing to
--- find. Each run with `--fix` adds a line to the file `runs` beside its
--- folder: where it ran and with which arguments.
+-- find. Told to skip the first rule with `--skip-list`, it does not fix it.
+-- Each run with `--fix` adds a line to the file `runs` beside its folder:
+-- where it ran and with which arguments.
 local linter = [==[
 #!/bin/sh
 for file; do :; done
 fix=no
+fqcn=yes
 format=text
 for argument; do
   case $argument in
     --fix) fix=yes ;;
+    --skip-list=*fqcn*) fqcn=no ;;
     codeclimate) format=json ;;
   esac
 done
 status=0
 if [ $fix = yes ]; then
   printf '%s\t%s\n' "$(pwd -P)" "$*" >> "$(dirname "$0")/../runs"
-  if grep -q '^ *package:' "$file"; then
+  if [ $fqcn = yes ] && grep -q '^ *package:' "$file"; then
     text=$(sed 's/^\( *\)package:/\1ansible.builtin.package:/' "$file")
     printf '%s\n' "$text" > "$file"
     status=8
@@ -112,9 +115,22 @@ for _, name in ipairs({
   'closed',
   'twice',
   'saved',
+  'exempt',
 }) do
   t.files({ [('../fix/ansible/playbooks/%s.yml'):format(name)] = short })
 end
+
+-- The project exempts one playbook from the rule that the linter can fix, as
+-- the linter reads it: by the playbook's path from where the linter is run.
+t.files({
+  ['../fix/ansible/.ansible-lint-ignore'] = table.concat({
+    '# What is not to be changed yet.',
+    'playbooks/exempt.yml yaml[line-length] skip',
+    'playbooks/exempt.yml fqcn  # until the role is ported',
+    'playbooks/elsewhere.yml package-latest',
+    '',
+  }, '\n'),
+})
 
 t.files({
   ['../fix/ansible/playbooks/upgrade.yml'] = latest,
@@ -149,6 +165,10 @@ t.files({
   ['../fix-real/.ansible-lint'] = '---\nprofile: production\n',
   ['../fix-real/ansible.cfg'] = '[defaults]\n',
   ['../fix-real/site.yml'] = short,
+  -- It exempts a second playbook from naming modules in full. That one also
+  -- has a task's name begin in lower case, which the linter fixes.
+  ['../fix-real/.ansible-lint-ignore'] = 'exempt.yml fqcn[action-core]\n',
+  ['../fix-real/exempt.yml'] = short:gsub('Install the cache', 'install the cache'),
   -- A project that has no virtual environment, for a machine that has no
   -- linter either.
   ['../fix-none/ansible.cfg'] = '[defaults]\n',
@@ -407,6 +427,24 @@ t.check("The format key runs the project's own ansible-lint, offline and in the 
   t.eq(what, true, vim.fs.basename(given):match('^%.conform%.%d+%.run%.yml$') ~= nil)
 end)
 
+t.check(
+  'The format key has ansible-lint skip what the ignore file exempts the file from',
+  function()
+    local buf = open('exempt')
+    local runs = #fix_runs()
+    t.keys('<leader>cf')
+    fix_ended(playbook('exempt'), runs)
+    t.eq('the text of the buffer', before_fix, t.lines(buf))
+    -- The rules listed for this playbook, and not those listed for another.
+    local all = fix_runs()
+    t.eq(
+      'the rules the linter was told to skip',
+      true,
+      vim.tbl_contains(all[#all].arguments, '--skip-list=yaml[line-length],fqcn')
+    )
+  end
+)
+
 t.check('A file in no project is fixed with ansible-lint run in its own folder', function()
   -- The linter is the one on PATH, which for this check is the stand-in.
   local path = t.path('../fix/.venv/bin') .. ':' .. t.path_without('ansible-language-server')
@@ -656,3 +694,14 @@ t.check('ansible-lint itself names a module in full, and one undo takes that bac
     vim.uv.fs_stat(home) ~= nil
   )
 end)
+
+t.check(
+  'ansible-lint itself fixes the rest of a file that the ignore file exempts from a rule',
+  function()
+    t.set(vim.env, 'ANSIBLE_HOME', t.path('../fix-real-home'))
+    local buf = t.open('../fix-real/exempt.yml')
+    t.keys('<leader>cf')
+    -- The name of the task is fixed, and its module is still named in short.
+    must_show(buf, before_fix)
+  end
+)

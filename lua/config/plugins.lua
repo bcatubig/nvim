@@ -299,7 +299,19 @@ do
           return ansible.program_path(bin, 'ansible-lint') or 'ansible-lint'
         end,
         -- The linter never fetches collections or schemas from the network.
-        args = { '--fix', '--offline', '$FILENAME' },
+        -- It takes the copy for a file of the copy's name, which the
+        -- project's ignore file does not list, so it is told to skip the
+        -- rules that file exempts the buffer's file from.
+        args = function(self, ctx)
+          local args = { '--fix', '--offline' }
+          local file = vim.api.nvim_buf_get_name(ctx.buf)
+          local skip = require('config.ansible').ignored_rules(self.cwd(self, ctx), file)
+          if #skip > 0 then
+            table.insert(args, '--skip-list=' .. table.concat(skip, ','))
+          end
+          table.insert(args, '$FILENAME')
+          return args
+        end,
         -- Where the language server has the file linted: in its project, and
         -- a file in no project in its own folder.
         cwd = function(_, ctx)
