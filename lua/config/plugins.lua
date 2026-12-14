@@ -303,7 +303,7 @@ do
         -- Where the language server has the file linted: in its project, and
         -- a file in no project in its own folder.
         cwd = function(_, ctx)
-          return require('config.ansible').root(ctx.buf) or ctx.dirname
+          return vim.fs.root(ctx.buf, require('config.ansible').root_markers) or ctx.dirname
         end,
       },
       prettier = {

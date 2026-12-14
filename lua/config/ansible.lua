@@ -51,131 +51,36 @@ function M.is_ansible_file(path)
   return vim.fs.root(path, 'ansible.cfg') ~= nil or within(path, conventional)
 end
 
--- The root of the project an Ansible file belongs to: the nearest directory
--- above it that holds ansible.cfg; without one, the nearest that holds the
--- lint configuration; without that, the git repository. Programs that work
--- on the file are run there.
----@param file integer|string a buffer or a path
----@return string? root nil when the file is in no project
-function M.root(file)
-  return vim.fs.root(file, { 'ansible.cfg', '.ansible-lint', '.git' })
-end
+-- What marks the root of the project an Ansible file belongs to: it is the
+-- nearest directory above the file that holds ansible.cfg; without one, the
+-- nearest that holds the lint configuration; without that, the git
+-- repository. The language server is started there (after/lsp/ansiblels.lua)
+-- and the linter is run there ("Formatting" in plugins.lua).
+M.root_markers = { 'ansible.cfg', '.ansible-lint', '.git' }
 
--- Whether a program of a virtual environment can be started. Its first line
--- names the environment's Python by the path the environment was made at, so
--- in a project that was moved or renamed since, that Python is not there.
----@param program string an absolute path
----@return boolean
-local function can_start(program)
-  if vim.fn.executable(program) == 0 then
-    return false
-  end
-  local file = io.open(program)
-  local first = file and file:read('l') or ''
-  if file then
-    file:close()
-  end
-  local python = first:match('^#!%s*(%S+)')
-  return python == nil or vim.fn.executable(python) == 1
-end
-
--- The `bin` folder of a project's virtual environment: of the first `.venv`
--- that holds an Ansible that can be started, in the project's root or in a
--- directory above it. `.venv` is the name `uv` gives the environment it makes.
+-- The `bin` folder of a project's virtual environment: of the nearest `.venv`
+-- that holds Ansible, in the project's root or in a directory above it.
+-- `.venv` is the name `uv` gives the environment it makes.
 ---@param root? string
 ---@return string?
-local function venv_bin(root)
-  local dir = root
-  while dir do
-    local bin = vim.fs.joinpath(dir, '.venv', 'bin')
-    if can_start(vim.fs.joinpath(bin, 'ansible')) then
-      return bin
-    end
-    local parent = vim.fs.dirname(dir)
-    dir = parent ~= dir and parent or nil
-  end
-end
-
--- The ansible.cfg that a project's programs are told to read, by its path in
--- ANSIBLE_CONFIG: the project's own, the one in its root. A project that has
--- none gets nil, and Ansible then looks where it looks by itself.
---
--- Neovim's own environment names one when Neovim was started from a shell
--- that does, for example a shell in which direnv has loaded the settings of
--- a project. That one is kept where it is a file of this project, which has
--- then chosen it. Anywhere else it is another project's, and this project's
--- files are not to be linted or fixed by it.
----@param root? string
----@return string?
-local function config_file(root)
-  local inherited = vim.env.ANSIBLE_CONFIG
-  -- Symbolic links are followed on both sides: a shell and Neovim can name
-  -- the same folder by different paths.
-  local named = inherited and vim.uv.fs_realpath(inherited)
-  local real_root = root and vim.uv.fs_realpath(root)
-  if named and real_root and vim.startswith(named, real_root .. '/') then
-    return inherited
-  end
-  local own = root and vim.fs.joinpath(root, 'ansible.cfg')
-  return own and vim.uv.fs_stat(own) and own or nil
-end
-
--- A project, as the programs that work on its files need it: the language
--- server, the linter.
----@class config.ansible.Project
----@field root? string where they are run; nil for a file that is in no project
----@field bin? string the `bin` folder of the project's virtual environment
----@field env table<string, string> the environment variables they get in place of Neovim's own
-
--- The project that has this root. Its virtual environment comes first on
--- PATH, so that `ansible`, `ansible-lint` and `python3` are the project's own
--- however Neovim was started. A project without one gets Neovim's PATH.
----@param root? string
----@return config.ansible.Project
-function M.project(root)
-  local bin = venv_bin(root)
-  return {
-    root = root,
-    bin = bin,
-    env = { PATH = bin and bin .. ':' .. vim.env.PATH, ANSIBLE_CONFIG = config_file(root) },
-  }
+function M.venv_bin(root)
+  -- vim.fs.root gives the folder that the marker's last part is in.
+  local bin = root and vim.fs.root(root, '.venv/bin/ansible')
+  return bin and vim.fn.executable(vim.fs.joinpath(bin, 'ansible')) == 1 and bin or nil
 end
 
 -- The path of a program for a project: the project's own where its virtual
 -- environment has one, otherwise the one on Neovim's PATH.
----@param project config.ansible.Project
+---@param bin? string the `bin` folder of the project's virtual environment
 ---@param program string
 ---@return string?
-function M.program_path(project, program)
-  local own = project.bin and vim.fs.joinpath(project.bin, program)
+function M.program_path(bin, program)
+  local own = bin and vim.fs.joinpath(bin, program)
   if own and vim.fn.executable(own) == 1 then
     return own
   end
   local found = vim.fn.exepath(program)
   return found ~= '' and found or nil
-end
-
--- Starts a program in a project's environment: calls `start` with the
--- variables to give the program, and returns what `start` returns.
---
--- `vim.system` and `vim.lsp.rpc.start` both lay the variables they are given
--- over Neovim's own environment. A variable can be replaced that way, and it
--- cannot be left out. So the ansible.cfg that Neovim's environment names is
--- taken out of it for the moment it takes to start the program, which then
--- has the project's or none.
----@generic T
----@param project config.ansible.Project
----@param start fun(env: table<string, string>): T
----@return T
-function M.start(project, start)
-  local inherited = vim.env.ANSIBLE_CONFIG
-  vim.env.ANSIBLE_CONFIG = nil
-  local ok, result = pcall(start, project.env)
-  vim.env.ANSIBLE_CONFIG = inherited
-  if not ok then
-    error(result, 0)
-  end
-  return result
 end
 
 -- What Neovim's Markdown highlighting shows in place of an HTML tag. A link
