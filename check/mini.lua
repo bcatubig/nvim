@@ -27,3 +27,20 @@ t.check('Zooming a buffer twice returns to the original window', function()
   t.keys('<leader>bz')
   t.eq('the restored window', win, vim.api.nvim_get_current_win())
 end)
+
+t.check('The option keys of mini.basics switch their options and say so', function()
+  t.open('mini/zoom.txt')
+  for key, option in pairs({
+    c = 'cursorline',
+    i = 'ignorecase',
+    l = 'list',
+    r = 'relativenumber',
+    s = 'spell',
+  }) do
+    local before = vim.o[option]
+    for _, on in ipairs({ not before, before }) do
+      t.eq('what \\' .. key .. ' says', (on and '  ' or 'no') .. option, t.answer('\\' .. key))
+      t.eq(option, on, vim.o[option])
+    end
+  end
+end)

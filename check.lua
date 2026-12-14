@@ -77,6 +77,8 @@
 --                         `<leader>cf`, `ggdd`, `<Esc>`. As with keys that
 --                         are typed, one undo takes back what they changed
 --                         and leaves what was changed before them.
+--   t.answer(keys)        Types keys as `t.keys` does and returns what Neovim
+--                         says in answer, which is then not shown: `\t`.
 --   t.complete(typed, label, action)
 --                         Types keys that end in Insert mode and waits for a
 --                         completion menu with an item that contains `label`.
@@ -240,6 +242,14 @@ local function run_checks(root)
     -- `t`: typed. Without it Neovim takes the keys to come from a mapping,
     -- and undoes what they change together with what was changed before.
     vim.api.nvim_feedkeys(vim.keycode(keys), 'mtx', false)
+  end
+
+  function t.answer(keys)
+    -- What a command says can be kept from the screen, so a command types
+    -- the keys. They reach it in a variable: its own text cannot hold a key
+    -- that ends a line.
+    vim.g.check_keys = vim.keycode(keys)
+    return vim.api.nvim_exec2([[call feedkeys(g:check_keys, 'mtx')]], { output = true }).output
   end
 
   function t.complete(typed, label, action)
