@@ -283,31 +283,3 @@ t.check('The strings of an Ansible file are not highlighted as another language'
     t.eq(what .. ', read from end to end', plain, all_highlights(named, true))
   end
 end)
-
-t.check('An Ansible file is highlighted where plugin/template_host.lua is not loaded', function()
-  -- `nvim --noplugin` does not load plugin/, so nothing answers the rule for
-  -- templates there, and asking it is an error. A template has that error.
-  -- An Ansible file must not: the rule first asks whether it is looking at
-  -- one, and then goes no further. This puts Neovim in that state.
-  local directive = 'set-lang-from-template-name!'
-  local with_rule = all_highlights(open_task('broker.properties.yml', 'properties'))
-  vim.treesitter.query.add_directive(directive, function()
-    error('No handler for ' .. directive, 0)
-  end, { force = true })
-  local ok, err = pcall(function()
-    local buf = open_task('broker.properties.yml', 'properties')
-    local what = 'the highlights of broker.properties.yml, which are those it has with the rule'
-    t.eq(what, with_rule, all_highlights(buf))
-    t.eq(what .. ', read from end to end', with_rule, all_highlights(buf, true))
-  end)
-  -- Loads the file again, whatever came of that.
-  vim.cmd.runtime('plugin/template_host.lua')
-  if not ok then
-    error(err, 0)
-  end
-
-  -- The rule is back: the properties template, read again, is as it was.
-  local template = open('broker.properties.j2', 'properties')
-  vim.treesitter.get_parser(template):invalidate(true)
-  t.eq('the languages that highlight a key', { 'properties' }, languages(template, 'listen.port'))
-end)

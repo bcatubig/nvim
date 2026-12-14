@@ -358,7 +358,7 @@ do
     'gowork',
     -- Go templates: see "Filetypes" in options.lua.
     'gotmpl',
-    -- For plugin/template_host.lua: languages that templates generate and
+    -- For lua/config/template_host.lua: languages that templates generate and
     -- that nothing else here needs.
     'properties',
     'xml',
