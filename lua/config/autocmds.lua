@@ -26,10 +26,10 @@ vim.api.nvim_create_autocmd('FileType', {
 
 vim.api.nvim_create_autocmd('LspAttach', {
   group = group,
-  desc = 'Map the symbol lists in a buffer that has a language server',
+  desc = 'Map the keys that need the language server of a buffer',
   callback = function(ev)
-    -- Only for a server that has symbols to list. The snippet server, which
-    -- attaches to every buffer, has none.
+    -- The symbol lists, only for a server that has symbols to list. The
+    -- snippet server, which attaches to every buffer, has none.
     local server = assert(vim.lsp.get_client_by_id(ev.data.client_id))
     local map = vim.keymap.set
     if server:supports_method('textDocument/documentSymbol', ev.buf) then
@@ -49,28 +49,9 @@ vim.api.nvim_create_autocmd('LspAttach', {
         { buffer = ev.buf, desc = 'Symbols in workspace' }
       )
     end
-  end,
-})
-
-vim.api.nvim_create_autocmd({ 'LspAttach', 'LspDetach' }, {
-  group = group,
-  desc = 'Switch between source and header while clangd is attached',
-  callback = function(ev)
-    local client = vim.lsp.get_client_by_id(ev.data.client_id)
-    if not client or client.name ~= 'clangd' then
-      return
-    end
-    local key = '<leader>ch'
-    local command = '<Cmd>LspClangdSwitchSourceHeader<CR>'
-    if ev.event == 'LspDetach' then
-      vim.api.nvim_buf_call(ev.buf, function()
-        local mapping = vim.fn.maparg(key, 'n', false, true)
-        if mapping.buffer == 1 and mapping.rhs == command then
-          vim.keymap.del('n', key, { buffer = ev.buf })
-        end
-      end)
-    elseif vim.bo[ev.buf].filetype == 'c' or vim.bo[ev.buf].filetype == 'cpp' then
-      vim.keymap.set('n', key, command, {
+    local ft = vim.bo[ev.buf].filetype
+    if server.name == 'clangd' and (ft == 'c' or ft == 'cpp') then
+      map('n', '<leader>ch', '<Cmd>LspClangdSwitchSourceHeader<CR>', {
         buffer = ev.buf,
         desc = 'Switch source and header',
       })
