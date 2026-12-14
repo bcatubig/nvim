@@ -15,3 +15,18 @@
   (#ansible-buffer?)
   (#lua-match? @injection.content "{[{%%]")
   (#set! injection.language "jinja"))
+
+; An expression of GitHub Actions in a workflow or in the metadata of an
+; action: "${{ … }}", in a string of any kind and in a script. The test for
+; such a buffer is defined in lua/config/github_actions.lua. The parser reads
+; the whole string and gives the text around an expression no highlight, so
+; that text keeps the one it has as YAML or as shell.
+([
+  (double_quote_scalar)
+  (single_quote_scalar)
+  (block_scalar)
+  (string_scalar)
+] @injection.content
+  (#github-actions-buffer?)
+  (#lua-match? @injection.content "[$]{{")
+  (#set! injection.language "ghactions"))

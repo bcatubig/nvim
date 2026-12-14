@@ -384,7 +384,33 @@ do
     -- highlighting rules from `jinja_inline`.
     'jinja',
     'jinja_inline',
+    -- The expressions of GitHub Actions: see below.
+    'ghactions',
   }
+
+  -- nvim-treesitter does not know the parser for the expressions in a
+  -- workflow or an action, so it is told where the parser is, each time it
+  -- reads its list. queries/yaml/injections.scm says where it is used.
+  --
+  -- `ghactions` reads what is written between "${{" and "}}". Tested at this
+  -- revision, which has the parser and the rules of release v0.2.5, with
+  -- Neovim 0.13.0 (ABI 15). It reads a condition written without "${{ }}"
+  -- as plain text.
+  vim.api.nvim_create_autocmd('User', {
+    group = vim.api.nvim_create_augroup('config.expression_parsers', { clear = true }),
+    pattern = 'TSUpdate',
+    desc = 'Tell nvim-treesitter where the parser for GitHub Actions expressions is',
+    callback = function()
+      require('nvim-treesitter.parsers').ghactions = {
+        install_info = {
+          url = gh('rmuir/tree-sitter-ghactions'),
+          revision = '7a9cf6e0b4276fda6b28ee5c0261fad2bc25e5c8',
+          -- Its highlighting rules come with it.
+          queries = 'queries',
+        },
+      }
+    end,
+  })
 
   -- Parsers are kept in the `site` folder of Neovim's data directory. On a new
   -- machine that folder did not exist when Neovim started: installing the

@@ -110,6 +110,17 @@ local function decide_again(ev)
   end
 end
 
+-- Lets a treesitter query ask whether it is looking at a workflow or at the
+-- metadata of an action, with `(#github-actions-buffer?)`.
+-- queries/yaml/injections.scm uses it to highlight expressions, which other
+-- YAML does not have. A block of YAML in a file of another kind is not one.
+--
+-- init.lua loads this file, and so does plugin/github_actions.lua, for Neovim
+-- started without init.lua.
+vim.treesitter.query.add_predicate('github-actions-buffer?', function(_, _, source)
+  return type(source) == 'number' and vim.list_contains(M.filetypes, vim.bo[source].filetype)
+end, { force = true })
+
 local group = vim.api.nvim_create_augroup('config.github_actions', { clear = true })
 
 vim.api.nvim_create_autocmd('FileType', {
