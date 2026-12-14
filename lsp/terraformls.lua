@@ -4,6 +4,8 @@
 -- nvim-lspconfig sets nothing that is set here. A file in lsp/ could not
 -- change what it does set, which takes one in after/lsp/: see init.lua.
 
+local project = require('config.terraform.project')
+
 -- terraform-ls reads provider schemas (the resource and data source types it
 -- completes) once, at startup, with `terraform providers schema -json`. That
 -- command fails while any saved file in the root does not parse, and the
@@ -53,6 +55,13 @@ end
 
 ---@type vim.lsp.Config
 return {
+  -- A checkout may have several independent, as yet uninitialized modules.
+  root_dir = function(buf, on_dir)
+    local path = vim.api.nvim_buf_get_name(buf)
+    if not project.cache(path) then
+      on_dir(project.root(path))
+    end
+  end,
   -- terraform-ls reads its settings from the initialize call only.
   init_options = {
     indexing = {
