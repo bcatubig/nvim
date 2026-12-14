@@ -11,6 +11,7 @@ t.files({
   ['snippets/fields.lua'] = '\n',
   ['snippets/origin.lua'] = '\n',
   ['snippets/bystander.lua'] = 'local y = \n',
+  ['snippets/order.lua'] = 'local format_total = 1\nlocal forward_count = 2\n',
   -- Ansible files, by the folder they are in.
   ['ansible/playbooks/site.yml'] = '---\n',
   ['ansible/playbooks/sole.yml'] = '---\n- name: Play\n  hosts: all\n',
@@ -316,4 +317,44 @@ t.check('The optional linkage wrapper is confined to C', function()
     t.eq('externc in ' .. file, nil, items.externc)
     t.eq('guard in ' .. file, nil, items.guard)
   end
+end)
+
+-- The rows of the completion menu that typing `typed` opens, top first, or
+-- nil when no menu has a row for `label`. Nothing is accepted.
+local function menu(typed, label)
+  local rows
+  -- Choosing the row, which `t.complete` does before it turns it down, is
+  -- when Neovim next says what the menu holds.
+  local watch = api.nvim_create_autocmd('CompleteChanged', {
+    callback = function()
+      rows = vim.fn.complete_info({ 'matches' }).matches
+    end,
+  })
+  local found = t.complete(typed, label, '<C-e>')
+  api.nvim_del_autocmd(watch)
+  return found and rows
+end
+
+t.needs('lua-language-server')
+
+t.check('The completion menu lists snippets below everything else that matches', function()
+  local buf = t.open('snippets/order.lua')
+  t.attached(buf, 'lua_ls')
+  -- The language server offers the variables only once it has read the file.
+  local rows = t.wait('a menu with the variables', function()
+    -- Reloading the file, below, detaches the snippet source for a moment.
+    t.attached(buf, 'mini.snippets')
+    local found = menu('Gofo', 'forward_count')
+    vim.cmd('edit!')
+    return found
+  end)
+  local kinds, words = {}, {}
+  for i, row in ipairs(rows) do
+    kinds[i] = row.kind:find('Snippet') and 's' or '-'
+    words[row.word] = kinds[i]
+  end
+  t.eq('a variable', '-', words.format_total)
+  t.eq('a snippet of the collection', 's', words.forn)
+  t.eq('a snippet of the language server', 's', words['for .. pairs'])
+  t.eq('the variables, then the snippets', '--' .. ('s'):rep(#rows - 2), table.concat(kinds))
 end)

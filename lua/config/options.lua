@@ -21,9 +21,11 @@ o.signcolumn = 'yes:2'
 o.winborder = 'rounded'
 o.pumborder = 'rounded'
 o.pumheight = 12
--- The completion menu matches fuzzily: `fbr` finds `foo_bar`.
+-- The completion menu lists what starts with the typed text and keeps the
+-- order mini.completion gives it, snippets last. With `fuzzy` here, Neovim
+-- sorts the menu again by its own score, which puts short snippet names first.
 -- Set here, before mini.completion loads: it only sets this if it is unset.
-o.completeopt = 'menuone,noselect,fuzzy'
+o.completeopt = 'menuone,noselect'
 
 -- One statusline for the whole screen. Splits are divided by a thin line.
 o.laststatus = 3

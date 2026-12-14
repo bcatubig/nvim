@@ -469,7 +469,16 @@ end
 -- ============================================================
 do
   local completion = require('mini.completion')
-  completion.setup({})
+  completion.setup({
+    lsp_completion = {
+      -- Snippets are listed below everything else that matches, so that
+      -- properties, methods and the like come first. The order holds only
+      -- while 'completeopt' has no `fuzzy`: see config.options.
+      process_items = function(items, base)
+        return completion.default_process_items(items, base, { kind_priority = { Snippet = 99 } })
+      end,
+    },
+  })
   -- Tells every language server what the completion menu supports.
   vim.lsp.config('*', { capabilities = completion.get_lsp_capabilities() })
 
