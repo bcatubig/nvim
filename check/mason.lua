@@ -75,10 +75,17 @@ end)
 
 -- actionlint finds ShellCheck by its name on PATH, as Neovim does.
 for _, program in ipairs({ 'actionlint', 'shellcheck' }) do
-  t.check('The ' .. program .. ' of the workflow checks is the copy that Mason installed', function()
-    t.need(program)
-    t.eq('the ' .. program .. ' on PATH', vim.fs.joinpath(mason_bin, program), vim.fn.exepath(program))
-  end)
+  t.check(
+    'The ' .. program .. ' of the workflow checks is the copy that Mason installed',
+    function()
+      t.need(program)
+      t.eq(
+        'the ' .. program .. ' on PATH',
+        vim.fs.joinpath(mason_bin, program),
+        vim.fn.exepath(program)
+      )
+    end
+  )
 end
 
 t.check("Mason's window has the rounded border of the other floats", function()
