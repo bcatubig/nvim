@@ -602,6 +602,31 @@ t.check('A JavaScript action starts from an outline that leaves the version of N
   nothing_wrong(buf)
 end)
 
+t.check('The completion menu of a workflow lists its snippets and puts one in', function()
+  t.cleanup(MiniSnippets.session.stop)
+  local buf = t.open('snippets/actions/.github/workflows/menu.yml')
+  t.attached(buf, 'mini.snippets')
+  local rows = menu('is', 'stepenv')
+  t.eq('a menu with the step', true, rows ~= nil)
+  local kinds = {}
+  for _, row in ipairs(rows) do
+    kinds[row.word] = row.kind:find('Snippet') and 'a snippet' or row.kind
+  end
+  t.eq('what the menu says the step is', 'a snippet', kinds.stepenv)
+  t.eq('the services of Compose in the menu', nil, kinds.ser)
+  -- Accepting the row puts the snippet in, with the expression and the
+  -- variable of the shell as they are written.
+  t.complete('Sstepe', 'stepenv')
+  t.idle()
+  t.eq('the step', {
+    '- name: Name',
+    '  env:',
+    '    VALUE: ${{ expression }}',
+    '  run: echo "$VALUE"',
+  }, t.lines())
+  t.eq('the first field', '1', MiniSnippets.session.get().cur_tabstop)
+end)
+
 t.needs('lua-language-server')
 
 t.check('The completion menu lists snippets below everything else that matches', function()
