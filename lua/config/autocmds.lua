@@ -18,7 +18,7 @@ vim.api.nvim_create_autocmd('FileType', {
     end
 
     -- Experimental: indentation
-    if ev.match ~= 'c' and vim.treesitter.query.get(lang, 'indents') then
+    if ev.match ~= 'c' and #vim.treesitter.query.get_files(lang, 'indents') > 0 then
       vim.bo[ev.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
     end
   end,
