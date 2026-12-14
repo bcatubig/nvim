@@ -9,8 +9,9 @@ t.files({
   ['snippets/main.tf'] = '\n',
   ['snippets/insert.lua'] = 'local x = \n',
   ['snippets/fields.lua'] = '\n',
-  -- An Ansible file, by the folder it is in.
+  -- Ansible files, by the folder they are in.
   ['ansible/playbooks/site.yml'] = '---\n',
+  ['ansible/playbooks/sole.yml'] = '---\n- name: Play\n  hosts: all\n',
 })
 
 local function available(path)
@@ -121,6 +122,29 @@ t.check('The Insert list resumes where typing stopped on cancel and accept', fun
       t.eq('first field', '1', MiniSnippets.session.get().cur_tabstop)
       MiniSnippets.session.stop()
     end
+    vim.cmd('edit!')
+  end
+end)
+
+t.check('A sole snippet goes in at the cursor without a list, and only once', function()
+  local today = os.date('%Y-%m-%d')
+  for _, case in ipairs({
+    -- The keys pressed on the last line, and that line afterwards.
+    { 'A<C-g>s', '  hosts: all' .. today },
+    { '0<leader>si', today .. '  hosts: all' },
+  }) do
+    local keys, line = unpack(case)
+    -- An Ansible file offers the local date snippet and no other.
+    t.open('ansible/playbooks/sole.yml')
+    t.keys('G' .. keys)
+    t.idle()
+    t.keys('<Esc>')
+    t.eq(keys, line, api.nvim_get_current_line())
+    vim.cmd('edit!')
+    -- Nothing is left to go in when Insert mode next starts, here or elsewhere.
+    t.open('snippets/insert.lua')
+    t.keys('AZ<Esc>')
+    t.eq('typing elsewhere after ' .. keys, 'local x = Z', api.nvim_get_current_line())
     vim.cmd('edit!')
   end
 end)
