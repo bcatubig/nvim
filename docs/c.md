@@ -33,9 +33,10 @@ default dialect and extensions. Projects can choose a different standard.
 For a declaration, use `:lua vim.lsp.buf.declaration()` where supported.
 Allow time for clangd to index a project before searching across files.
 
-Use `Space c h` while clangd is attached to a C or C++ buffer. It can
+Use `Space c h` in a C or C++ buffer once clangd has attached. It can
 find a matching file in a separate directory. If clangd can't identify a
 counterpart, Neovim displays a message and leaves the current file open.
+The key stays mapped after clangd stops and does nothing until it runs again.
 
 ### Header insertion
 
