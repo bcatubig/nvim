@@ -113,17 +113,26 @@ t.files({
 -- The filetypes whose files tflint is run for.
 local linted = { 'terraform', 'terraform-vars' }
 
+-- Whether the `terraform` on PATH runs. One that a version manager stands in
+-- for is on PATH wherever the manager is, and runs only where the manager
+-- finds its settings. tfenv looks for them in the config home, which is not
+-- the usual one when the checks are run from a second checkout: see
+-- check.lua. Asked once, for the three files that `terraform` formats.
+local runs
+local function terraform_runs()
+  if runs == nil then
+    runs = vim.system({ 'terraform', 'version' }):wait().code == 0
+  end
+  return runs
+end
+
 for _, case in ipairs(formatted) do
   local what, program, file, filetype, untidy, tidy = unpack(case)
   t.files({ [file] = text(untidy) })
 
   t.needs(program)
   t.check(('Saving %s file that is not formatted formats it'):format(what), function()
-    -- A `terraform` that a version manager stands in for is on PATH wherever
-    -- the manager is, and runs only where the manager finds its settings.
-    -- tfenv looks for them in the config home, which is not the usual one
-    -- when the checks are run from a second checkout: see check.lua.
-    if program == 'terraform' and vim.system({ 'terraform', 'version' }):wait().code ~= 0 then
+    if program == 'terraform' and not terraform_runs() then
       t.skip('terraform is on PATH and does not run')
     end
     if vim.list_contains(linted, filetype) then
