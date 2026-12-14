@@ -3,5 +3,15 @@
     "prefix": "step",
     "body": ["- name: ${1:Name}", "  run: ${2:command}"],
     "description": "Step that runs a script"
+  },
+  "Run step with a variable": {
+    "prefix": "stepenv",
+    "body": [
+      "- name: ${1:Name}",
+      "  env:",
+      "    ${2:VALUE}: \\${{ ${3:expression} }}",
+      "  run: ${4:echo \"\\$$2\"}"
+    ],
+    "description": "Step whose script reads an expression from a variable"
   }
 }

@@ -370,6 +370,40 @@ t.check('A step is a job step in a workflow and a composite step in an action', 
   end
 end)
 
+t.check('A step takes an expression through a variable that its script reads', function()
+  -- Ends the snippet of a part that fails, so the next check starts without it.
+  t.cleanup(MiniSnippets.session.stop)
+  for path, case in pairs({
+    -- The fields before the name of the variable, and the lines that only
+    -- one of the two has.
+    ['snippets/actions/.github/workflows/stepenv.yml'] = { 1, {} },
+    ['snippets/actions/.github/actions/stepenv/action.yml'] = { 2, { '  shell: bash' } },
+  }) do
+    local fields, own = unpack(case)
+    t.eq('a step with a variable in ' .. path, true, available(path).stepenv ~= nil)
+    t.keys('istepenv<C-j>')
+    t.idle()
+    for _ = 1, fields do
+      t.keys('i<C-l>')
+      t.idle()
+    end
+    t.keys('iTITLE')
+    -- Feedkeys returns before Neovim would announce the edit and sync linked fields.
+    vim.cmd.doautocmd('TextChanged')
+    local lines = vim.list_extend({ '- name: Name' }, own)
+    t.eq(
+      'the expression and the variable in ' .. path,
+      vim.list_extend(lines, {
+        '  env:',
+        '    TITLE: ${{ expression }}',
+        '  run: echo "$TITLE"',
+      }),
+      t.lines()
+    )
+    MiniSnippets.session.stop()
+  end
+end)
+
 t.needs('lua-language-server')
 
 t.check('The completion menu lists snippets below everything else that matches', function()

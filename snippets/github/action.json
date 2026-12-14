@@ -3,5 +3,16 @@
     "prefix": "step",
     "body": ["- name: ${1:Name}", "  shell: ${2:bash}", "  run: ${3:command}"],
     "description": "Composite step that runs a script"
+  },
+  "Composite run step with a variable": {
+    "prefix": "stepenv",
+    "body": [
+      "- name: ${1:Name}",
+      "  shell: ${2:bash}",
+      "  env:",
+      "    ${3:VALUE}: \\${{ ${4:expression} }}",
+      "  run: ${5:echo \"\\$$3\"}"
+    ],
+    "description": "Composite step whose script reads an expression from a variable"
   }
 }
