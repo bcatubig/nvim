@@ -255,18 +255,11 @@ local function format_key()
   return mapping.buffer == 1 and "the buffer's own" or 'the one every buffer has'
 end
 
--- Types <leader>cf in the buffer that is shown. It is typed, and does not
--- come from a mapping: what was changed before a key is typed is one step of
--- undo, and what the key changes is the next.
-local function press_format_key()
-  vim.api.nvim_feedkeys(vim.keycode('<leader>cf'), 'mtx', false)
-end
-
 -- Types the format key in a buffer where it is not to fix anything, and
 -- fails if it has the linter run all the same.
 local function must_not_fix(path)
   local runs = #fix_runs()
-  press_format_key()
+  t.keys('<leader>cf')
   -- A linter that the key started has been started by now, and has said so
   -- once it has ended.
   linter_ended(path)
@@ -290,7 +283,7 @@ end
 -- `text` in it.
 local function must_say_after_format_key(text)
   local said = fix_notifications()
-  press_format_key()
+  t.keys('<leader>cf')
   t.wait('a notification', function()
     return #said() > 0
   end)
@@ -345,7 +338,7 @@ t.check('A buffer that is made plain YAML gets the format key back', function()
 
   -- Made Ansible again, the buffer has the key that fixes its file.
   vim.bo[buf].filetype = 'yaml.ansible'
-  press_format_key()
+  t.keys('<leader>cf')
   must_show(buf, fixed)
 end)
 
@@ -354,7 +347,7 @@ t.check(
   function()
     local buf = open('shown')
     local said = fix_notifications()
-    press_format_key()
+    t.keys('<leader>cf')
     must_show(buf, fixed)
     -- The fix is an edit like any other: the file has it once it is saved.
     t.eq('whether the buffer has unsaved changes', true, vim.bo[buf].modified)
@@ -373,7 +366,7 @@ t.check('One undo after the format key brings back the text from before the key'
   -- Prettier would collapse these spaces on an ordinary save.
   vim.api.nvim_buf_set_lines(buf, 2, 3, false, { '  hosts:     cache' })
   local before = t.lines(buf)
-  press_format_key()
+  t.keys('<leader>cf')
   local expected = vim.deepcopy(fixed_valkey)
   expected[3] = before[3]
   must_show(buf, expected)
@@ -392,7 +385,7 @@ end)
 t.check("The format key runs the project's own ansible-lint, offline and in the project", function()
   local buf = open('run')
   local runs = #fix_runs()
-  press_format_key()
+  t.keys('<leader>cf')
   must_show(buf, fixed)
 
   -- The stand-in that keeps this list is the one in the project's virtual
@@ -420,7 +413,7 @@ t.check('A file in no project is fixed with ansible-lint run in its own folder',
   t.set(vim.env, 'PATH', path)
   local buf = t.open('../fix-loose/playbooks/site.yml')
   t.idle()
-  press_format_key()
+  t.keys('<leader>cf')
   must_show(buf, fixed)
   -- Where the language server has it linted, and not where Neovim happens to
   -- be, which may be a project with a lint configuration of its own.
@@ -431,7 +424,7 @@ end)
 t.check('The format key does not hold up the editor while ansible-lint runs', function()
   local buf = open('waiting')
   local before = t.lines(buf)
-  press_format_key()
+  t.keys('<leader>cf')
   -- The key has been dealt with, and the next one could be typed.
   t.eq('the text of the buffer before the linter is done', before, t.lines(buf))
   must_show(buf, fixed)
@@ -441,7 +434,7 @@ t.check('What is typed while ansible-lint runs is kept, and the fix is dropped',
   local buf = open('typing')
   local said = fix_notifications()
   local runs = #fix_runs()
-  press_format_key()
+  t.keys('<leader>cf')
   -- Typed before Neovim has had the time to hear from the linter.
   type_valkey(buf)
   local typed = t.lines(buf)
@@ -464,7 +457,7 @@ t.check('A file that is closed while ansible-lint runs is left alone, without a 
   end
   local shown = #messages()
   local runs = #fix_runs()
-  press_format_key()
+  t.keys('<leader>cf')
   vim.cmd.bwipeout(buf)
 
   fix_ended(playbook('closed'), runs)
@@ -476,8 +469,8 @@ end)
 t.check('The format key typed twice is still undone with one undo', function()
   local buf = open('twice')
   local before = t.lines(buf)
-  press_format_key()
-  press_format_key()
+  t.keys('<leader>cf')
+  t.keys('<leader>cf')
   must_show(buf, fixed)
   -- Both keys have been dealt with.
   t.eq('the copies beside the playbook', {}, function()
@@ -498,7 +491,7 @@ end)
 t.check('The format key says nothing when ansible-lint leaves a finding', function()
   local buf = open('upgrade')
   local said = fix_notifications()
-  press_format_key()
+  t.keys('<leader>cf')
 
   -- What the linter can fix is fixed, and what it cannot is still there.
   local expected = vim.deepcopy(fixed)
@@ -622,7 +615,7 @@ t.check('What ansible-lint could not fix is shown in the file afterwards', funct
   end
   t.eq('the findings before the key', { 'line 6: fqcn', 'line 8: package-latest' }, findings)
 
-  press_format_key()
+  t.keys('<leader>cf')
   -- The one that was fixed is gone, and the other is still there. The file
   -- need not be saved for that.
   t.eq('the findings after the key', { 'line 8: package-latest' }, findings)
@@ -644,7 +637,7 @@ t.check('ansible-lint itself names a module in full, and one undo takes that bac
   local said = fix_notifications()
   type_valkey(buf)
   local before = t.lines(buf)
-  press_format_key()
+  t.keys('<leader>cf')
   must_show(buf, fixed_valkey)
   t.eq('the text of the file', before_fix, vim.fn.readfile(t.path('../fix-real/site.yml')))
   t.idle()

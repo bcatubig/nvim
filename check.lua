@@ -74,7 +74,9 @@
 --
 --   t.keys(keys)          Types keys as a person would, mappings included,
 --                         and returns once Neovim has dealt with them:
---                         `<leader>cf`, `ggdd`, `<Esc>`.
+--                         `<leader>cf`, `ggdd`, `<Esc>`. As with keys that
+--                         are typed, one undo takes back what they changed
+--                         and leaves what was changed before them.
 --   t.complete(typed, label, action)
 --                         Types keys that end in Insert mode and waits for a
 --                         completion menu with an item that contains `label`.
@@ -235,7 +237,9 @@ local function run_checks(root)
   end
 
   function t.keys(keys)
-    vim.api.nvim_feedkeys(vim.keycode(keys), 'mx', false)
+    -- `t`: typed. Without it Neovim takes the keys to come from a mapping,
+    -- and undoes what they change together with what was changed before.
+    vim.api.nvim_feedkeys(vim.keycode(keys), 'mtx', false)
   end
 
   function t.complete(typed, label, action)
@@ -275,7 +279,7 @@ local function run_checks(root)
     })
     local timeout = vim.defer_fn(leave, patience * 1000)
     -- Returns when Insert mode is left.
-    vim.api.nvim_feedkeys(vim.keycode(typed), 'mx!', false)
+    vim.api.nvim_feedkeys(vim.keycode(typed), 'mtx!', false)
     for _, timer in ipairs({ timeout, settle }) do
       if not timer:is_closing() then
         timer:close()
