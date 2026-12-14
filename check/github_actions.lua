@@ -227,3 +227,62 @@ t.check('A filetype that was chosen by hand outlasts saving and renaming', funct
   vim.cmd('silent write | edit')
   t.eq('the workflow opened again', 'yaml.ghworkflow', vim.bo.filetype)
 end)
+
+-- The same text as a workflow, as the metadata of an action and as plain
+-- YAML, for the check that edits all three.
+local job = [[
+---
+build:
+  enabled: true
+  steps:
+    - checkout
+    - test
+]]
+t.files({
+  ['actions/.github/workflows/edited.yml'] = job,
+  ['actions/.github/actions/edited/action.yml'] = job,
+  ['actions/edited.yml'] = job,
+})
+
+-- Opens a file and returns what the editor does with its text: how the first
+-- key is highlighted, where the folds are, and what the lines are after one
+-- is commented out with `gcc` and one is opened with `o` below a key. The
+-- file is not saved, and the buffer is left as it was.
+local function yaml_behaviour(path, filetype)
+  local buf = t.open(path)
+  t.eq('the filetype of ' .. path, filetype, vim.bo[buf].filetype)
+
+  local seen = {}
+  vim.cmd.redraw()
+  seen.highlights = t.highlights(buf, 'build', 'yaml')
+  seen.folds = vim.tbl_map(vim.fn.foldlevel, vim.fn.range(1, vim.api.nvim_buf_line_count(buf)))
+
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  vim.cmd('normal gcc')
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  vim.cmd('normal otimeout: 5')
+  seen.lines = t.lines(buf)
+  vim.cmd('silent edit!')
+  return seen
+end
+
+t.check('Workflows and actions are highlighted, folded, commented and indented as YAML', function()
+  t.parsers('yaml')
+  local plain = yaml_behaviour('actions/edited.yml', 'yaml')
+  t.eq('the lines of plain YAML after editing', {
+    '---',
+    'build:',
+    '  timeout: 5',
+    '  # enabled: true',
+    '  steps:',
+    '    - checkout',
+    '    - test',
+  }, plain.lines)
+  t.eq('whether a key of plain YAML is highlighted', true, #plain.highlights > 0)
+  t.eq('whether plain YAML has folds', true, math.max(unpack(plain.folds)) > 0)
+
+  local workflow = yaml_behaviour('actions/.github/workflows/edited.yml', 'yaml.ghworkflow')
+  t.eq('the workflow, compared with the same text as plain YAML', plain, workflow)
+  local metadata = yaml_behaviour('actions/.github/actions/edited/action.yml', 'yaml.ghaction')
+  t.eq('the action, compared with the same text as plain YAML', plain, metadata)
+end)
