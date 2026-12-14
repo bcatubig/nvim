@@ -386,26 +386,42 @@ do
     'jinja_inline',
     -- The expressions of GitHub Actions: see below.
     'ghactions',
+    'gh_actions_expressions',
   }
 
-  -- nvim-treesitter does not know the parser for the expressions in a
-  -- workflow or an action, so it is told where the parser is, each time it
-  -- reads its list. queries/yaml/injections.scm says where it is used.
+  -- nvim-treesitter does not know the two parsers for the expressions in a
+  -- workflow or an action, so it is told where they are, each time it reads
+  -- its list. queries/yaml/injections.scm says where each is used. Both were
+  -- tested at these revisions with Neovim 0.13.0, and both are built for
+  -- ABI 15. Their highlighting rules come with them.
   --
-  -- `ghactions` reads what is written between "${{" and "}}". Tested at this
-  -- revision, which has the parser and the rules of release v0.2.5, with
-  -- Neovim 0.13.0 (ABI 15). It reads a condition written without "${{ }}"
-  -- as plain text.
+  -- `ghactions` reads what is written between "${{" and "}}". The revision
+  -- has the parser and the rules of its release v0.2.5. It reads a condition
+  -- that is written without "${{ }}" as plain text, which is why there is a
+  -- second parser.
+  --
+  -- `gh_actions_expressions` reads such a condition: `if: success()`. The
+  -- revision is its release v0.5.1. It does not read a name of one letter
+  -- (`steps.x`), nor a property after a call (`fromJSON(…).include`), and
+  -- shows nothing in a condition that has one. Inside "${{ }}" it fails on
+  -- more than that, so it is used for nothing else.
   vim.api.nvim_create_autocmd('User', {
     group = vim.api.nvim_create_augroup('config.expression_parsers', { clear = true }),
     pattern = 'TSUpdate',
-    desc = 'Tell nvim-treesitter where the parser for GitHub Actions expressions is',
+    desc = 'Tell nvim-treesitter where the parsers for GitHub Actions expressions are',
     callback = function()
-      require('nvim-treesitter.parsers').ghactions = {
+      local known = require('nvim-treesitter.parsers')
+      known.ghactions = {
         install_info = {
           url = gh('rmuir/tree-sitter-ghactions'),
           revision = '7a9cf6e0b4276fda6b28ee5c0261fad2bc25e5c8',
-          -- Its highlighting rules come with it.
+          queries = 'queries',
+        },
+      }
+      known.gh_actions_expressions = {
+        install_info = {
+          url = gh('Hdoc1509/tree-sitter-gh-actions-expressions'),
+          revision = '823a5876dcf3a1f5aa8cf9df2ac69eea6e8d7068',
           queries = 'queries',
         },
       }

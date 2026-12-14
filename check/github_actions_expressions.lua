@@ -39,10 +39,11 @@ jobs:
 t.files({ [workflow] = workflow_text })
 
 -- Opens a file once everything in these files can be highlighted: YAML, the
--- shell of a script, and `ghactions`, the parser that reads what is written
--- between "${{" and "}}".
+-- shell of a script, and the two parsers that read expressions. `ghactions`
+-- reads what is written between "${{" and "}}", and `gh_actions_expressions`
+-- a condition that is written without them.
 local function open(path)
-  t.parsers('yaml', 'bash', 'ghactions')
+  t.parsers('yaml', 'bash', 'ghactions', 'gh_actions_expressions')
   return t.open(path)
 end
 
@@ -58,4 +59,24 @@ t.check('An expression in a workflow is highlighted', function()
   }) do
     t.eq('the highlights of ' .. text, highlights, t.highlights(buf, text, 'ghactions'))
   end
+end)
+
+t.check('A condition written without "${{ }}" is highlighted', function()
+  local buf = open(workflow)
+  -- The `if` of the job.
+  for text, highlights in pairs({
+    ["github.ref == 'refs"] = { 'variable.builtin' },
+    ["ref == 'refs"] = { 'variable.member' },
+    ["== 'refs"] = { 'operator' },
+    ["'refs/heads/main' &&"] = { 'string' },
+    ['&& !cancelled'] = { 'operator' },
+    ['!cancelled'] = { 'operator' },
+    ['cancelled()'] = { 'function.builtin' },
+    ['()'] = { 'punctuation.bracket' },
+  }) do
+    local what = 'the highlights of ' .. text
+    t.eq(what, highlights, t.highlights(buf, text, 'gh_actions_expressions'))
+  end
+  -- The same words in the value of another key are a string and no more.
+  t.eq('the highlights of a value of `env`', { 'yaml.string' }, t.highlights(buf, 'github.actor'))
 end)
