@@ -154,9 +154,8 @@ do
   -- program is missing, conform says so once and the file is saved as it is.
   require('conform').setup({
     formatters_by_ft = {
-      -- A missing formatter must not let clangd reformat with its own defaults.
-      c = { 'clang-format', lsp_format = 'never' },
-      cpp = { 'clang-format', lsp_format = 'never' },
+      c = { 'clang-format' },
+      cpp = { 'clang-format' },
       -- Ansible files too: their filetype is `yaml.ansible`.
       yaml = { 'prettier', lsp_format = 'never' },
       markdown = { 'prettier' },
@@ -191,19 +190,6 @@ do
       end,
     },
     formatters = {
-      ['clang-format'] = {
-        prepend_args = function(_, ctx)
-          -- Let clang-format resolve project styles, including inherited ones.
-          if vim.bo[ctx.buf].filetype == 'cpp' then
-            return { '--fallback-style=none' }
-          end
-          if vim.fs.root(ctx.filename, { '.clang-format', '_clang-format' }) then
-            return {}
-          end
-          local style = vim.fs.joinpath(vim.fn.stdpath('config'), 'lua/config/c/clang-format.yaml')
-          return { '--style=file:' .. style }
-        end,
-      },
       terraform_fmt = {
         cwd = function(_, ctx)
           local project = require('config.terraform.project')
