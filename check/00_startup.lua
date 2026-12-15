@@ -172,10 +172,10 @@ local function linters()
   end
 end
 
--- Saves the workflow of the second repository and waits until both linters
--- have reported on it.
-local function save_control()
-  local buf = change(control .. '/.github/workflows/ci.yml')
+-- Saves the workflow of a repository and waits until both linters have
+-- reported on it.
+local function save_workflow(repository)
+  local buf = change(repository .. '/.github/workflows/ci.yml')
   t.eq(
     'the linters that have checked the workflow that was saved',
     { 'actionlint', 'yamllint' },
@@ -219,7 +219,7 @@ t.check('Typing in a workflow or an action checks nothing, and decides nothing a
   t.eq('what it would be opened as', 'yaml.ghaction', vim.filetype.match({ buf = action }))
   t.eq('its filetype', 'yaml', vim.bo[action].filetype)
 
-  save_control()
+  save_workflow(control)
   t.eq(
     'the runs of the linters',
     { 'actionlint in on-demand-control', 'yamllint in on-demand-control' },
@@ -228,10 +228,15 @@ t.check('Typing in a workflow or an action checks nothing, and decides nothing a
   t.eq('its filetype', 'yaml', vim.bo[action].filetype)
 end)
 
+-- A third repository, whose files the next check changes.
+local unwatched = '../on-demand-unwatched'
 t.files({
-  [control .. '/.github/workflows/release.yml'] = workflow,
-  [control .. '/.github/actions/tool/action.yml'] = 'name: Tool\ndescription: A tool\n',
-  [control .. '/notes.txt'] = 'To do\n',
+  [unwatched .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [unwatched .. '/.yamllint'] = 'rules:\n  truthy: enable\n',
+  [unwatched .. '/.github/workflows/ci.yml'] = workflow,
+  [unwatched .. '/.github/workflows/release.yml'] = workflow,
+  [unwatched .. '/.github/actions/tool/action.yml'] = 'name: Tool\ndescription: A tool\n',
+  [unwatched .. '/notes.txt'] = 'To do\n',
 })
 
 -- The files and directories that Neovim is told of when they change.
@@ -251,13 +256,13 @@ t.check('Nothing watches a repository for changes to its workflows and actions',
   -- Neovim itself watches each file that is opened, of whatever kind, for
   -- changes that are made to it elsewhere.
   local opened = {
-    control .. '/notes.txt',
-    control .. '/.github/workflows/ci.yml',
-    control .. '/.github/actions/tool/action.yml',
+    unwatched .. '/notes.txt',
+    unwatched .. '/.github/workflows/ci.yml',
+    unwatched .. '/.github/actions/tool/action.yml',
   }
   vim.iter(opened):each(change)
-  save_control()
-  local root = t.path(control)
+  save_workflow(unwatched)
+  local root = t.path(unwatched)
   -- What a watch for workflows would be on: the repository, or something
   -- in its .github other than the two files that are opened.
   local others = vim.tbl_filter(function(path)
