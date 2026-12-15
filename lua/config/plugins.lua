@@ -146,14 +146,14 @@ do
   -- Mason installs clang-format, goimports, prettier, ruff, shfmt and taplo. A
   -- project with its own prettier in node_modules gets that one. `terraform`
   -- is the system's, so that a file is formatted by the version its project is
-  -- run with. Where a program is missing, conform says so once and the file is
-  -- saved as it is.
+  -- run with. Where a program is missing, the language server formats if it
+  -- can; otherwise conform says so once and the file is saved as it is.
   require('conform').setup({
     formatters_by_ft = {
       c = { 'clang-format' },
       cpp = { 'clang-format' },
       -- Ansible files too: their filetype is `yaml.ansible`.
-      yaml = { 'prettier', lsp_format = 'never' },
+      yaml = { 'prettier' },
       markdown = { 'prettier' },
       json = { 'prettier' },
       jsonc = { 'prettier' },

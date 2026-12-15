@@ -1,6 +1,4 @@
 -- Git
-local map = vim.keymap.set
-
 local diff = require('mini.diff')
 diff.setup({
   view = {
@@ -12,4 +10,4 @@ diff.setup({
   options = { wrap_goto = true },
 })
 
-map('n', '<leader>go', diff.toggle_overlay, { desc = 'Toggle diff overlay' })
+vim.keymap.set('n', '<leader>go', diff.toggle_overlay, { desc = 'Toggle diff overlay' })
