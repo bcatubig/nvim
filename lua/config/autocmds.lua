@@ -125,8 +125,8 @@ vim.api.nvim_create_autocmd('BufWritePost', {
     local own = ev.match == vim.api.nvim_buf_get_name(ev.buf)
     -- Workflows and actions are linted as other YAML is. Ansible files have
     -- a linter of their own.
-    local actions = require('config.github_actions').filetypes
-    local yaml = bo.filetype == 'yaml' or vim.list_contains(actions, bo.filetype)
+    local actions = require('config.github_actions')
+    local yaml = bo.filetype == 'yaml' or vim.list_contains(actions.filetypes, bo.filetype)
     if own and bo.buftype == '' and yaml then
       require('config.yamllint').saved(ev.buf)
     end

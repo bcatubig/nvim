@@ -10,7 +10,7 @@ return {
   -- nvim-lspconfig has the server on every YAML file in a workflows folder.
   -- Here the filetype says what a file is, so the metadata of an action has
   -- the server too, and other YAML does not: lua/config/github_actions.lua.
-  filetypes = { 'yaml.ghworkflow', 'yaml.ghaction' },
+  filetypes = require('config.github_actions').filetypes,
   -- One server for a repository, for its workflows and its actions alike,
   -- and one for the files that are in none. nvim-lspconfig starts one for
   -- each workflows folder.

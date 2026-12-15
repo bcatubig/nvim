@@ -1,7 +1,7 @@
 local M = {}
 local api = vim.api
 local snippets = require('mini.snippets')
-local actions = require('config.github_actions').filetypes
+local actions = require('config.github_actions')
 
 -- Whether the cursor is in a script of a workflow or an action, which is
 -- asked of the shell's parser. Neovim cannot be asked for the language of the
@@ -56,7 +56,7 @@ local function collection(path)
     -- The YAML of the collection is for Kubernetes and Compose, which a
     -- workflow or an action has no use for. A script inside one has the
     -- snippets of the shell, with an expression in it or without.
-    if vim.list_contains(actions, ft) then
+    if vim.list_contains(actions.filetypes, ft) then
       if not in_script(context.buf_id) then
         return { languages.global }
       end
@@ -80,9 +80,10 @@ local function github_actions(dir)
     return snippets.gen_loader.from_file(vim.fs.joinpath(dir, name .. '.json'))
   end
   local shared = from('shared')
+  local workflow, action = unpack(actions.filetypes)
   local by_filetype = {
-    ['yaml.ghworkflow'] = { shared, from('workflow') },
-    ['yaml.ghaction'] = { shared, from('action') },
+    [workflow] = { shared, from('workflow') },
+    [action] = { shared, from('action') },
   }
   return function(context)
     return by_filetype[vim.bo[context.buf_id].filetype] or {}
