@@ -277,6 +277,16 @@ t.check('A file that becomes an action changes its language server, and back', f
     { gh_actions_ls = 1, yamlls = 0 },
     servers(buf, name, 'yamlls')
   )
+  -- Under a name that is no workflow's, the workflow's server goes as well.
+  vim.cmd.file(vim.fn.fnameescape(t.path('actions/.github/workflows/draft-server.yml.off')))
+  t.attached(buf, 'yamlls')
+  t.eq(
+    'the servers of a workflow that is put aside',
+    { gh_actions_ls = 0, yamlls = 1 },
+    servers(buf, name, 'yamlls')
+  )
+  vim.cmd.file(vim.fn.fnameescape(t.path('actions/.github/workflows/draft-server.yml')))
+  t.attached(buf, name)
   vim.cmd.file(vim.fn.fnameescape(t.path('actions/tools/draft-server/settings.yml')))
   t.attached(buf, 'yamlls')
   t.eq(
