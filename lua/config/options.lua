@@ -86,3 +86,16 @@ vim.diagnostic.config({
 vim.filetype.add({
   extension = { tmpl = 'gotmpl', gotmpl = 'gotmpl', gohtml = 'gotmpl' },
 })
+
+-- Ansible. A YAML file is Ansible when a directory above it holds ansible.cfg.
+-- Its filetype is then `yaml.ansible`, which Neovim treats as YAML and which
+-- the Ansible language server attaches to. Ansible's templates are Jinja
+-- files, and Neovim knows only the `.jinja` ending as one.
+vim.filetype.add({
+  pattern = {
+    ['.*%.ya?ml'] = function(path)
+      return vim.fs.root(path, 'ansible.cfg') and 'yaml.ansible' or nil
+    end,
+  },
+  extension = { j2 = 'jinja', jinja2 = 'jinja' },
+})

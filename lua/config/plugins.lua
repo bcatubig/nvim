@@ -279,46 +279,6 @@ do
           end
         end,
       },
-      -- No filetype above names this one: <leader>cf runs it in an Ansible
-      -- buffer (after/ftplugin/ansible.lua). conform's own definition has the
-      -- linter work on a copy of the buffer beside the file and takes the
-      -- exit statuses it ends with after a fix; this changes the rest.
-      ['ansible-lint'] = {
-        -- The linter that the language server has run: the one of the
-        -- project's virtual environment where that has one, otherwise the
-        -- one on PATH (after/lsp/ansiblels.lua).
-        command = function(_, ctx)
-          local ansible = require('config.ansible')
-          local bin = ansible.venv_bin(vim.fs.root(ctx.buf, ansible.root_markers))
-          return ansible.program_path(bin, 'ansible-lint') or 'ansible-lint'
-        end,
-        -- The linter never fetches collections or schemas from the network.
-        -- It takes the copy for a file of the copy's name, which the
-        -- project's ignore file does not list, so it is told to skip the
-        -- rules that file exempts the buffer's file from.
-        args = function(self, ctx)
-          local args = { '--fix', '--offline' }
-          local file = vim.api.nvim_buf_get_name(ctx.buf)
-          local skip = require('config.ansible').ignored_rules(self.cwd(self, ctx), file)
-          if #skip > 0 then
-            table.insert(args, '--skip-list=' .. table.concat(skip, ','))
-          end
-          table.insert(args, '$FILENAME')
-          return args
-        end,
-        -- Where the language server has the file linted: in its project, and
-        -- a file in no project in its own folder.
-        cwd = function(_, ctx)
-          return vim.fs.root(ctx.buf, require('config.ansible').root_markers) or ctx.dirname
-        end,
-      },
-      prettier = {
-        -- Prettier cannot infer a parser from this extensionless YAML file.
-        -- Keep --stdin-filepath so project overrides still apply.
-        prepend_args = function(_, ctx)
-          return vim.fs.basename(ctx.filename) == '.ansible-lint' and { '--parser', 'yaml' } or {}
-        end,
-      },
     },
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
     -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
@@ -364,11 +324,6 @@ do
     'gowork',
     -- Go templates: see "Filetypes" in options.lua.
     'gotmpl',
-    -- For lua/config/template_host.lua: languages that templates generate and
-    -- that nothing else here needs.
-    'properties',
-    'xml',
-    'ini',
     -- Jinja takes both: `jinja` reads a template, and gets most of its
     -- highlighting rules from `jinja_inline`.
     'jinja',
