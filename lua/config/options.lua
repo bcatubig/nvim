@@ -4,6 +4,15 @@ local o = vim.opt
 o.foldlevelstart = 99
 o.swapfile = false
 
+-- Indent is 2 spaces everywhere. A built-in filetype plugin that sets its own
+-- (Python, Go) and a project's editorconfig override this.
+o.shiftwidth = 2
+o.expandtab = true
+
+-- The diagnostic message for the cursor's line appears this many milliseconds
+-- after the cursor stops. Neovim's default is four seconds.
+o.updatetime = 250
+
 -- No Python provider: nothing here uses `:python3` or a Python remote plugin.
 -- Left on, the first Python file waits while Neovim looks for an interpreter
 -- that has `pynvim`.
