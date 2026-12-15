@@ -143,10 +143,11 @@ do
   -- program named for it. Any other filetype is formatted by its language
   -- server, where it has one that formats: Lua has.
   --
-  -- Mason installs clang-format, goimports, prettier, ruff, shfmt and taplo. A project with
-  -- its own prettier in node_modules gets that one. `terraform` is the system's, so
-  -- that a file is formatted by the version its project is run with. Where a
-  -- program is missing, conform says so once and the file is saved as it is.
+  -- Mason installs clang-format, goimports, prettier, ruff, shfmt and taplo. A
+  -- project with its own prettier in node_modules gets that one. `terraform`
+  -- is the system's, so that a file is formatted by the version its project is
+  -- run with. Where a program is missing, conform says so once and the file is
+  -- saved as it is.
   require('conform').setup({
     formatters_by_ft = {
       c = { 'clang-format' },
@@ -235,14 +236,16 @@ do
       search = true,
     },
   })
-  -- mini.basics takes gO for "put empty line above": give it back to Neovim's default action.
+  -- mini.basics takes gO for "put empty line above": give it back to Neovim's
+  -- default action.
   map('n', 'gO', vim.lsp.buf.document_symbol, { desc = 'vim.lsp.buf.document_symbol()' })
   -- Extra textobjects, used after `a` or `i`: D diagnostic, I indent, N number.
   local extra = require('mini.extra')
   extra.setup({})
   local gen_ai_spec = extra.gen_ai_spec
   require('mini.ai').setup({
-    -- No "last" objects: `al` and `il` stay Neovim's own whole-buffer and current-line objects.
+    -- No "last" objects: `al` and `il` stay Neovim's own whole-buffer and
+    -- current-line objects.
     mappings = { around_last = '', inside_last = '' },
     custom_textobjects = {
       D = gen_ai_spec.diagnostic(),
@@ -348,7 +351,8 @@ do
   hipatterns.setup({
     highlighters = {
       hex_color = hipatterns.gen_highlighter.hex_color({
-        -- Neovim highlights the colors that the HTML and stylesheet servers report.
+        -- Neovim highlights the colors that the HTML and stylesheet servers
+        -- report.
         filter = function(buf)
           return not vim.list_contains({ 'html', 'css', 'scss', 'less' }, vim.bo[buf].filetype)
         end,
