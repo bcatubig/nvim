@@ -110,6 +110,17 @@ local function decide_again(ev)
   end
 end
 
+-- Lets a treesitter query ask whether it is looking at a workflow or at the
+-- metadata of an action, with `(#github-actions-buffer?)`.
+-- queries/yaml/injections.scm uses it to highlight expressions, which other
+-- YAML does not have. A block of YAML in a file of another kind is not one.
+--
+-- init.lua loads this file, and so does plugin/github_actions.lua, for Neovim
+-- started without init.lua.
+vim.treesitter.query.add_predicate('github-actions-buffer?', function(_, _, source)
+  return type(source) == 'number' and vim.list_contains(M.filetypes, vim.bo[source].filetype)
+end, { force = true })
+
 local group = vim.api.nvim_create_augroup('config.github_actions', { clear = true })
 
 vim.api.nvim_create_autocmd('FileType', {
@@ -123,6 +134,26 @@ vim.api.nvim_create_autocmd('FileType', {
     local yaml = vim.api.nvim_buf_get_name(ev.buf):find('%.ya?ml$') ~= nil
     vim.b[ev.buf].filetype_chosen = (yaml or vim.list_contains(M.filetypes, now))
       and vim.filetype.match({ buf = ev.buf }) ~= now
+  end,
+})
+
+vim.api.nvim_create_autocmd('FileType', {
+  group = group,
+  desc = 'Read the strings of a YAML buffer again when its filetype changes',
+  callback = function(ev)
+    if vim.treesitter.language.get_lang(ev.match) ~= 'yaml' then
+      return
+    end
+    -- What is highlighted inside the strings of a YAML buffer depends on its
+    -- filetype: expressions in a workflow or an action, Jinja in an Ansible
+    -- file. Neovim decides that when it reads the text, and a new filetype
+    -- does not make it read the text again. So it is told to, and a buffer
+    -- that becomes a workflow gets its expressions, and one that stops being
+    -- one loses them.
+    local parser = vim.treesitter.get_parser(ev.buf, 'yaml', { error = false })
+    if parser then
+      parser:invalidate(true)
+    end
   end,
 })
 
