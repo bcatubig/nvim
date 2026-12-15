@@ -97,7 +97,7 @@ do
   --
   -- The system still has to provide:
   -- - Node 24 or newer, with npm, for Ansible, YAML, web development and Prettier;
-  -- - Go, to build gopls;
+  -- - Go, to build gopls and goimports;
   -- - a C compiler, to build the treesitter parsers;
   -- - `python3`, with its virtual environment module, for ty;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
@@ -129,6 +129,7 @@ do
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.
       'clang-format',
+      { 'goimports', condition = when_on_path('go') },
       'shfmt',
       'taplo',
       { 'prettier', condition = when_on_path('npm') },
@@ -145,9 +146,9 @@ do
   -- conform formats a buffer when it is saved and on <leader>cf, which is
   -- mapped in keymaps.lua. A filetype that is listed here is formatted by the
   -- program named for it. Any other filetype is formatted by its language
-  -- server, where it has one that formats: Lua, Python and Go have.
+  -- server, where it has one that formats: Lua has.
   --
-  -- Mason installs clang-format, prettier, shfmt and taplo. A project with
+  -- Mason installs clang-format, goimports, prettier, ruff, shfmt and taplo. A project with
   -- its own prettier in node_modules gets that one. `terraform` is the system's, so
   -- that a file is formatted by the version its project is run with. Where a
   -- program is missing, conform says so once and the file is saved as it is.
@@ -170,6 +171,9 @@ do
       typescriptreact = { 'prettier' },
       sh = { 'shfmt' },
       bash = { 'shfmt' },
+      -- goimports formats as well as sorting the imports.
+      go = { 'goimports' },
+      python = { 'ruff_organize_imports', 'ruff_format' },
       toml = { 'taplo' },
       terraform = { 'terraform_fmt' },
       ['terraform-vars'] = { 'terraform_fmt' },
