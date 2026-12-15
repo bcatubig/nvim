@@ -69,8 +69,17 @@ local function change(path)
 end
 
 t.check('A text file beside a workflow is changed and saved without loading more', function()
+  -- Counts the times a file's repository is looked for, which is a walk up
+  -- its folders that only a workflow or an action is to cost.
+  local actions = require('config.github_actions')
+  local root, looked = actions.root, 0
+  t.set(actions, 'root', function(...)
+    looked = looked + 1
+    return root(...)
+  end)
   local buf = change(repo .. '/notes.txt')
   t.eq('the filetype', 'text', vim.bo[buf].filetype)
+  t.eq('the times its repository was looked for', 0, looked)
   -- Without what runs them, neither linter was started or is about to be.
   t.eq('what is loaded', {}, loaded())
   t.eq(
