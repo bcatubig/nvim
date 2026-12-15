@@ -8,26 +8,93 @@
 local M = {}
 local ns = vim.api.nvim_create_namespace('config.actionlint')
 
+local severity = vim.diagnostic.severity
+-- actionlint grades nothing: all it finds is an error to it. Only what
+-- ShellCheck finds in a script comes with a level, ShellCheck's own.
+local levels = {
+  error = severity.ERROR,
+  warning = severity.WARN,
+  info = severity.INFO,
+  style = severity.HINT,
+}
+
+-- The lines that actionlint read for a workflow. A buffer without unsaved
+-- changes has them, and for a workflow that is not opened they are read from
+-- the file, which stays unopened.
+---@param buf integer
+---@return string[]
+local function lines(buf)
+  if vim.api.nvim_buf_is_loaded(buf) then
+    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  end
+  local path = vim.api.nvim_buf_get_name(buf)
+  return vim.fn.filereadable(path) == 1 and vim.fn.readfile(path) or {}
+end
+
+-- Where a place in the script of a step is in its workflow, or nil where
+-- that takes more than counting lines: the script is on the line of its key,
+-- or is a block whose lines YAML joins (`run: >`).
+---@param text string[] the lines of the workflow
+---@param key integer the line of the step's `run`, from 0
+---@param line integer the line in the script, from 1
+---@param column integer the character in that line, from 1
+---@return integer? lnum
+---@return integer? col
+local function script_position(text, key, line, column)
+  if not (text[key + 1] or ''):find(':%s*|[-+]?%s*$') then
+    return
+  end
+  -- A block is indented as its first line with text is, and the script is
+  -- what follows that indentation.
+  local indent
+  for i = key + 2, #text do
+    if text[i]:find('%S') then
+      indent = #text[i]:match('^ *')
+      break
+    end
+  end
+  local target = text[key + 1 + line]
+  if not indent or not target or #target < indent then
+    return
+  end
+  local script = target:sub(indent + 1)
+  return key + line, indent + vim.str_byteindex(script, 'utf-32', column - 1, false)
+end
+
 -- What actionlint found, as the diagnostics of each workflow's buffer.
 ---@param root string the repository, which actionlint was run in
 ---@param output string
 ---@return table<integer, vim.Diagnostic[]>
 local function diagnostics(root, output)
-  local found = {}
+  local found, text = {}, {}
   for _, finding in ipairs(vim.json.decode(output)) do
     -- A workflow that was never opened gets a buffer, which stays unloaded.
     local buf = vim.fn.bufadd(vim.fs.joinpath(root, finding.filepath))
-    found[buf] = found[buf] or {}
-    table.insert(found[buf], {
-      lnum = finding.line - 1,
-      -- actionlint counts bytes, as Neovim does, and names the last one.
-      col = finding.column - 1,
+    local item = {
+      -- actionlint counts from 1, and gives 0 where it has no place to name:
+      -- text that is not YAML has a line and no column.
+      lnum = math.max(finding.line - 1, 0),
+      -- It counts bytes, as Neovim does, and names the last one.
+      col = math.max(finding.column - 1, 0),
       end_col = finding.end_column,
-      severity = vim.diagnostic.severity.ERROR,
+      severity = severity.ERROR,
       source = 'actionlint',
       code = finding.kind,
       message = finding.message,
-    })
+    }
+    -- What ShellCheck finds, actionlint reports at the `run` of the step,
+    -- with ShellCheck's level and the place in the script in the message.
+    local level, line, column = finding.message:match('^shellcheck .-: SC%d+:(%a+):(%d+):(%d+):')
+    if level then
+      item.severity = levels[level] or item.severity
+      text[buf] = text[buf] or lines(buf)
+      local lnum, col = script_position(text[buf], item.lnum, tonumber(line), tonumber(column))
+      if lnum then
+        item.lnum, item.col, item.end_col = lnum, col, nil
+      end
+    end
+    found[buf] = found[buf] or {}
+    table.insert(found[buf], item)
   end
   return found
 end

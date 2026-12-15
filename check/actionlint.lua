@@ -29,8 +29,21 @@ test -z "$found"
 ]=],
 })
 
+-- Takes away what actionlint found when the check ends, so that the lists
+-- of later checks hold only what those checks put there.
+local function forget_at_end()
+  t.cleanup(function()
+    for _, item in ipairs(vim.diagnostic.get(nil)) do
+      if item.source == 'actionlint' then
+        vim.diagnostic.reset(item.namespace, item.bufnr)
+      end
+    end
+  end)
+end
+
 local function tools()
   t.set(vim.env, 'PATH', t.path(bin) .. ':' .. vim.env.PATH)
+  forget_at_end()
 end
 
 -- What the stand-in reports for a repository from now on: a list of
@@ -115,13 +128,18 @@ jobs:
 local once = '../actionlint-once'
 t.files({
   [once .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [once .. '/.github/actions/tool/action.yml'] = 'name: Tool\ndescription: A tool\n',
   [workflow(once, 'reuse.yml')] = reusable,
   [workflow(once, 'caller.yml')] = caller,
 })
 
-t.check('Saving a workflow checks all workflows of its repository, in one run', function()
+t.check('Saving an action and a workflow checks the workflows of their repository once', function()
   tools()
   report(once, { { 'caller.yml', 6, 7, 12, 'workflow-call', 'input "target" is not defined' } })
+  -- Three saves, of an action and of a workflow.
+  local tool = t.open(once .. '/.github/actions/tool/action.yml')
+  t.eq('the filetype of the action', 'yaml.ghaction', vim.bo[tool].filetype)
+  vim.cmd('silent write')
   t.open(workflow(once, 'reuse.yml'))
   vim.cmd('silent write')
   vim.cmd('silent write')
@@ -160,7 +178,8 @@ t.check('A run that finds less clears what was repaired, and a clean one everyth
   report(repair, {
     { 'caller.yml', 4, 11, 39, 'workflow-call', 'input "target" is required' },
     { 'caller.yml', 6, 7, 12, 'workflow-call', 'input "target" is not defined' },
-    { 'other.yml', 6, 7, 12, 'workflow-call', 'input "target" is not defined' },
+    -- Text that is not YAML is reported without a column.
+    { 'other.yml', 6, 0, 0, 'syntax-check', 'could not parse as YAML' },
   })
   t.open(workflow(repair, 'reuse.yml'))
   vim.cmd('silent write')
@@ -171,7 +190,7 @@ t.check('A run that finds less clears what was repaired, and a clean one everyth
       return findings(workflow(repair, 'caller.yml'))
     end
   )
-  t.eq('one in the other', { { 5, 6, 'workflow-call' } }, findings(workflow(repair, 'other.yml')))
+  t.eq('one in the other', { { 5, 0, 'syntax-check' } }, findings(workflow(repair, 'other.yml')))
 
   report(repair, { { 'caller.yml', 6, 7, 12, 'workflow-call', 'input "target" is not defined' } })
   vim.cmd('silent write')
@@ -440,4 +459,344 @@ t.check('A workflow that is removed or renamed loses the findings of its old fil
   report(moved, { finding('renamed.yml') })
   vim.cmd('silent write')
   t.eq('findings under the new name, after a run', 1, found)
+end)
+
+-- Scripts as actionlint gives them to ShellCheck: a block that keeps its
+-- lines, a script on the line of its key, a block whose lines are joined,
+-- and a block that starts with an empty line.
+local scripts = '../actionlint-scripts'
+t.files({
+  [scripts .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [workflow(scripts, 'reuse.yml')] = reusable,
+  [workflow(scripts, 'shell.yml')] = [[
+on: push
+jobs:
+  script:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Block
+        run: |
+          echo "héllo"
+          if true; then
+            echo "é" $UNQUOTED
+          fi
+      - run: echo $INLINE
+      - run: >
+          echo folded
+          $FOLDED
+      - run: |-
+
+          echo $AFTER_BLANK
+]],
+})
+
+t.check('What ShellCheck finds in a script is shown on the line of the script', function()
+  tools()
+  local function shell(line, position)
+    local message =
+      'shellcheck reported issue in this script: SC2086:%s: Double quote to prevent globbing'
+    return { 'shell.yml', line, 9, 12, 'shellcheck', message:format(position) }
+  end
+  -- Where actionlint reports them: at the `run` of each step, with the place
+  -- in the script, counted in characters from 1, in the message.
+  report(scripts, {
+    shell(7, 'info:3:12'),
+    shell(12, 'warning:1:6'),
+    shell(13, 'error:1:13'),
+    shell(16, 'style:2:6'),
+  })
+  local function found()
+    local buf = buffer(workflow(scripts, 'shell.yml'))
+    return vim.tbl_map(function(item)
+      return { item.lnum, item.col, item.severity, item.code }
+    end, buf and t.diagnostics(buf, { source = 'actionlint' }) or {})
+  end
+  local expected = {
+    -- In a block: on the line of the script, at the byte of the character.
+    { 9, 22, severity.INFO, 'shellcheck' },
+    -- On the line of the key, and where lines are joined: at the key.
+    { 11, 8, severity.WARN, 'shellcheck' },
+    { 12, 8, severity.ERROR, 'shellcheck' },
+    { 17, 15, severity.HINT, 'shellcheck' },
+  }
+
+  -- Read from the file while the workflow is not opened, and from its
+  -- buffer once it is.
+  t.open(workflow(scripts, 'reuse.yml'))
+  vim.cmd('silent write')
+  t.eq('the findings in the unopened workflow', expected, found)
+  t.eq(
+    'the workflow was opened',
+    false,
+    vim.api.nvim_buf_is_loaded(buffer(workflow(scripts, 'shell.yml')))
+  )
+  t.open(workflow(scripts, 'shell.yml'))
+  vim.diagnostic.reset(nil, 0)
+  vim.cmd('silent write')
+  t.eq('the findings in the opened workflow', expected, found)
+end)
+
+-- From here on actionlint is the real one: a workflow that uses an action
+-- and a reusable workflow of its repository.
+local real = '../actionlint-real'
+t.files({
+  [real .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [real .. '/.github/actions/greet/action.yml'] = [[
+name: Greet
+description: Says hello
+inputs:
+  whom:
+    description: Who to greet
+    required: true
+runs:
+  using: composite
+  steps:
+    - run: echo "Hello, $WHOM"
+      shell: bash
+      env:
+        WHOM: ${{ inputs.whom }}
+]],
+  [workflow(real, 'reuse.yml')] = reusable,
+  [workflow(real, 'ci.yml')] = [[
+name: CI
+on: push
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/greet
+        with:
+          whom: world
+  deploy:
+    needs: greet
+    uses: ./.github/workflows/reuse.yml
+    with:
+      target: production
+]],
+})
+
+t.needs('actionlint')
+
+t.check('With formatting off, a renamed input and a job cycle show in the workflow', function()
+  t.set(vim.g, 'disable_autoformat', true)
+  forget_at_end()
+  local notified = t.notified()
+  local function found()
+    return findings(workflow(real, 'ci.yml'))
+  end
+  -- Changes one line of the current buffer and saves it.
+  local function change(line, text)
+    vim.api.nvim_buf_set_lines(0, line, line + 1, false, { text })
+    vim.cmd('silent write')
+  end
+
+  -- An input of the action: the workflow passes one that is gone, and not
+  -- the one that is required now.
+  local buf = t.open(real .. '/.github/actions/greet/action.yml')
+  t.eq('the filetype of the action', 'yaml.ghaction', vim.bo[buf].filetype)
+  change(3, '  name:')
+  t.eq('the findings for the action', { { 6, 14, 'action' }, { 8, 10, 'action' } }, found)
+  local ci = assert(buffer(workflow(real, 'ci.yml')))
+  t.eq('the workflow was opened', false, vim.api.nvim_buf_is_loaded(ci))
+  t.eq('the findings in the action itself', {}, t.diagnostics(buf, { source = 'actionlint' }))
+  local items = t.diagnostics(ci, { source = 'actionlint', severity = severity.ERROR })
+  table.sort(items, function(a, b)
+    return a.lnum < b.lnum
+  end)
+  t.eq('what is missing', true, items[1].message:find('missing input "name"', 1, true) ~= nil)
+  t.eq(
+    'what is unknown',
+    true,
+    items[2].message:find('input "whom" is not defined', 1, true) ~= nil
+  )
+  -- actionlint marks the key with its colon.
+  t.eq('the end of the unknown input', 15, items[2].end_col)
+  -- The list of all diagnostics has the workflow, which is not opened.
+  t.cleanup(function()
+    t.keys('<Esc>')
+  end)
+  t.keys('<leader>sdmissing input')
+  t.eq('the finding is in the list', true, function()
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      local list = vim.api.nvim_win_get_buf(win)
+      if vim.bo[list].filetype == 'TelescopeResults' then
+        -- A row is the place, the message and the file.
+        return vim.iter(vim.api.nvim_buf_get_lines(list, 0, -1, false)):any(function(row)
+          return row:find('7:15 .*missing input "name".*workflows/ci%.yml$') ~= nil
+        end)
+      end
+    end
+  end)
+  t.keys('<Esc>')
+  change(3, '  whom:')
+  t.eq('the findings once the action is repaired', {}, found)
+
+  -- An input of the reusable workflow.
+  t.open(workflow(real, 'reuse.yml'))
+  change(3, '      environment:')
+  t.eq('the findings for the reusable workflow', { { 13, 6, 'workflow-call' } }, found)
+  change(3, '      target:')
+  t.eq('the findings once the reusable workflow is repaired', {}, found)
+
+  -- Two jobs that wait for each other.
+  t.open(workflow(real, 'ci.yml'))
+  vim.api.nvim_buf_set_lines(0, 4, 4, false, { '    needs: deploy' })
+  vim.cmd('silent write')
+  t.eq('the finding for the cycle', { { 3, 2, 'job-needs' } }, found)
+  vim.api.nvim_buf_set_lines(0, 4, 5, false, {})
+  vim.cmd('silent write')
+  t.eq('the findings once the cycle is repaired', {}, found)
+  t.eq('messages', {}, notified())
+end)
+
+-- A repository whose settings tell actionlint to pass over one of the two
+-- things it finds, and a linked worktree of it without settings.
+local settings = '../actionlint-settings'
+local needs = [[
+name: CI
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    needs: nothing
+    steps:
+      - run: echo first
+  second:
+    runs-on: ubuntu-latest
+    needs: nowhere
+    steps:
+      - run: echo second
+]]
+t.files({
+  [settings .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [settings .. '/.github/actionlint.yaml'] = [[
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - needs job "nothing"
+]],
+  [workflow(settings, 'ci.yml')] = needs,
+  [settings .. '/tree/.git'] = 'gitdir: ../.git/worktrees/tree\n',
+  [workflow(settings .. '/tree', 'ci.yml')] = needs,
+})
+
+t.check('actionlint follows the settings of the repository that a workflow is in', function()
+  forget_at_end()
+  -- The settings name workflows from the top of the repository, which is
+  -- not where Neovim is.
+  t.eq('Neovim is in the repository', false, vim.startswith(vim.fn.getcwd(), t.path(settings)))
+  t.open(workflow(settings, 'ci.yml'))
+  vim.cmd('silent write')
+  t.eq('the findings in the repository', { { 8, 2, 'job-needs' } }, function()
+    return findings(workflow(settings, 'ci.yml'))
+  end)
+  t.open(workflow(settings .. '/tree', 'ci.yml'))
+  vim.cmd('silent write')
+  t.eq(
+    'the findings in its linked worktree',
+    { { 3, 2, 'job-needs' }, { 8, 2, 'job-needs' } },
+    function()
+      return findings(workflow(settings .. '/tree', 'ci.yml'))
+    end
+  )
+  t.eq('the findings in the repository after that', 1, #findings(workflow(settings, 'ci.yml')))
+end)
+
+local shell = '../actionlint-shell'
+t.files({
+  [shell .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [workflow(shell, 'ci.yml')] = [[
+name: CI
+on: push
+jobs:
+  script:
+    runs-on: ubuntu-latest
+    needs: nothing
+    steps:
+      - name: Block
+        run: |
+          echo "héllo"
+          if true; then
+            echo "é" $UNQUOTED
+          fi
+      - run: echo $INLINE
+]],
+})
+
+t.check('actionlint checks scripts with ShellCheck, and without it checks the rest', function()
+  t.need('shellcheck')
+  forget_at_end()
+  local notified = t.notified()
+  local function found()
+    local buf = buffer(workflow(shell, 'ci.yml'))
+    local items = buf and t.diagnostics(buf, { source = 'actionlint' }) or {}
+    table.sort(items, function(a, b)
+      return a.lnum < b.lnum
+    end)
+    return vim.tbl_map(function(item)
+      return { item.lnum, item.col, item.severity, item.code }
+    end, items)
+  end
+  local buf = t.open(workflow(shell, 'ci.yml'))
+  vim.cmd('silent write')
+  t.eq('the findings with ShellCheck', {
+    { 3, 2, severity.ERROR, 'job-needs' },
+    { 11, 22, severity.INFO, 'shellcheck' },
+    { 13, 8, severity.INFO, 'shellcheck' },
+  }, found)
+  t.eq('the rule of ShellCheck', true, t.diagnostics(buf, { text = 'SC2086:info:3:12' })[1] ~= nil)
+
+  t.set(vim.env, 'PATH', t.path_without('shellcheck'))
+  vim.cmd('silent write')
+  t.eq('the findings without ShellCheck', { { 3, 2, severity.ERROR, 'job-needs' } }, found)
+  t.eq('messages', {}, notified())
+end)
+
+-- A stand-in for yamllint that finds something on the line where actionlint
+-- and the language server each find something too.
+local others = '../actionlint-others'
+t.files({
+  [others .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [others .. '/.yamllint'] = 'rules:\n  truthy: enable\n',
+  [workflow(others, 'ci.yml')] = [[
+name: CI
+on: push
+jobs:
+  script:
+    runs-on: ubuntu-latest
+    needs: nothing
+    steps:
+      - run: echo checked
+]],
+  ['../actionlint-yamllint/yamllint'] = [=[#!/bin/sh
+for file do :; done
+echo "$file:4:3: [warning] found by yamllint (control)"
+]=],
+})
+
+t.check('actionlint leaves what the language server and yamllint find as it is', function()
+  t.need('gh-actions-language-server')
+  forget_at_end()
+  t.set(vim.env, 'PATH', t.path('../actionlint-yamllint') .. ':' .. vim.env.PATH)
+  local buf = t.open(workflow(others, 'ci.yml'))
+  -- Who found something on the line of the job. The language server names
+  -- no source.
+  local function on_job_line()
+    local sources = {}
+    for _, item in ipairs(vim.diagnostic.get(buf, { lnum = 3 })) do
+      sources[#sources + 1] = item.source or 'language server'
+    end
+    table.sort(sources)
+    return sources
+  end
+  t.attached(buf, 'gh_actions_ls')
+  t.eq('found before a save', { 'language server' }, on_job_line)
+  vim.cmd('silent write')
+  t.eq('found after a save', { 'actionlint', 'language server', 'yamllint' }, on_job_line)
+
+  -- The language server follows the text, and actionlint the file.
+  vim.api.nvim_buf_set_lines(buf, 5, 6, false, {})
+  t.eq('found after the repair, before a save', { 'actionlint', 'yamllint' }, on_job_line)
+  vim.cmd('silent write')
+  t.eq('found after the repair is saved', { 'yamllint' }, on_job_line)
 end)
