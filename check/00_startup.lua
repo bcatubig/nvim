@@ -257,6 +257,48 @@ t.check('Nothing watches a repository for changes to its workflows and actions',
   t.eq('what is watched besides the files that are opened', {}, others)
 end)
 
+-- Stand-ins for the programs that fetch things from the network. They give
+-- no answer: each waits until the check has ended.
+local offline = '../on-demand-offline'
+local silent = [=[#!/bin/sh
+while [ ! -e "$CHECK_NETWORK_BACK" ]; do sleep 0.05; done
+]=]
+t.files({
+  [offline .. '/curl'] = silent,
+  [offline .. '/wget'] = silent,
+  [offline .. '/gh'] = silent,
+  [offline .. '/npm'] = silent,
+})
+
+t.check('Neovim starts on a workflow while the network gives no answer', function()
+  local back = vim.fn.tempname()
+  t.cleanup(function()
+    vim.fn.writefile({}, back)
+  end)
+  -- A second Neovim, which starts as this one did, with this config. It
+  -- says what the file is once it has started, and that it never does if
+  -- starting waits for an answer.
+  local neovim = vim.system({
+    vim.v.progpath,
+    '--headless',
+    '-c',
+    'lua io.stdout:write(vim.bo.filetype)',
+    '-c',
+    'qall!',
+    t.path(repo .. '/.github/workflows/ci.yml'),
+  }, {
+    text = true,
+    env = {
+      PATH = t.path(offline) .. ':' .. vim.env.PATH,
+      CHECK_NETWORK_BACK = back,
+      XDG_STATE_HOME = t.path('../on-demand-state'),
+    },
+  })
+  local result = neovim:wait(30000)
+  t.eq('how Neovim ended', { code = 0, signal = 0 }, { code = result.code, signal = result.signal })
+  t.eq('what it says the file is', 'yaml.ghworkflow', result.stdout)
+end)
+
 t.files({
   ['tf-nav/main.tf'] = [[
 variable "region_code" {
