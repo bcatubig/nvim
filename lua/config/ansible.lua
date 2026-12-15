@@ -248,8 +248,7 @@ vim.filetype.add({
   -- An Ansible file gets the filetype `yaml.ansible`. Neovim treats that as
   -- YAML (parser, indentation, comments, folds), and Ansible tooling attaches
   -- to it without attaching to other YAML. A file that is not Ansible is left
-  -- to Neovim's own rules. A GitHub workflow or action never gets here: the
-  -- rules in lua/config/github_actions.lua come first.
+  -- to Neovim's own rules.
   pattern = {
     ['.*%.ya?ml'] = function(path)
       return is_ansible_file(path) and 'yaml.ansible' or nil

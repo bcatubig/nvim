@@ -17,23 +17,6 @@ local tidy_yaml = { 'name: check', 'items:', '  - one', '  - two' }
 -- the file, its filetype, its lines and the lines the program makes of them.
 local formatted = {
   { 'a YAML', 'prettier', 'format/untidy.yaml', 'yaml', untidy_yaml, tidy_yaml },
-  -- A workflow and the metadata of an action are YAML to Prettier.
-  {
-    'a GitHub workflow',
-    'prettier',
-    'format/.github/workflows/untidy.yml',
-    'yaml.ghworkflow',
-    untidy_yaml,
-    tidy_yaml,
-  },
-  {
-    'a GitHub action',
-    'prettier',
-    'format/.github/actions/untidy/action.yml',
-    'yaml.ghaction',
-    untidy_yaml,
-    tidy_yaml,
-  },
   {
     'an extensionless Ansible lint configuration',
     'prettier',
@@ -169,27 +152,16 @@ for _, case in ipairs(formatted) do
   end)
 end
 
--- Plain YAML, a workflow and the metadata of an action.
-local unsaved = {
-  'format/unsaved.yaml',
-  'format/.github/workflows/unsaved.yaml',
-  'format/.github/actions/unsaved/action.yaml',
-}
-for _, file in ipairs(unsaved) do
-  t.files({ [file] = text(untidy_yaml) })
-end
+t.files({ ['format/unsaved.yaml'] = text(untidy_yaml) })
 
 t.needs('prettier')
 t.check('The format key formats a YAML buffer and leaves its file alone', function()
-  for _, file in ipairs(unsaved) do
-    local buf = t.open(file)
-    t.keys('<leader>cf')
-    t.eq('the text of the buffer of ' .. file, tidy_yaml, function()
-      return t.lines(buf)
-    end)
-    t.eq('the text of ' .. file, untidy_yaml, vim.fn.readfile(t.path(file)))
-    vim.cmd('silent edit!')
-  end
+  local buf = t.open('format/unsaved.yaml')
+  t.keys('<leader>cf')
+  t.eq('the text of the buffer', tidy_yaml, function()
+    return t.lines(buf)
+  end)
+  t.eq('the text of the file', untidy_yaml, vim.fn.readfile(t.path('format/unsaved.yaml')))
 end)
 
 -- A second project, beside the first one, that has a prettier of its own.

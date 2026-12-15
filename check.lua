@@ -54,11 +54,6 @@
 --   t.open(path)          Edits a project file and returns its buffer.
 --   t.attached(buf, name) Waits until the language server `name` is attached
 --                         to the buffer and returns it.
---   t.servers(buf, name, ...)
---                         The number of language servers of each of these
---                         names that a buffer has, by name: `{ yamlls = 1 }`.
---                         With nil for the buffer, the number that are
---                         running.
 --   t.eq(what, expected, actual)
 --                         Fails unless the two are equal. If `actual` is a
 --                         function, waits until what it returns is equal.
@@ -116,9 +111,6 @@
 --                         `lang`, the highlights that any parser gives that
 --                         place, sorted, each with its language before it:
 --                         `properties.string`.
---   t.highlights_at(buf, row, col, lang)
---                         The same for the place at a line and a column,
---                         both counted from 1.
 --   t.languages(buf, text) The languages whose parsers give the first place
 --                         where `text` is a highlight, sorted.
 --   t.must_highlight(buf, lang, texts)
@@ -148,9 +140,6 @@
 --                         started with that PATH. Returns the buffer.
 --   t.cleanup(fn)         Calls `fn` when the check ends, whatever came of
 --                         the check.
---   t.restore_cwd()       Puts Neovim's working directory back when the
---                         check ends. It follows the repository of a file
---                         that is opened, a moment after the file is.
 
 local uv = vim.uv
 
@@ -252,14 +241,6 @@ local function run_checks(root)
     return t.wait(what, function()
       return vim.lsp.get_clients({ bufnr = buf, name = name })[1]
     end)
-  end
-
-  function t.servers(buf, ...)
-    local count = {}
-    for _, name in ipairs({ ... }) do
-      count[name] = #vim.lsp.get_clients({ bufnr = buf, name = name })
-    end
-    return count
   end
 
   function t.keys(keys)
@@ -413,7 +394,19 @@ local function run_checks(root)
     end)
   end
 
-  function t.highlights_at(buf, row, col, lang)
+  function t.highlights(buf, text, lang)
+    local row, col
+    for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+      col = line:find(text, 1, true)
+      if col then
+        row = i
+        break
+      end
+    end
+    if not row then
+      error(('%s does not contain %s'):format(vim.api.nvim_buf_get_name(buf), text), 0)
+    end
+
     -- Neovim highlights the lines that are on screen, and here there is no
     -- screen.
     local parser = vim.treesitter.get_parser(buf, nil, { error = false })
@@ -437,16 +430,6 @@ local function run_checks(root)
       table.sort(names)
     end
     return names
-  end
-
-  function t.highlights(buf, text, lang)
-    for row, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-      local col = line:find(text, 1, true)
-      if col then
-        return t.highlights_at(buf, row, col, lang)
-      end
-    end
-    error(('%s does not contain %s'):format(vim.api.nvim_buf_get_name(buf), text), 0)
   end
 
   function t.languages(buf, text)
@@ -528,14 +511,6 @@ local function run_checks(root)
     where[name] = value
     t.cleanup(function()
       where[name] = kept
-    end)
-  end
-
-  function t.restore_cwd()
-    local cwd = vim.fn.getcwd()
-    t.cleanup(function()
-      t.idle()
-      vim.fn.chdir(cwd)
     end)
   end
 
