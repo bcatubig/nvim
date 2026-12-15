@@ -183,6 +183,8 @@ do
       { 'gopls', condition = when_on_path('go') },
       { 'ansiblels', condition = when_on_path('npm') },
       { 'yamlls', condition = when_on_path('npm') },
+      -- GitHub's own server for workflows and actions: after/lsp/gh_actions_ls.lua.
+      { 'gh_actions_ls', condition = when_on_path('npm') },
       { 'html', condition = when_on_path('npm') },
       { 'cssls', condition = when_on_path('npm') },
       -- Offers Emmet expansions in the completion menu, as VS Code does.
@@ -195,6 +197,10 @@ do
       { 'stylelint-language-server', condition = when_on_path('npm') },
       { 'ty', condition = when_on_path('python3') },
       { 'yamllint', condition = when_on_path('python3') },
+      -- Checks the workflows of a repository when one of them or an action
+      -- is saved, and their scripts with ShellCheck: lua/config/actionlint.lua.
+      'actionlint',
+      'shellcheck',
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.
@@ -375,7 +381,50 @@ do
     -- highlighting rules from `jinja_inline`.
     'jinja',
     'jinja_inline',
+    -- The expressions of GitHub Actions: see below.
+    'ghactions',
+    'gh_actions_expressions',
   }
+
+  -- nvim-treesitter does not know the two parsers for the expressions in a
+  -- workflow or an action, so it is told where they are, each time it reads
+  -- its list. queries/yaml/injections.scm says where each is used. Both were
+  -- tested at these revisions with Neovim 0.13.0, and both are built for
+  -- ABI 15. Their highlighting rules come with them.
+  --
+  -- `ghactions` reads what is written between "${{" and "}}". The revision
+  -- has the parser and the rules of its release v0.2.5. It reads a condition
+  -- that is written without "${{ }}" as plain text, which is why there is a
+  -- second parser.
+  --
+  -- `gh_actions_expressions` reads such a condition: `if: success()`. The
+  -- revision is its release v0.5.1. It does not read a name of one letter
+  -- (`steps.x`), a property after a call (`fromJSON(…).include`), an index
+  -- that is worked out (`matrix[github.job]`) or a negative number, and
+  -- leaves those parts of a condition without a highlight. Inside "${{ }}"
+  -- it fails on more than that, so it is used for nothing else.
+  vim.api.nvim_create_autocmd('User', {
+    group = vim.api.nvim_create_augroup('config.expression_parsers', { clear = true }),
+    pattern = 'TSUpdate',
+    desc = 'Tell nvim-treesitter where the parsers for GitHub Actions expressions are',
+    callback = function()
+      local known = require('nvim-treesitter.parsers')
+      known.ghactions = {
+        install_info = {
+          url = gh('rmuir/tree-sitter-ghactions'),
+          revision = '7a9cf6e0b4276fda6b28ee5c0261fad2bc25e5c8',
+          queries = 'queries',
+        },
+      }
+      known.gh_actions_expressions = {
+        install_info = {
+          url = gh('Hdoc1509/tree-sitter-gh-actions-expressions'),
+          revision = '823a5876dcf3a1f5aa8cf9df2ac69eea6e8d7068',
+          queries = 'queries',
+        },
+      }
+    end,
+  })
 
   -- Parsers are kept in the `site` folder of Neovim's data directory. On a new
   -- machine that folder did not exist when Neovim started: installing the

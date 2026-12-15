@@ -1,6 +1,18 @@
 local M = {}
 local api = vim.api
 local snippets = require('mini.snippets')
+local actions = require('config.github_actions')
+
+-- Whether the cursor is in a script of a workflow or an action, which is
+-- asked of the shell's parser. Neovim cannot be asked for the language of the
+-- place: a script with an expression in it is read by a second parser too,
+-- and which of the two it names changes from one session to the next.
+local function in_script(buf)
+  local parser = vim.treesitter.get_parser(buf, nil, { error = false })
+  local bash = parser and parser:children().bash
+  local row, col = unpack(api.nvim_win_get_cursor(0))
+  return bash ~= nil and bash:contains({ row - 1, col, row - 1, col })
+end
 
 -- Some files serve several languages, and a filename can name a framework
 -- (e.g. kubernetes.json) instead of the language it belongs to (yaml).
@@ -41,6 +53,15 @@ local function collection(path)
     if ft == 'yaml.ansible' then
       return {}
     end
+    -- The YAML of the collection is for Kubernetes and Compose, which a
+    -- workflow or an action has no use for. A script inside one has the
+    -- snippets of the shell, with an expression in it or without.
+    if vim.list_contains(actions.filetypes, ft) then
+      if not in_script(context.buf_id) then
+        return { languages.global }
+      end
+      lang = 'bash'
+    end
     -- Prefer the filetype for a shared parser, but follow an injected
     -- language (for example, a shell block in Markdown) at the cursor.
     if vim.treesitter.language.get_lang(ft) == lang and (languages[ft] or aliases[ft]) then
@@ -51,13 +72,33 @@ local function collection(path)
   end
 end
 
+-- The snippets of workflows and of actions, in snippets/github/. Both are
+-- YAML to the parser, so the filetype says which of them a buffer gets, and
+-- it gets them wherever the cursor is: in a key, a script or an expression.
+local function github_actions(dir)
+  local function from(name)
+    return snippets.gen_loader.from_file(vim.fs.joinpath(dir, name .. '.json'))
+  end
+  local shared = from('shared')
+  local workflow, action = unpack(actions.filetypes)
+  local by_filetype = {
+    [workflow] = { shared, from('workflow') },
+    [action] = { shared, from('action') },
+  }
+  return function(context)
+    return by_filetype[vim.bo[context.buf_id].filetype] or {}
+  end
+end
+
 function M.setup(plugin)
+  local config = vim.fn.stdpath('config')
   snippets.setup({
     snippets = {
       collection(plugin.path),
       -- Local definitions win on a shared prefix, including "date".
-      snippets.gen_loader.from_file(vim.fn.stdpath('config') .. '/snippets/global.json'),
+      snippets.gen_loader.from_file(config .. '/snippets/global.json'),
       snippets.gen_loader.from_lang(),
+      github_actions(config .. '/snippets/github'),
     },
   })
   snippets.start_lsp_server({

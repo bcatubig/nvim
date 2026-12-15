@@ -97,6 +97,39 @@ t.check('yamllint skips Ansible and stops at an unconfigured worktree root', fun
   t.eq('YAML server', {}, vim.lsp.get_clients({ bufnr = buf, name = 'yamlls' }))
 end)
 
+-- A workflow and two actions in the project whose rules object to `yes`. The
+-- second action is one only once its text says so.
+t.files({
+  ['yaml/.github/workflows/lint.yml'] = 'enabled: yes\n',
+  ['yaml/.github/actions/lint/action.yml'] = 'enabled: yes\n',
+  ['yaml/tools/lint/action.yml'] = 'enabled: yes\n',
+})
+
+t.check('yamllint follows the project rules in workflows and actions', function()
+  t.need('yamllint')
+  t.parsers('yaml')
+  t.set(vim.g, 'disable_autoformat', true)
+  for path, filetype in pairs({
+    ['yaml/.github/workflows/lint.yml'] = 'yaml.ghworkflow',
+    ['yaml/.github/actions/lint/action.yml'] = 'yaml.ghaction',
+  }) do
+    local buf = save(path)
+    t.eq('the filetype of ' .. path, filetype, vim.bo[buf].filetype)
+    t.eq('the rule in ' .. path, 'truthy', wait_finding(buf, 'finding').code)
+  end
+
+  -- The save that makes a file an action is linted like any other.
+  local buf = save('yaml/tools/lint/action.yml')
+  t.eq('the rule in other YAML', 'truthy', wait_finding(buf, 'finding').code)
+  vim.api.nvim_buf_set_lines(buf, 0, 0, false, { 'runs:', '  using: composite', '  steps: []' })
+  vim.cmd('silent write')
+  t.eq('the filetype once it is an action', 'yaml.ghaction', vim.bo[buf].filetype)
+  t.eq('the line of the finding in the action', 3, function()
+    local found = findings(buf)[1]
+    return found and found.lnum
+  end)
+end)
+
 t.files({
   ['yaml/.clang-format'] = 'BasedOnStyle: LLVM\n',
   ['yaml/source.yml'] = 'enabled: yes\n',

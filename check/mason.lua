@@ -2,6 +2,7 @@ local t = ...
 
 t.files({
   ['yaml/basic.yaml'] = 'key: value\n',
+  ['.github/workflows/ci.yml'] = '---\n',
   ['go/go.mod'] = 'module example.test/check\n\ngo 1.21\n',
   ['go/main.go'] = 'package main\n\nfunc main() {}\n',
   ['lua/stylua.toml'] = 'indent_type = "Spaces"\nindent_width = 2\n',
@@ -27,12 +28,19 @@ local servers = {
   -- Mason builds this one with `go`, and it is started only after asking `go`
   -- where its module cache is.
   { 'The Go language server', 'gopls', 'gopls', 'go/main.go', needs = 'go' },
-  -- Mason installs these two with `npm`.
+  -- Mason installs these three with `npm`.
   {
     'The YAML language server',
     'yamlls',
     'yaml-language-server',
     'yaml/basic.yaml',
+    needs = 'npm',
+  },
+  {
+    "GitHub's language server",
+    'gh_actions_ls',
+    'gh-actions-language-server',
+    '.github/workflows/ci.yml',
     needs = 'npm',
   },
   {
@@ -64,6 +72,21 @@ t.check('The YAML linter is the copy that Mason installed', function()
   t.need('yamllint')
   t.eq('the yamllint on PATH', vim.fs.joinpath(mason_bin, 'yamllint'), vim.fn.exepath('yamllint'))
 end)
+
+-- actionlint finds ShellCheck by its name on PATH, as Neovim does.
+for _, program in ipairs({ 'actionlint', 'shellcheck' }) do
+  t.check(
+    'The ' .. program .. ' of the workflow checks is the copy that Mason installed',
+    function()
+      t.need(program)
+      t.eq(
+        'the ' .. program .. ' on PATH',
+        vim.fs.joinpath(mason_bin, program),
+        vim.fn.exepath(program)
+      )
+    end
+  )
+end
 
 t.check("Mason's window has the rounded border of the other floats", function()
   vim.cmd('Mason')
