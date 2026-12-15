@@ -204,6 +204,10 @@ do
       { 'stylelint-language-server', condition = when_on_path('npm') },
       { 'ty', condition = when_on_path('python3') },
       { 'yamllint', condition = when_on_path('python3') },
+      -- Checks the workflows of a repository when one of them or an action
+      -- is saved, and their scripts with ShellCheck: lua/config/actionlint.lua.
+      'actionlint',
+      'shellcheck',
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.

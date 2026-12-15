@@ -132,3 +132,19 @@ vim.api.nvim_create_autocmd('BufWritePost', {
     end
   end,
 })
+
+-- No file pattern: what a workflow or an action is, is its filetype, which
+-- lua/config/github_actions.lua has decided again by now for the saved text.
+vim.api.nvim_create_autocmd('BufWritePost', {
+  group = group,
+  desc = 'Check the workflows of the repository of a saved workflow or action',
+  callback = function(ev)
+    local actions = require('config.github_actions')
+    -- `:w other.yml` writes another file and leaves the buffer's own as it was.
+    local own = ev.match == vim.api.nvim_buf_get_name(ev.buf)
+    local root = actions.root(ev.buf)
+    if own and root and vim.list_contains(actions.filetypes, vim.bo[ev.buf].filetype) then
+      require('config.actionlint').saved(root)
+    end
+  end,
+})
