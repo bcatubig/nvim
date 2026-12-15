@@ -34,6 +34,12 @@ type. A new `tools/build/action.yml` therefore becomes an action when you
 first save it with `runs:` and `using:` in it. Text that isn't valid YAML
 at that moment decides nothing, and the file stays what it was.
 
+Saving and renaming work in both directions. A buffer that is saved or
+renamed into one of these places becomes a workflow or an action. One that
+is renamed out of them stops being one: a workflow renamed to `ci.yml.off`
+is ordinary YAML again, without GitHub's language server and without its
+actionlint findings.
+
 Both filetypes are YAML to Neovim, with the same highlighting, folds,
 comments and indentation. Files in a subfolder of `.github/workflows/` are
 ordinary YAML, as GitHub doesn't run them. See [Editing YAML](yaml.md) for
@@ -47,7 +53,10 @@ top of a repository is taken for an action. Give it its filetype by hand.
 To overrule the detection for one file, use `:set filetype=yaml.ghworkflow`,
 `:set filetype=yaml.ghaction`, `:set filetype=yaml.ansible` or
 `:set filetype=yaml`. The choice outlasts saving and renaming, and ends when
-the file is opened again with `:edit`.
+the file is opened again with `:edit`. Only a choice for or against a
+workflow or an action is kept in this way. A file that is neither, whatever
+filetype you gave it, becomes one when it is saved or renamed into one of
+the places above.
 
 ## Language server
 
@@ -58,8 +67,10 @@ for the workflow and action syntax and for expressions. With inlay hints on
 (`\t`), a `cron` schedule is followed by what it means, such as
 `Runs at 03:00, only on Monday`.
 
-The server runs without a GitHub account, and so it knows nothing that it
-would have to ask GitHub for. See [Known limits](#known-limits).
+The server runs without a GitHub account and is told nothing about the
+repository. So it knows nothing that it would have to ask GitHub for, and
+doesn't read the repository's other files. See
+[Known limits](#known-limits).
 
 ## Checks on save
 
@@ -110,6 +121,13 @@ revision it was tested with, on Neovim 0.13.0.
 | `ghactions` | Everything inside `${{ }}` | `rmuir/tree-sitter-ghactions` | `7a9cf6e0b4276fda6b28ee5c0261fad2bc25e5c8` (parser and queries of release v0.2.5) |
 | `gh_actions_expressions` | An `if:` condition without braces | `Hdoc1509/tree-sitter-gh-actions-expressions` | `823a5876dcf3a1f5aa8cf9df2ac69eea6e8d7068` (release v0.5.1) |
 
+The grammars bring rules of their own for the text inside three functions,
+and each colours only where the parser for that text is installed. The JSON
+in `fromJSON('…')` is coloured as JSON, whose parser this config installs.
+The patterns in `hashFiles('…')` in a condition without braces and the
+first argument of `format('…')` inside `${{ }}` would need the `gitignore`
+and `nim_format_string` parsers, which it doesn't install.
+
 ## Snippets
 
 Type a prefix and pick the snippet from the completion menu, or search by
@@ -152,7 +170,9 @@ Inputs and callers:
 
 - The inputs of an action or a reusable workflow are not completed while
   you type under `with:`, and a wrong one is not marked until you save.
-  The language server would need a GitHub account to know them. actionlint
+  For a local action or reusable workflow, the language server would have
+  to read its file, and it is given no information about the repository.
+  For an action from GitHub it would need a GitHub account. actionlint
   checks them at save: for local actions and reusable workflows from their
   files, and for the widely used actions whose inputs it knows, such as
   `actions/checkout`.
