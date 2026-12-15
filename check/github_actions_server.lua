@@ -169,8 +169,12 @@ t.check('A workflow has diagnostics, documentation and completion', function()
   t.wait_message(buf, "Unexpected value 'shel'")
   t.wait_message(buf, 'Context access might be invalid: shaa')
   -- The server is told nothing of the repository, so it does not know the
-  -- inputs of an action in it.
-  t.eq('what the server says of the input', {}, t.diagnostics(buf, { text = 'nobody' }))
+  -- inputs of an action in it. actionlint does, and says so once a workflow
+  -- or an action of the repository has been saved.
+  local of_input = vim.tbl_filter(function(item)
+    return item.source ~= 'actionlint'
+  end, t.diagnostics(buf, { text = 'nobody' }))
+  t.eq('what the server says of the input', {}, of_input)
 
   hover_shows('runs-on', 'type of machine')
   t.eq('a property of a context', 'sha', t.complete('10Gf.lcw<C-Space>', 'sha'))
