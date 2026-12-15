@@ -134,7 +134,6 @@ end
 do
   vim.pack.add({
     gh('neovim/nvim-lspconfig'),
-    gh('b0o/SchemaStore.nvim'),
     gh('mason-org/mason.nvim'),
     gh('mason-org/mason-lspconfig.nvim'),
     gh('WhoIsSethDaniel/mason-tool-installer.nvim'),
@@ -168,7 +167,7 @@ do
   -- - Node 24 or newer, with npm, for Ansible, YAML, web development and Prettier;
   -- - Go, to build gopls;
   -- - a C compiler, to build the treesitter parsers;
-  -- - `python3`, with its virtual environment module, for ty and yamllint;
+  -- - `python3`, with its virtual environment module, for ty;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
   --   tools on this list and the parsers.
   require('mason-tool-installer').setup({
@@ -194,7 +193,6 @@ do
       -- the executable used by nvim-lspconfig.
       { 'stylelint-language-server', condition = when_on_path('npm') },
       { 'ty', condition = when_on_path('python3') },
-      { 'yamllint', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.

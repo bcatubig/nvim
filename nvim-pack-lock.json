@@ -1,9 +1,5 @@
 {
   "plugins": {
-    "SchemaStore.nvim": {
-      "rev": "fedd44cc5302fb574bee8342e076df752d3873e8",
-      "src": "https://github.com/b0o/SchemaStore.nvim"
-    },
     "conform.nvim": {
       "rev": "a4938f667f36de219b97becb363c6d2296150ef2",
       "src": "https://github.com/stevearc/conform.nvim"
