@@ -29,10 +29,15 @@ test -z "$found"
 ]=],
 })
 
--- Takes away what actionlint found when the check ends, so that the lists
--- of later checks hold only what those checks put there.
-local function forget_at_end()
+-- Undoes at the end of a check what it would leave to the checks after it:
+-- what actionlint found, and Neovim's working directory, which follows the
+-- repository of the file that is opened.
+local function tidy_at_end()
+  local project = vim.fn.getcwd()
   t.cleanup(function()
+    -- The working directory follows a file a moment after it is opened.
+    t.idle()
+    vim.fn.chdir(project)
     for _, item in ipairs(vim.diagnostic.get(nil)) do
       if item.source == 'actionlint' then
         vim.diagnostic.reset(item.namespace, item.bufnr)
@@ -43,7 +48,7 @@ end
 
 local function tools()
   t.set(vim.env, 'PATH', t.path(bin) .. ':' .. vim.env.PATH)
-  forget_at_end()
+  tidy_at_end()
 end
 
 -- What the stand-in reports for a repository from now on: a list of
@@ -62,6 +67,16 @@ local function report(repo, findings)
     }
   end, findings)
   vim.fn.writefile({ vim.json.encode(items) }, t.path(repo .. '/findings.json'))
+end
+
+-- Opens a file of a repository and takes Neovim out of the repository
+-- again, which it went to with the file: actionlint must find the repository
+-- wherever Neovim is.
+local function open_from_outside(repo, path)
+  local buf = t.open(path)
+  t.eq('the working directory', t.path(repo), vim.fn.getcwd)
+  vim.fn.chdir(t.path(''))
+  return buf
 end
 
 local function workflow(repo, name)
@@ -136,11 +151,12 @@ t.files({
 t.check('Saving an action and a workflow checks the workflows of their repository once', function()
   tools()
   report(once, { { 'caller.yml', 6, 7, 12, 'workflow-call', 'input "target" is not defined' } })
-  -- Three saves, of an action and of a workflow.
-  local tool = t.open(once .. '/.github/actions/tool/action.yml')
+  -- Three saves, of an action and of a workflow, each from a working
+  -- directory that is not the repository.
+  local tool = open_from_outside(once, once .. '/.github/actions/tool/action.yml')
   t.eq('the filetype of the action', 'yaml.ghaction', vim.bo[tool].filetype)
   vim.cmd('silent write')
-  t.open(workflow(once, 'reuse.yml'))
+  open_from_outside(once, workflow(once, 'reuse.yml'))
   vim.cmd('silent write')
   vim.cmd('silent write')
 
@@ -579,7 +595,7 @@ t.needs('actionlint')
 
 t.check('With formatting off, a renamed input and a job cycle show in the workflow', function()
   t.set(vim.g, 'disable_autoformat', true)
-  forget_at_end()
+  tidy_at_end()
   local notified = t.notified()
   local function found()
     return findings(workflow(real, 'ci.yml'))
@@ -681,11 +697,10 @@ paths:
 })
 
 t.check('actionlint follows the settings of the repository that a workflow is in', function()
-  forget_at_end()
-  -- The settings name workflows from the top of the repository, which is
-  -- not where Neovim is.
-  t.eq('Neovim is in the repository', false, vim.startswith(vim.fn.getcwd(), t.path(settings)))
-  t.open(workflow(settings, 'ci.yml'))
+  tidy_at_end()
+  -- The settings name workflows from the top of the repository, which need
+  -- not be where Neovim is.
+  open_from_outside(settings, workflow(settings, 'ci.yml'))
   vim.cmd('silent write')
   t.eq('the findings in the repository', { { 8, 2, 'job-needs' } }, function()
     return findings(workflow(settings, 'ci.yml'))
@@ -725,7 +740,7 @@ jobs:
 
 t.check('actionlint checks scripts with ShellCheck, and without it checks the rest', function()
   t.need('shellcheck')
-  forget_at_end()
+  tidy_at_end()
   local notified = t.notified()
   local function found()
     local buf = buffer(workflow(shell, 'ci.yml'))
@@ -776,7 +791,7 @@ echo "$file:4:3: [warning] found by yamllint (control)"
 
 t.check('actionlint leaves what the language server and yamllint find as it is', function()
   t.need('gh-actions-language-server')
-  forget_at_end()
+  tidy_at_end()
   t.set(vim.env, 'PATH', t.path('../actionlint-yamllint') .. ':' .. vim.env.PATH)
   local buf = t.open(workflow(others, 'ci.yml'))
   -- Who found something on the line of the job. The language server names
