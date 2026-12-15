@@ -356,6 +356,17 @@ jobs:
           make
           make check
 ]],
+  ['snippets/actions/.github/workflows/script-expression.yml'] = [[
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          make
+          echo "${{ github.sha }}"
+          make check
+]],
   ['snippets/actions/.github/workflows/expressions.yml'] = [[
 name: Build ${{ github.ref_name }}
 on: push
@@ -472,6 +483,20 @@ t.check('A script in a workflow has the snippets of the shell and of the workflo
   t.eq('a step', 'Step that runs a script', items.step.desc)
   t.eq('an expression', 'Expression', items.expression.desc)
   t.eq('the volumes of Compose', nil, items.volumes)
+end)
+
+t.check('A script with an expression in it has the snippets of the shell all the same', function()
+  t.parsers('yaml', 'bash', 'ghactions')
+  local buf = t.open('snippets/actions/.github/workflows/script-expression.yml')
+  -- Two parsers read such a script: one its shell, one its expression.
+  t.must_highlight(buf, 'bash', { 'echo' })
+  t.must_highlight(buf, 'ghactions', { 'github' })
+  for _, text in ipairs({ 'make', 'echo', 'github.sha', 'make check' }) do
+    local items = listed_at(text)
+    t.eq('shell echo at ' .. text, 'Echo a message.', items.echo.desc)
+    t.eq('a step at ' .. text, 'Step that runs a script', items.step.desc)
+    t.eq('the volumes of Compose at ' .. text, nil, items.volumes)
+  end
 end)
 
 t.check('A place with an expression in it has the snippets of the workflow', function()

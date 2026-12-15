@@ -3,6 +3,17 @@ local api = vim.api
 local snippets = require('mini.snippets')
 local actions = require('config.github_actions').filetypes
 
+-- Whether the cursor is in a script of a workflow or an action, which is
+-- asked of the shell's parser. Neovim cannot be asked for the language of the
+-- place: a script with an expression in it is read by a second parser too,
+-- and which of the two it names changes from one session to the next.
+local function in_script(buf)
+  local parser = vim.treesitter.get_parser(buf, nil, { error = false })
+  local bash = parser and parser:children().bash
+  local row, col = unpack(api.nvim_win_get_cursor(0))
+  return bash ~= nil and bash:contains({ row - 1, col, row - 1, col })
+end
+
 -- Some files serve several languages, and a filename can name a framework
 -- (e.g. kubernetes.json) instead of the language it belongs to (yaml).
 local function collection(path)
@@ -42,18 +53,21 @@ local function collection(path)
     if ft == 'yaml.ansible' then
       return {}
     end
+    -- The YAML of the collection is for Kubernetes and Compose, which a
+    -- workflow or an action has no use for. A script inside one has the
+    -- snippets of the shell, with an expression in it or without.
+    if vim.list_contains(actions, ft) then
+      if not in_script(context.buf_id) then
+        return { languages.global }
+      end
+      lang = 'bash'
+    end
     -- Prefer the filetype for a shared parser, but follow an injected
     -- language (for example, a shell block in Markdown) at the cursor.
     if vim.treesitter.language.get_lang(ft) == lang and (languages[ft] or aliases[ft]) then
       lang = ft
     end
     lang = aliases[lang] or lang
-    -- The YAML of the collection is for Kubernetes and Compose, which a
-    -- workflow or an action has no use for. A script inside one is in another
-    -- language, and keeps the snippets of that language.
-    if lang == 'yaml' and vim.list_contains(actions, ft) then
-      return { languages.global }
-    end
     return { languages.global, languages[lang] or {}, languages[docs[lang] or lang .. 'doc'] or {} }
   end
 end

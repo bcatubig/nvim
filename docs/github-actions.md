@@ -183,9 +183,6 @@ Scripts:
 - In a script that contains `${{ }}`, Bash still reads the braces in its
   own way, and words after `}}` can get colours they wouldn't otherwise
   have. The expression itself is coloured correctly.
-- In a script that contains `${{ }}`, the shell snippets are offered in
-  some sessions and missing in others. The workflow snippets are always
-  there.
 
 Expressions:
 
