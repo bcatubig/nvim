@@ -40,6 +40,7 @@ t.check('New workflows and actions are recognised before their first save', func
     ['actions/action.yaml'] = 'yaml.ghaction',
     ['../actions-new/action.yaml'] = 'yaml',
   }) do
+    t.eq('what there is of ' .. path, nil, vim.uv.fs_stat(t.path(path)))
     t.eq('the filetype of ' .. path, filetype, vim.bo[t.open(path)].filetype)
   end
 end)

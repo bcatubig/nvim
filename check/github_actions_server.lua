@@ -29,7 +29,8 @@ jobs:
       - uses: ./tools/greet
 ]],
   ['actions/.github/actions/greet/action.yml'] = action,
-  ['actions/action.yaml'] = action,
+  -- An action by its place alone: the file is empty.
+  ['actions/action.yml'] = '',
   ['actions/tools/greet/action.yml'] = action,
   ['mixed/.git/HEAD'] = 'ref: refs/heads/main\n',
   ['mixed/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
@@ -98,7 +99,7 @@ t.check("Workflows and actions share GitHub's language server within a repositor
   t.eq('where the server was started', t.path('actions'), client.root_dir)
   for _, path in ipairs({
     'actions/.github/actions/greet/action.yml',
-    'actions/action.yaml',
+    'actions/action.yml',
     'actions/tools/greet/action.yml',
   }) do
     t.eq('the server of ' .. path, client.id, open(path).id)
