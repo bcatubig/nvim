@@ -112,13 +112,6 @@ do
       MiniTablineModifiedHidden = { fg = '${git_change}', bg = '${bg_statusline}' },
       MiniTablineTabpagesection = { fg = '${bg}', bg = '${blue}', bold = true },
 
-      -- Start screen
-      MiniStarterHeader = { fg = '${blue}' },
-      MiniStarterSection = { fg = '${purple}', bold = true },
-      MiniStarterItemBullet = { fg = '${gray}' },
-      MiniStarterCurrent = { fg = '${fg}', bold = true },
-      MiniStarterFooter = { fg = '${comment}', italic = true },
-
       -- Git blame: as dim as a comment.
       GitBlame = { fg = '${comment}', italic = true },
 
@@ -707,9 +700,9 @@ do
       'oil',
       'nvim-tree',
       'quickfix',
-      -- The start screen and the prompt of a Telescope list show the mode only.
+      -- The prompt of a Telescope list shows the mode only.
       {
-        filetypes = { 'ministarter', 'TelescopePrompt' },
+        filetypes = { 'TelescopePrompt' },
         sections = { lualine_a = { 'mode' } },
       },
     },
@@ -731,7 +724,7 @@ do
 end
 
 -- ============================================================
--- Sessions and start screen
+-- Sessions
 -- ============================================================
 do
   -- Keep snapshots in Neovim's state directory. Only save and restore on
@@ -763,42 +756,6 @@ do
     sessions.read(name)
   end, { desc = 'Restore project session' })
   map('n', '<leader>Ss', sessions.select, { desc = 'Select session' })
-
-  local starter = require('mini.starter')
-  starter.setup({
-    -- Typing enough of an item's name to single it out runs it straight away:
-    -- a number for a recent file, the first letter for an action.
-    evaluate_single = true,
-    header = table.concat({
-      '███╗   ██╗███████╗ ██████╗ ██╗   ██╗██╗███╗   ███╗',
-      '████╗  ██║██╔════╝██╔═══██╗██║   ██║██║████╗ ████║',
-      '██╔██╗ ██║█████╗  ██║   ██║██║   ██║██║██╔████╔██║',
-      '██║╚██╗██║██╔══╝  ██║   ██║╚██╗ ██╔╝██║██║╚██╔╝██║',
-      '██║ ╚████║███████╗╚██████╔╝ ╚████╔╝ ██║██║ ╚═╝ ██║',
-      '╚═╝  ╚═══╝╚══════╝ ╚═════╝   ╚═══╝  ╚═╝╚═╝     ╚═╝',
-    }, '\n'),
-    items = {
-      -- Recent files under the working directory, each followed by its folder.
-      starter.sections.recent_files(5, true, function(path)
-        local dir = vim.fn.fnamemodify(path, ':~:.:h')
-        return dir == '.' and '' or ('  ' .. dir)
-      end),
-      { name = 'Find files', action = 'Telescope find_files', section = 'Actions' },
-      { name = 'Grep', action = 'Telescope live_grep', section = 'Actions' },
-      { name = 'Explorer', action = 'Oil --float', section = 'Actions' },
-      { name = 'Restore session', action = sessions.select, section = 'Actions' },
-      { name = 'New file', action = 'enew', section = 'Actions' },
-      { name = 'Quit', action = 'qall', section = 'Actions' },
-    },
-    footer = 'Neovim v' .. tostring(vim.version()),
-    content_hooks = {
-      starter.gen_hook.adding_bullet('▏ '),
-      -- Recent files are picked by number, so a file name never shares its first
-      -- letter with an action and blocks that action's single key.
-      starter.gen_hook.indexing('all', { 'Actions' }),
-      starter.gen_hook.aligning('center', 'center'),
-    },
-  })
 end
 
 -- ============================================================
