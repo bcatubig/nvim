@@ -1,0 +1,12 @@
+{
+  "Uses step": {
+    "prefix": "uses",
+    "body": "- uses: ${1:owner/repo}@${2:ref}",
+    "description": "Step that uses an action"
+  },
+  "Expression": {
+    "prefix": "expression",
+    "body": "\\${{ $1 }}",
+    "description": "Expression"
+  }
+}

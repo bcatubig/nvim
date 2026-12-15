@@ -1,6 +1,7 @@
 local M = {}
 local api = vim.api
 local snippets = require('mini.snippets')
+local actions = require('config.github_actions').filetypes
 
 -- Some files serve several languages, and a filename can name a framework
 -- (e.g. kubernetes.json) instead of the language it belongs to (yaml).
@@ -47,17 +48,42 @@ local function collection(path)
       lang = ft
     end
     lang = aliases[lang] or lang
+    -- The YAML of the collection is for Kubernetes and Compose, which a
+    -- workflow or an action has no use for. A script inside one is in another
+    -- language, and keeps the snippets of that language.
+    if lang == 'yaml' and vim.list_contains(actions, ft) then
+      return { languages.global }
+    end
     return { languages.global, languages[lang] or {}, languages[docs[lang] or lang .. 'doc'] or {} }
   end
 end
 
+-- The snippets of workflows and of actions, in snippets/github/. Both are
+-- YAML to the parser, so the filetype says which of them a buffer gets, and
+-- it gets them wherever the cursor is: in a key, a script or an expression.
+local function github_actions(dir)
+  local function from(name)
+    return snippets.gen_loader.from_file(vim.fs.joinpath(dir, name .. '.json'))
+  end
+  local shared = from('shared')
+  local by_filetype = {
+    ['yaml.ghworkflow'] = { shared, from('workflow') },
+    ['yaml.ghaction'] = { shared, from('action') },
+  }
+  return function(context)
+    return by_filetype[vim.bo[context.buf_id].filetype] or {}
+  end
+end
+
 function M.setup(plugin)
+  local config = vim.fn.stdpath('config')
   snippets.setup({
     snippets = {
       collection(plugin.path),
       -- Local definitions win on a shared prefix, including "date".
-      snippets.gen_loader.from_file(vim.fn.stdpath('config') .. '/snippets/global.json'),
+      snippets.gen_loader.from_file(config .. '/snippets/global.json'),
       snippets.gen_loader.from_lang(),
+      github_actions(config .. '/snippets/github'),
     },
   })
   snippets.start_lsp_server({
