@@ -9,7 +9,6 @@ require('config.autocmds')
 require('config.plugins')
 require('config.web').setup()
 require('config.terraform').setup()
-require('config.messages')
 require('config.git')
 
 -- Language servers are installed and turned on by Mason, from the install list

@@ -26,35 +26,19 @@ vim.api.nvim_create_autocmd('FileType', {
 
 vim.api.nvim_create_autocmd('LspAttach', {
   group = group,
-  desc = 'Map the keys that need the language server of a buffer',
+  desc = 'Map the key that needs the language server of a buffer',
   callback = function(ev)
-    -- The symbol lists, only for a server that has symbols to list. The
-    -- snippet server, which attaches to every buffer, has none.
+    -- The workspace symbol list, only for a server that has symbols to list.
+    -- The snippet server, which attaches to every buffer, has none.
     local server = assert(vim.lsp.get_client_by_id(ev.data.client_id))
-    local map = vim.keymap.set
-    if server:supports_method('textDocument/documentSymbol', ev.buf) then
-      map(
-        'n',
-        'gO',
-        '<Cmd>Telescope lsp_document_symbols<CR>',
-        { buffer = ev.buf, desc = 'Symbols in buffer' }
-      )
-    end
     if server:supports_method('workspace/symbol', ev.buf) then
       -- The language server searches as you type.
-      map(
+      vim.keymap.set(
         'n',
         'gW',
         '<Cmd>Telescope lsp_dynamic_workspace_symbols<CR>',
         { buffer = ev.buf, desc = 'Symbols in workspace' }
       )
-    end
-    local ft = vim.bo[ev.buf].filetype
-    if server.name == 'clangd' and (ft == 'c' or ft == 'cpp') then
-      map('n', '<leader>ch', '<Cmd>LspClangdSwitchSourceHeader<CR>', {
-        buffer = ev.buf,
-        desc = 'Switch source and header',
-      })
     end
   end,
 })

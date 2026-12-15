@@ -76,10 +76,9 @@ do
   -- directory, the same way on every system, and puts them first on Neovim's
   -- PATH. `:Mason` lists them.
   require('mason').setup()
-  -- Enable Mason servers as they finish installing. Older installations may
-  -- still have ts_ls or the tsgo preview. Only TypeScript 7's tsc should attach.
+  -- Enable Mason servers as they finish installing.
   require('mason-lspconfig').setup({
-    automatic_enable = { exclude = { 'ts_ls', 'tsgo', 'tflint' } },
+    automatic_enable = { exclude = { 'tflint' } },
   })
 
   -- A condition for an entry of the install list that needs another tool to
@@ -265,17 +264,18 @@ do
       search = true,
     },
   })
-  -- Extra textobjects, used after `a` or `i`: B buffer, D diagnostic, I indent,
-  -- L line, N number.
+  -- mini.basics takes gO for "put empty line above": give it back to Neovim's default action.
+  map('n', 'gO', vim.lsp.buf.document_symbol, { desc = 'vim.lsp.buf.document_symbol()' })
+  -- Extra textobjects, used after `a` or `i`: D diagnostic, I indent, N number.
   local extra = require('mini.extra')
   extra.setup({})
   local gen_ai_spec = extra.gen_ai_spec
   require('mini.ai').setup({
+    -- No "last" objects: `al` and `il` stay Neovim's own whole-buffer and current-line objects.
+    mappings = { around_last = '', inside_last = '' },
     custom_textobjects = {
-      B = gen_ai_spec.buffer(),
       D = gen_ai_spec.diagnostic(),
       I = gen_ai_spec.indent(),
-      L = gen_ai_spec.line(),
       N = gen_ai_spec.number(),
     },
   })
@@ -283,9 +283,6 @@ do
   require('mini.align').setup({
     mappings = { start = '<leader>a', start_with_preview = '<leader>A' },
   })
-  -- `gr` is the replace operator here, so this removes Neovim's own `gr*` LSP
-  -- keys (grn, gra, grr...). Those actions are under <leader>c in keymaps.lua.
-  require('mini.operators').setup({})
   require('mini.surround').setup({ respect_selection_type = true, n_lines = 100 })
   -- Brackets and quotes are closed on the command line too.
   require('mini.pairs').setup({ modes = { command = true } })
@@ -521,41 +518,6 @@ do
 end
 
 -- ============================================================
--- Sessions
--- ============================================================
-do
-  -- Keep snapshots in Neovim's state directory. Only save and restore on
-  -- request, and never pick up a Session.vim supplied by a checkout.
-  local sessions = require('mini.sessions')
-  sessions.setup({
-    directory = vim.fn.stdpath('state') .. '/sessions',
-    file = '',
-    autowrite = false,
-  })
-  local function project_session()
-    -- Distinguish checkouts with the same folder name in the session list.
-    local cwd = vim.fn.getcwd()
-    return vim.fs.basename(cwd) .. '-' .. vim.fn.sha256(cwd):sub(1, 8) .. '.vim'
-  end
-  map('n', '<leader>Sw', function()
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-      if vim.b[vim.api.nvim_win_get_buf(win)].terraform_private then
-        return vim.notify('Close Terraform secrets before saving a session', vim.log.levels.WARN)
-      end
-    end
-    sessions.write(project_session())
-  end, { desc = 'Save project session' })
-  map('n', '<leader>Sr', function()
-    local name = project_session()
-    if vim.fn.filereadable(sessions.config.directory .. '/' .. name) == 0 then
-      return vim.notify('No saved session for this project. Save one with <leader>Sw.')
-    end
-    sessions.read(name)
-  end, { desc = 'Restore project session' })
-  map('n', '<leader>Ss', sessions.select, { desc = 'Select session' })
-end
-
--- ============================================================
 -- Search
 -- ============================================================
 do
@@ -606,11 +568,6 @@ do
   map('n', '<leader>sd', builtin.diagnostics, { desc = 'Search diagnostics' })
   map('n', '<leader>sr', builtin.resume, { desc = 'Resume last search' })
   map('n', '<leader>s.', builtin.oldfiles, { desc = 'Search recent files' })
-  -- Like the session list, this uses Telescope through vim.ui.select().
-  -- Rank files in this project by both frequency and recency of visits.
-  local visits = require('mini.visits')
-  visits.setup({ store = { path = vim.fn.stdpath('state') .. '/mini-visits-index' } })
-  map('n', '<leader>sv', visits.select_path, { desc = 'Search visited files in project' })
   map('n', '<leader>ss', builtin.builtin, { desc = 'Search Telescope lists' })
   map('n', '<leader>s/', function()
     builtin.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
@@ -714,10 +671,9 @@ do
     },
     clues = {
       { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
-      { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
+      { mode = 'n', keys = '<Leader>c', desc = '+Code' },
       { mode = 'n', keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
-      { mode = 'n', keys = '<Leader>S', desc = '+Session' },
       clue.gen_clues.square_brackets(),
       clue.gen_clues.builtin_completion(),
       clue.gen_clues.g(),
