@@ -54,78 +54,11 @@ end
 do
   vim.pack.add({ gh('olimorris/onedarkpro.nvim') })
 
-  local theme = 'onedark'
-  local theme_helpers = require('onedarkpro.helpers')
-  local palette = theme_helpers.get_preloaded_colors(theme)
-
-  -- A color of the theme mixed into its background: a share of 0 is all
-  -- background, 1 all color.
-  local function tint(color, share)
-    return theme_helpers.blend(palette.bg, palette[color], share)
-  end
-
   require('onedarkpro').setup({
     styles = { comments = 'italic', virtual_text = 'italic' },
     options = { cursorline = true },
-    colors = {
-      -- Backgrounds for the parts of a merge conflict: faint for the lines of
-      -- a part, stronger for its marker line.
-      conflict_current = tint('green', 0.12),
-      conflict_current_marker = tint('green', 0.3),
-      conflict_incoming = tint('blue', 0.12),
-      conflict_incoming_marker = tint('blue', 0.3),
-      conflict_ancestor = tint('gray', 0.2),
-      conflict_ancestor_marker = tint('gray', 0.45),
-    },
-    -- '${name}' is a color from the theme's palette.
-    highlights = {
-      -- Floats sit on the editor background and are outlined by their border.
-      NormalFloat = { bg = '${bg}' },
-      FloatBorder = { fg = '${gray}', bg = '${bg}' },
-      FloatTitle = { fg = '${blue}', bg = '${bg}', bold = true },
-      Pmenu = { bg = '${bg}' },
-      PmenuSel = { bg = '${selection}' },
-      PmenuBorder = { link = 'FloatBorder' },
-
-      -- Telescope: its windows look like the other floats, and the selected
-      -- row like the one in the completion menu.
-      TelescopeNormal = { link = 'NormalFloat' },
-      TelescopeBorder = { link = 'FloatBorder' },
-      TelescopeTitle = { link = 'FloatTitle' },
-      TelescopeSelection = { link = 'PmenuSel' },
-      -- The mark on the selected row is part of that row, as Telescope has it.
-      -- The theme colors the mark alone, which leaves a gap in the row.
-      TelescopeSelectionCaret = { link = 'TelescopeSelection' },
-      TelescopeMatching = { fg = '${yellow}', bold = true },
-      TelescopePromptPrefix = { fg = '${blue}' },
-
-      -- Key hints
-      MiniClueSeparator = { link = 'FloatBorder' },
-
-      -- Tabline: the current buffer is raised to the editor background.
-      MiniTablineFill = { bg = '${bg_statusline}' },
-      MiniTablineCurrent = { fg = '${fg}', bg = '${bg}', bold = true },
-      MiniTablineVisible = { fg = '${fg}', bg = '${bg_statusline}' },
-      MiniTablineHidden = { fg = '${comment}', bg = '${bg_statusline}' },
-      MiniTablineModifiedCurrent = { fg = '${yellow}', bg = '${bg}', bold = true },
-      MiniTablineModifiedVisible = { fg = '${yellow}', bg = '${bg_statusline}' },
-      MiniTablineModifiedHidden = { fg = '${git_change}', bg = '${bg_statusline}' },
-      MiniTablineTabpagesection = { fg = '${bg}', bg = '${blue}', bold = true },
-
-      -- Git blame: as dim as a comment.
-      GitBlame = { fg = '${comment}', italic = true },
-
-      -- Merge conflicts: current is green, incoming blue, the ancestor gray.
-      GitConflictCurrent = { bg = '${conflict_current}' },
-      GitConflictCurrentMarker = { bg = '${conflict_current_marker}' },
-      GitConflictIncoming = { bg = '${conflict_incoming}' },
-      GitConflictIncomingMarker = { bg = '${conflict_incoming_marker}' },
-      GitConflictAncestor = { bg = '${conflict_ancestor}' },
-      GitConflictAncestorMarker = { bg = '${conflict_ancestor_marker}' },
-      GitConflictLabel = { fg = '${comment}', italic = true },
-    },
   })
-  vim.cmd.colorscheme(theme)
+  vim.cmd.colorscheme('onedark')
 end
 
 -- ============================================================
@@ -330,37 +263,8 @@ do
     'jinja_inline',
   }
 
-  -- Parsers are kept in the `site` folder of Neovim's data directory. On a new
-  -- machine that folder did not exist when Neovim started: installing the
-  -- plugins created it. Neovim searches only the runtime folders it found when
-  -- it last read 'runtimepath', so parsers built in that first session would
-  -- not be used until the next one. Setting the option makes it look again.
-  local site = vim.fs.joinpath(vim.fn.stdpath('data'), 'site')
-  if not vim.list_contains(vim.api.nvim_list_runtime_paths(), site) then
-    vim.o.runtimepath = vim.o.runtimepath
-  end
-
   -- Builds the parsers above that are missing, in the background.
-  local function install_parsers()
-    require('nvim-treesitter').install(parsers)
-  end
-
-  -- The parsers are built with the `tree-sitter` from Mason's install list: a
-  -- copy that the system provides can be too old, as Debian's is. On a new
-  -- machine Mason is still installing it when Neovim starts. Asking for the
-  -- parsers then would fetch the source of each one and fail to build it, so
-  -- they are asked for when the installer has finished.
-  if require('mason-registry').is_installed('tree-sitter-cli') then
-    install_parsers()
-  else
-    vim.api.nvim_create_autocmd('User', {
-      group = vim.api.nvim_create_augroup('config.parsers', { clear = true }),
-      pattern = 'MasonToolsUpdateCompleted',
-      once = true,
-      desc = 'Build the treesitter parsers once Mason has installed what builds them',
-      callback = install_parsers,
-    })
-  end
+  require('nvim-treesitter').install(parsers)
 end
 
 -- ============================================================
