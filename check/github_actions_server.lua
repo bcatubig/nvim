@@ -29,7 +29,8 @@ jobs:
       - uses: ./tools/greet
 ]],
   ['actions/.github/actions/greet/action.yml'] = action,
-  ['actions/action.yaml'] = action,
+  -- An action by its place alone: the file is empty.
+  ['actions/action.yml'] = '',
   ['actions/tools/greet/action.yml'] = action,
   ['mixed/.git/HEAD'] = 'ref: refs/heads/main\n',
   ['mixed/ansible.cfg'] = '[defaults]\nroles_path = roles\n',
@@ -41,15 +42,6 @@ jobs:
 
 local name = 'gh_actions_ls'
 
--- The number of language servers of each of these names that a buffer has.
-local function servers(buf, ...)
-  local count = {}
-  for _, server in ipairs({ ... }) do
-    count[server] = #vim.lsp.get_clients({ bufnr = buf, name = server })
-  end
-  return count
-end
-
 -- Opens a file and waits for GitHub's language server. Fails if the buffer
 -- has two of them, or a server for other YAML.
 local function open(path)
@@ -58,7 +50,7 @@ local function open(path)
   t.eq(
     'the language servers of ' .. path,
     { gh_actions_ls = 1, yamlls = 0, ansiblels = 0 },
-    servers(buf, name, 'yamlls', 'ansiblels')
+    t.servers(buf, name, 'yamlls', 'ansiblels')
   )
   return client, buf
 end
@@ -85,7 +77,7 @@ t.check("Without GitHub's language server workflows and actions open without a m
     t.idle()
     t.idle()
     t.eq('the filetype of ' .. path, filetype, vim.bo[buf].filetype)
-    t.eq('the language servers of ' .. path, { gh_actions_ls = 0 }, servers(buf, name))
+    t.eq('the language servers of ' .. path, { gh_actions_ls = 0 }, t.servers(buf, name))
   end
   t.eq('the notifications since the files were opened', {}, said())
 end)
@@ -98,7 +90,7 @@ t.check("Workflows and actions share GitHub's language server within a repositor
   t.eq('where the server was started', t.path('actions'), client.root_dir)
   for _, path in ipairs({
     'actions/.github/actions/greet/action.yml',
-    'actions/action.yaml',
+    'actions/action.yml',
     'actions/tools/greet/action.yml',
   }) do
     t.eq('the server of ' .. path, client.id, open(path).id)
@@ -243,11 +235,19 @@ t.check('A file that becomes an action changes its language server, and back', f
   t.set(vim.g, 'disable_autoformat', true)
   local buf = t.open('actions/tools/draft-server/action.yml')
   t.attached(buf, 'yamlls')
-  t.eq('the servers of other YAML', { gh_actions_ls = 0, yamlls = 1 }, servers(buf, name, 'yamlls'))
+  t.eq(
+    'the servers of other YAML',
+    { gh_actions_ls = 0, yamlls = 1 },
+    t.servers(buf, name, 'yamlls')
+  )
 
   save_as(draft .. 'runs:\n  using: composite\n  steps: []\n')
   local client = t.attached(buf, name)
-  t.eq('the servers of the action', { gh_actions_ls = 1, yamlls = 0 }, servers(buf, name, 'yamlls'))
+  t.eq(
+    'the servers of the action',
+    { gh_actions_ls = 1, yamlls = 0 },
+    t.servers(buf, name, 'yamlls')
+  )
   t.wait_message(buf, "Unexpected value 'colour'")
 
   -- Saving again starts nothing.
@@ -256,7 +256,7 @@ t.check('A file that becomes an action changes its language server, and back', f
     vim.cmd('silent write')
     t.idle()
   end
-  t.eq('the servers of the action after more saves', { gh_actions_ls = 1 }, servers(buf, name))
+  t.eq('the servers of the action after more saves', { gh_actions_ls = 1 }, t.servers(buf, name))
   t.eq('the server of the action after more saves', client.id, t.attached(buf, name).id)
   t.eq('the number of servers that are running', running, #vim.lsp.get_clients({ name = name }))
 
@@ -265,7 +265,7 @@ t.check('A file that becomes an action changes its language server, and back', f
   t.eq(
     'the servers of other YAML again',
     { gh_actions_ls = 0, yamlls = 1 },
-    servers(buf, name, 'yamlls')
+    t.servers(buf, name, 'yamlls')
   )
   t.eq('what is left of what the server found', {}, t.diagnostics(buf, { text = 'colour' }))
 
@@ -275,14 +275,24 @@ t.check('A file that becomes an action changes its language server, and back', f
   t.eq(
     'the servers of the workflow',
     { gh_actions_ls = 1, yamlls = 0 },
-    servers(buf, name, 'yamlls')
+    t.servers(buf, name, 'yamlls')
   )
+  -- Under a name that is no workflow's, the workflow's server goes as well.
+  vim.cmd.file(vim.fn.fnameescape(t.path('actions/.github/workflows/draft-server.yml.off')))
+  t.attached(buf, 'yamlls')
+  t.eq(
+    'the servers of a workflow that is put aside',
+    { gh_actions_ls = 0, yamlls = 1 },
+    t.servers(buf, name, 'yamlls')
+  )
+  vim.cmd.file(vim.fn.fnameescape(t.path('actions/.github/workflows/draft-server.yml')))
+  t.attached(buf, name)
   vim.cmd.file(vim.fn.fnameescape(t.path('actions/tools/draft-server/settings.yml')))
   t.attached(buf, 'yamlls')
   t.eq(
     'the servers under its last name',
     { gh_actions_ls = 0, yamlls = 1 },
-    servers(buf, name, 'yamlls')
+    t.servers(buf, name, 'yamlls')
   )
 end)
 
@@ -311,7 +321,7 @@ t.check('The servers of other YAML and of Ansible leave workflows and actions al
     t.eq(
       'the language servers of ' .. path,
       { gh_actions_ls = 1, yamlls = 0, ansiblels = 0 },
-      servers(bufs[i], name, 'yamlls', 'ansiblels')
+      t.servers(bufs[i], name, 'yamlls', 'ansiblels')
     )
   end
 end)

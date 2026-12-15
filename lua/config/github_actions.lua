@@ -2,8 +2,8 @@
 --
 -- What a file is, is its filetype: `vim.bo[buf].filetype` is one of
 -- `M.filetypes` for a workflow or an action, and nothing else needs asking.
--- A file gets it when it is opened, and again when it is saved or renamed,
--- unless another filetype was chosen for it by hand.
+-- A file gets it when it is opened, and gets or loses it when it is saved or
+-- renamed, unless a filetype was chosen for it by hand.
 local M = {}
 
 -- The filetypes of a workflow and of the metadata of an action. Neovim
@@ -23,36 +23,35 @@ local signature = [[
   (#eq? @_using "using"))))))
 ]]
 
--- Whether the text of a buffer is the metadata of an action, and nil where
--- that cannot be told: the text is not YAML as it stands, or the YAML parser
--- is not installed yet.
+-- What the text of a buffer says it is: the metadata of an action, or false,
+-- or nil where that cannot be told: the text is not YAML as it stands, or the
+-- YAML parser is not installed yet. The buffer's own parser reads the text, so
+-- what it has read is there when this is asked again, and for highlighting.
 ---@param buf integer
----@return boolean?
-local function is_action_text(buf)
-  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-  local ok, parser = pcall(vim.treesitter.get_string_parser, text, 'yaml')
-  if not ok then
+---@return 'yaml.ghaction'|false|nil
+local function by_text(buf)
+  local parser = vim.treesitter.get_parser(buf, 'yaml', { error = false })
+  local root = parser and parser:parse()[1]:root()
+  if not root or root:has_error() then
     return nil
   end
-  local root = parser:parse()[1]:root()
-  if root:has_error() then
-    return nil
-  end
-  return vim.treesitter.query.parse('yaml', signature):iter_matches(root, text)() ~= nil
+  local found = vim.treesitter.query.parse('yaml', signature):iter_matches(root, buf)()
+  return found ~= nil and 'yaml.ghaction'
 end
 
--- The filetype of a file that GitHub Actions reads, and nil for any other.
+-- What a file is: one of the two filetypes above, false for a file that is
+-- neither, and nil where its text has to say and cannot.
 ---@param path string an absolute path; the file need not exist
 ---@param buf? integer the buffer that holds the file's text
----@return 'yaml.ghworkflow'|'yaml.ghaction'|nil
-function M.filetype(path, buf)
+---@return 'yaml.ghworkflow'|'yaml.ghaction'|false|nil
+local function kind(path, buf)
   -- A workflow is a file directly in .github/workflows, whatever its name.
   if path:find('/%.github/workflows/[^/]+%.ya?ml$') then
     return 'yaml.ghworkflow'
   end
   -- The metadata of an action is named action.yml or action.yaml.
   if not path:find('/action%.ya?ml$') then
-    return nil
+    return false
   end
   -- GitHub looks for it at the top of a repository and below .github/actions,
   -- and there the name is enough: a new, empty file is one too.
@@ -62,16 +61,16 @@ function M.filetype(path, buf)
   end
   -- Anywhere else the name is used for other things too, so the text decides,
   -- and without a buffer there is no text to ask.
-  if not buf then
-    return nil
-  end
-  local is_action = is_action_text(buf)
-  -- Text that decides nothing leaves the buffer what it was: an action that
-  -- is saved with a mistake in it is still an action.
-  if is_action == nil then
-    is_action = vim.bo[buf].filetype == 'yaml.ghaction'
-  end
-  return is_action and 'yaml.ghaction' or nil
+  return buf and by_text(buf)
+end
+
+-- The filetype that a file is opened with if GitHub Actions reads it, and nil
+-- for any other: text that cannot say what it is makes no action.
+---@param path string
+---@param buf? integer
+---@return 'yaml.ghworkflow'|'yaml.ghaction'|nil
+function M.filetype(path, buf)
+  return kind(path, buf) or nil
 end
 
 -- The repository that a workflow or an action belongs to, and nil for a file
@@ -93,21 +92,28 @@ vim.filetype.add({
   },
 })
 
--- Gives a buffer the filetype it would be opened with now, where it is one of
--- the two above or stops being one. Other YAML is left as it is.
+-- The filetype of a buffer if it is one of the two above, and false if not.
+---@param buf integer
+---@return 'yaml.ghworkflow'|'yaml.ghaction'|false
+local function ours(buf)
+  local filetype = vim.bo[buf].filetype
+  return vim.list_contains(M.filetypes, filetype) and filetype
+end
+
+-- Gives a buffer the filetype that its name and its text now call for, where
+-- it becomes a workflow or an action or stops being one. Other files are left
+-- as they are, and so is one whose text cannot say what it is: an action that
+-- is saved with a mistake in it is still an action.
 ---@param ev vim.api.keyset.create_autocmd.callback_args
 local function decide_again(ev)
-  if vim.b[ev.buf].filetype_chosen then
+  local is = kind(vim.api.nvim_buf_get_name(ev.buf), ev.buf)
+  if vim.b[ev.buf].filetype_chosen or is == nil or is == ours(ev.buf) then
     return
   end
-  local now = vim.bo[ev.buf].filetype
-  -- Everything that gives a file its filetype is asked, so a file that is no
-  -- longer a workflow or an action is plain YAML or Ansible again.
-  local detected = vim.filetype.match({ buf = ev.buf })
-  local ours = vim.list_contains(M.filetypes, now) or vim.list_contains(M.filetypes, detected)
-  if ours and detected and detected ~= now then
-    vim.bo[ev.buf].filetype = detected
-  end
+  -- A file that is no longer a workflow or an action is what Neovim and the
+  -- rules for Ansible make of it. Where they know no filetype for its name
+  -- (`ci.yml.off`), its text is still YAML.
+  vim.bo[ev.buf].filetype = is or vim.filetype.match({ buf = ev.buf }) or 'yaml'
 end
 
 -- Lets a treesitter query ask whether it is looking at a workflow or at the
@@ -123,17 +129,18 @@ end, { force = true })
 
 local group = vim.api.nvim_create_augroup('config.github_actions', { clear = true })
 
+-- No pattern: a filetype of any name can be chosen for a workflow. For a file
+-- that is neither a workflow nor an action, and is not made one, this looks
+-- at the name and keeps nothing.
 vim.api.nvim_create_autocmd('FileType', {
   group = group,
-  desc = 'Note a filetype that was chosen by hand for a workflow, an action or other YAML',
+  desc = 'Note a filetype that was chosen by hand for or against a workflow or an action',
   callback = function(ev)
-    -- A filetype other than the one the file would be opened with was chosen
-    -- by hand, with `:set filetype=` or in a modeline, and is kept until the
-    -- file is opened again.
-    local now = vim.bo[ev.buf].filetype
-    local yaml = vim.api.nvim_buf_get_name(ev.buf):find('%.ya?ml$') ~= nil
-    vim.b[ev.buf].filetype_chosen = (yaml or vim.list_contains(M.filetypes, now))
-      and vim.filetype.match({ buf = ev.buf }) ~= now
+    -- A workflow or an action with another filetype, or another file with
+    -- one of theirs, was given it by hand, with `:set filetype=` or in a
+    -- modeline. The choice is kept until the file is opened again.
+    local is = kind(vim.api.nvim_buf_get_name(ev.buf), ev.buf) or false
+    vim.b[ev.buf].filetype_chosen = is ~= ours(ev.buf) or nil
   end,
 })
 
@@ -157,17 +164,12 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
-vim.api.nvim_create_autocmd('BufWritePost', {
+-- No pattern: a buffer can be given any name. The name says at once that a
+-- file is neither a workflow nor an action, and text is read only where the
+-- name leaves that open.
+vim.api.nvim_create_autocmd({ 'BufWritePost', 'BufFilePost' }, {
   group = group,
-  -- The files whose text decides what they are.
-  pattern = { 'action.yml', 'action.yaml' },
-  desc = 'Decide again whether a saved action.yml is the metadata of an action',
-  callback = decide_again,
-})
-
-vim.api.nvim_create_autocmd('BufFilePost', {
-  group = group,
-  desc = 'Decide again whether a renamed file is a workflow or an action',
+  desc = 'Decide again whether a saved or renamed file is a workflow or an action',
   callback = decide_again,
 })
 

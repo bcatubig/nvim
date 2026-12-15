@@ -85,6 +85,49 @@ t.check('A condition written without "${{ }}" is highlighted', function()
   t.eq('the highlights of a value of `env`', { 'yaml.string' }, t.highlights(buf, 'github.actor'))
 end)
 
+-- A workflow with a key named `if` in each place where it is a condition,
+-- and in two where it is not.
+local conditions = 'expressions/.github/workflows/conditions.yml'
+
+t.files({
+  [conditions] = [[
+on: push
+env:
+  if: github.repository
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - if: runner.os == 'Linux'
+        run: make
+      - name: Tell
+        if: env.TELL == 'yes'
+        uses: ./tools/tell
+        with:
+          if: github.actor
+]],
+})
+
+t.check('A key named `if` is a condition in a job and in a step, and nowhere else', function()
+  local buf = open(conditions)
+  for text, where in pairs({
+    ['github.event_name'] = 'a job',
+    ['runner.os'] = 'a step, as its first key',
+    ['env.TELL'] = 'a step, as a later key',
+  }) do
+    local what = 'the highlights of the condition of ' .. where
+    t.eq(what, { 'variable.builtin' }, t.highlights(buf, text, 'gh_actions_expressions'))
+  end
+  -- The steps of a composite action are checked with the rest of one, below.
+  for text, where in pairs({
+    ['github.repository'] = 'a variable',
+    ['github.actor'] = 'an input of an action',
+  }) do
+    t.eq('the highlights of ' .. where .. ' named `if`', { 'yaml.string' }, t.highlights(buf, text))
+  end
+end)
+
 t.check('An expression in a quoted string is highlighted', function()
   local buf = open(workflow)
   for text, highlights in pairs({
@@ -144,19 +187,13 @@ end)
 -- change and what they are from there on, each with its language before it.
 -- With `keep`, only the highlights of the languages that it is true for.
 local function all_highlights(buf, keep)
-  assert(vim.treesitter.get_parser(buf)):parse(true)
   local found = {}
   for row, line in ipairs(t.lines(buf)) do
     local last = ''
     for col = 1, #line do
-      local names = {}
-      for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
-        if capture.capture ~= 'spell' and (not keep or keep(capture.lang)) then
-          names[#names + 1] = capture.lang .. '.' .. capture.capture
-        end
-      end
-      -- Two languages that highlight the same place come in no fixed order.
-      table.sort(names)
+      local names = vim.tbl_filter(function(name)
+        return not keep or keep(name:match('^[^.]+'))
+      end, t.highlights_at(buf, row, col))
       local here = table.concat(names, ' ')
       if here ~= last then
         found[#found + 1] = ('%d:%d %s'):format(row, col, here)
