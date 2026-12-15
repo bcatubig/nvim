@@ -872,8 +872,7 @@ do
     clues = {
       { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
       { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
-      { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
-      { mode = 'n', keys = '<Leader>gc', desc = '+Conflict' },
+      { mode = 'n', keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
       { mode = 'n', keys = '<Leader>S', desc = '+Session' },
       clue.gen_clues.square_brackets(),
