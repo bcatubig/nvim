@@ -14,15 +14,14 @@ edits and saves as usual without it.
 
 ## Which files this covers
 
-This guide covers every YAML file that isn't one of these.
+This guide covers every YAML file that isn't Ansible, GitHub Actions
+workflows included.
 
-- Ansible files have the filetype `yaml.ansible`, with the Ansible language
-  server and ansible-lint in place of the tools here. A YAML file is Ansible
-  when a directory above it holds `ansible.cfg`, or when it is in
-  `playbooks/`, `group_vars/`, `host_vars/` or one of a role's `tasks/`,
-  `handlers/`, `defaults/`, `vars/` and `meta/` folders.
-- GitHub Actions workflows and action metadata have their own language
-  server and checks. See [Editing GitHub Actions](github-actions.md).
+Ansible files have the filetype `yaml.ansible`, with the Ansible language
+server and ansible-lint in place of the tools here. A YAML file is Ansible
+when a directory above it holds `ansible.cfg`, or when it is in
+`playbooks/`, `group_vars/`, `host_vars/` or one of a role's `tasks/`,
+`handlers/`, `defaults/`, `vars/` and `meta/` folders.
 
 Use `:set filetype?` to see what a file was taken for. Ordinary YAML says
 `yaml`.
@@ -53,8 +52,8 @@ The server looks for one in this order and uses the first it finds.
    ```
 
 3. The SchemaStore catalog, which matches well-known file names such as
-   `docker-compose.yml`, `.gitlab-ci.yml`, `.pre-commit-config.yaml` and
-   Helm's `Chart.yaml`.
+   `docker-compose.yml`, `.gitlab-ci.yml`, `.pre-commit-config.yaml`,
+   Helm's `Chart.yaml` and the workflows in `.github/workflows/`.
 
 A file that matches nothing has no schema. It still gets syntax checking,
 and completion offers nothing.
@@ -119,8 +118,7 @@ on save is off. Ansible files are never checked with yamllint.
 Ordinary YAML has the snippet collection's Kubernetes and Docker Compose
 snippets, such as `k-deployment` and `docker-compose`, beside the global
 ones. Type a prefix and pick it from the completion menu, or search by
-description with `Space s i`. Ansible files, workflows and actions don't get
-these.
+description with `Space s i`. Ansible files don't get these.
 
 ## What isn't supported
 
@@ -130,8 +128,9 @@ these.
   template syntax isn't understood, and Prettier rewrites `{{ .Value }}` as
   `{ { .Value } }` when it formats. Turn formatting on save off with `\f`
   before saving one.
-- There are no dedicated tools for Kubernetes, Helm, Compose or GitLab CI
-  beyond the schema that the catalog gives a file.
+- There are no dedicated tools for Kubernetes, Helm, Compose, GitLab CI or
+  GitHub Actions beyond the schema that the catalog gives a file. In a
+  workflow the text inside `${{ }}` is neither completed nor checked.
 - yamllint runs on save only, never while typing, and never without a
   project configuration.
 - There is no per-project file for schema mappings. They live in this
