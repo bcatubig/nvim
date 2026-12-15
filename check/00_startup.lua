@@ -32,6 +32,88 @@ t.check('Neovim starts without anything that only YAML or GitHub Actions need', 
   )
 end)
 
+-- A repository with a workflow and with rules for yamllint, so that both
+-- actionlint and yamllint have something to check in it.
+local repo = 'on-demand'
+local workflow = [[
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make
+]]
+t.files({
+  [repo .. '/.git/HEAD'] = 'ref: refs/heads/main\n',
+  [repo .. '/.yamllint'] = 'rules:\n  truthy: enable\n',
+  [repo .. '/.github/workflows/ci.yml'] = workflow,
+  [repo .. '/notes.txt'] = 'To do\n',
+})
+
+-- Opens a file, types a line at its end and saves it, without formatting.
+-- Neovim's working directory follows the repository of a file that is
+-- opened, and is put back when the check ends.
+local function change(path)
+  t.set(vim.g, 'disable_autoformat', true)
+  local project = vim.fn.getcwd()
+  t.cleanup(function()
+    -- It follows a moment after the file is opened.
+    t.idle()
+    vim.fn.chdir(project)
+  end)
+  local buf = t.open(path)
+  t.keys('Go# more<Esc>')
+  vim.cmd('silent write')
+  return buf
+end
+
+t.check('A file of another kind is changed and saved without them, beside a workflow', function()
+  local buf = change(repo .. '/notes.txt')
+  t.eq('the filetype', 'text', vim.bo[buf].filetype)
+  -- Without what runs them, neither linter was started or is about to be.
+  t.eq('what is loaded', {}, loaded())
+  t.eq(
+    'the language servers that are running',
+    { yamlls = 0, gh_actions_ls = 0 },
+    servers(nil, 'yamlls', 'gh_actions_ls')
+  )
+end)
+
+t.files({
+  -- Ansible, by the folder it is in.
+  [repo .. '/playbooks/site.yml'] = '---\n- hosts: localhost\n  tasks: []\n',
+  [repo .. '/settings.yaml'] = 'colour: blue\n',
+})
+
+t.check('An Ansible file is changed and saved without them, beside a workflow', function()
+  local buf = change(repo .. '/playbooks/site.yml')
+  t.eq('the filetype', 'yaml.ansible', vim.bo[buf].filetype)
+  t.eq('what is loaded', {}, loaded())
+end)
+
+t.check("Other YAML has its own language server, and Ansible neither that nor GitHub's", function()
+  t.need('yaml-language-server')
+  t.need('gh-actions-language-server')
+  local playbook = t.open(repo .. '/playbooks/site.yml')
+  local settings = change(repo .. '/settings.yaml')
+  t.attached(settings, 'yamlls')
+  -- The catalog of schemas and what runs yamllint, and nothing of workflows.
+  t.eq('what is loaded', { 'schemastore', 'config.yamllint' }, loaded())
+  -- The three files are of one repository, for which a server is started
+  -- once. So when the file that is opened last has its server, a file that
+  -- was opened before it and were to have that server has it too.
+  local ci = t.open(repo .. '/.github/workflows/ci.yml')
+  t.attached(ci, 'gh_actions_ls')
+  for what, file in pairs({
+    ['other YAML'] = { settings, { yamlls = 1, gh_actions_ls = 0 } },
+    ['an Ansible file'] = { playbook, { yamlls = 0, gh_actions_ls = 0 } },
+    ['a workflow'] = { ci, { yamlls = 0, gh_actions_ls = 1 } },
+  }) do
+    local buf, expected = unpack(file)
+    t.eq('the language servers of ' .. what, expected, servers(buf, 'yamlls', 'gh_actions_ls'))
+  end
+end)
+
 t.files({
   ['tf-nav/main.tf'] = [[
 variable "region_code" {
