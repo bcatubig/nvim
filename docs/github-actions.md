@@ -94,7 +94,7 @@ save. All the checks stay on while formatting on save is off.
 
 Expressions are coloured wherever they are written inside `${{ }}`: in
 plain and quoted values, in blocks over several lines and inside scripts.
-A condition written without the braces, such as
+The condition of a job or a step written without the braces, such as
 `if: github.ref == 'refs/heads/main'`, is coloured too. The text around an
 expression keeps its YAML or shell colours. Other YAML, Ansible files and
 YAML blocks in Markdown are untouched.
@@ -190,10 +190,11 @@ Expressions:
   scheme a context such as `github` or `inputs` is blue inside `${{ }}` and
   yellow in a condition without braces. Properties, functions, operators,
   strings and numbers look the same in both.
-- A condition without braces is coloured only as the unquoted value of a
-  key named `if`. A quoted condition (`if: "success()"`), one in a block
-  (`if: |`) and the `pre-if` and `post-if` of an action stay strings. An
-  input named `if` under `with:` is coloured as a condition.
+- A condition without braces is coloured only as the unquoted value of
+  the `if` of a job or of a step. A quoted condition (`if: "success()"`),
+  one in a block (`if: |`) and the `pre-if` and `post-if` of an action stay
+  strings. So does a key named `if` anywhere else, such as an input under
+  `with:`.
 - In a condition without braces some parts stay uncoloured: a name of one
   letter (`steps.x`), a property after a call (`fromJSON(…).include`), a
   computed index (`matrix[github.job]`) and a negative number. Inside

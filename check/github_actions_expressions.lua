@@ -85,6 +85,49 @@ t.check('A condition written without "${{ }}" is highlighted', function()
   t.eq('the highlights of a value of `env`', { 'yaml.string' }, t.highlights(buf, 'github.actor'))
 end)
 
+-- A workflow with a key named `if` in each place where it is a condition,
+-- and in two where it is not.
+local conditions = 'expressions/.github/workflows/conditions.yml'
+
+t.files({
+  [conditions] = [[
+on: push
+env:
+  if: github.repository
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - if: runner.os == 'Linux'
+        run: make
+      - name: Tell
+        if: env.TELL == 'yes'
+        uses: ./tools/tell
+        with:
+          if: github.actor
+]],
+})
+
+t.check('A key named `if` is a condition in a job and in a step, and nowhere else', function()
+  local buf = open(conditions)
+  for text, where in pairs({
+    ['github.event_name'] = 'a job',
+    ['runner.os'] = 'a step, as its first key',
+    ['env.TELL'] = 'a step, as a later key',
+  }) do
+    local what = 'the highlights of the condition of ' .. where
+    t.eq(what, { 'variable.builtin' }, t.highlights(buf, text, 'gh_actions_expressions'))
+  end
+  -- The steps of a composite action are checked with the rest of one, below.
+  for text, where in pairs({
+    ['github.repository'] = 'a variable',
+    ['github.actor'] = 'an input of an action',
+  }) do
+    t.eq('the highlights of ' .. where .. ' named `if`', { 'yaml.string' }, t.highlights(buf, text))
+  end
+end)
+
 t.check('An expression in a quoted string is highlighted', function()
   local buf = open(workflow)
   for text, highlights in pairs({

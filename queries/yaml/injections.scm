@@ -33,15 +33,45 @@
 
 ; A condition that is written without "${{ }}": `if: github.ref == 'main'`.
 ; Another parser reads it, and takes the key with it, which is how it knows
-; that what follows is a condition. Only the value of a key named `if` is one,
-; and only where it is written without quotes: the same words in the value of
-; another key stay a string.
+; that what follows is a condition. A key named `if` is one in two places,
+; and only where its value is written without quotes: in a job, which is a
+; key of `jobs`, and in a step, which is an item of `steps`, in a job or in a
+; composite action. Anywhere else it is a name like any other (an input of an
+; action under `with`), and its value stays a string, as the same words do in
+; the value of another key.
 ((block_mapping_pair
-  key: (flow_node) @_key
-  value: (flow_node
-    (plain_scalar
-      (string_scalar) @_value))) @injection.content
+  key: (flow_node) @_jobs
+  value: (block_node
+    (block_mapping
+      (block_mapping_pair
+        value: (block_node
+          (block_mapping
+            (block_mapping_pair
+              key: (flow_node) @_key
+              value: (flow_node
+                (plain_scalar
+                  (string_scalar) @_value))) @injection.content))))))
   (#github-actions-buffer?)
+  (#eq? @_jobs "jobs")
+  (#eq? @_key "if")
+  (#not-lua-match? @_value "[$]{{")
+  (#set! injection.language "gh_actions_expressions")
+  (#set! injection.include-children))
+
+((block_mapping_pair
+  key: (flow_node) @_steps
+  value: (block_node
+    (block_sequence
+      (block_sequence_item
+        (block_node
+          (block_mapping
+            (block_mapping_pair
+              key: (flow_node) @_key
+              value: (flow_node
+                (plain_scalar
+                  (string_scalar) @_value))) @injection.content))))))
+  (#github-actions-buffer?)
+  (#eq? @_steps "steps")
   (#eq? @_key "if")
   (#not-lua-match? @_value "[$]{{")
   (#set! injection.language "gh_actions_expressions")
