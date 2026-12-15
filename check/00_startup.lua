@@ -1,9 +1,9 @@
 -- Run before the other checks open their files and start language servers.
 local t = ...
 
--- What YAML and GitHub Actions need is loaded when a file calls for it, and
--- the checks for that come first: they say what Neovim has loaded so far,
--- which is the same for every check that follows in this Neovim.
+-- What only YAML and GitHub Actions need is loaded when a file calls for it.
+-- The checks for that come first, and in this order: each looks at what
+-- Neovim has loaded so far, which every file that is opened adds to.
 
 -- What has been loaded of the parts that only YAML, workflows and actions
 -- need: the catalog of schemas, and what runs yamllint and actionlint.
@@ -33,8 +33,9 @@ t.check('Neovim starts without anything that only YAML or GitHub Actions need', 
 end)
 
 -- A repository with a workflow and with rules for yamllint, so that both
--- actionlint and yamllint have something to check in it.
-local repo = 'on-demand'
+-- actionlint and yamllint have something to check in it. It is beside the
+-- project, as the other folders of these checks are.
+local repo = '../on-demand'
 local workflow = [[
 on: push
 jobs:
@@ -67,7 +68,7 @@ local function change(path)
   return buf
 end
 
-t.check('A file of another kind is changed and saved without them, beside a workflow', function()
+t.check('A text file beside a workflow is changed and saved without loading more', function()
   local buf = change(repo .. '/notes.txt')
   t.eq('the filetype', 'text', vim.bo[buf].filetype)
   -- Without what runs them, neither linter was started or is about to be.
@@ -85,7 +86,7 @@ t.files({
   [repo .. '/settings.yaml'] = 'colour: blue\n',
 })
 
-t.check('An Ansible file is changed and saved without them, beside a workflow', function()
+t.check('An Ansible file beside a workflow is changed and saved without loading more', function()
   local buf = change(repo .. '/playbooks/site.yml')
   t.eq('the filetype', 'yaml.ansible', vim.bo[buf].filetype)
   t.eq('what is loaded', {}, loaded())
@@ -259,7 +260,7 @@ end)
 
 -- Stand-ins for the programs that fetch things from the network. They give
 -- no answer: each waits until the check has ended.
-local offline = '../on-demand-offline'
+local offline = '../on-demand-offline/bin'
 local silent = [=[#!/bin/sh
 while [ ! -e "$CHECK_NETWORK_BACK" ]; do sleep 0.05; done
 ]=]
@@ -277,7 +278,14 @@ t.check('Neovim starts on a workflow while the network gives no answer', functio
   end)
   -- A second Neovim, which starts as this one did, with this config. It
   -- says what the file is once it has started, and that it never does if
-  -- starting waits for an answer.
+  -- starting waits for an answer. Its data directory holds this one's
+  -- plugins and nothing else, so what it finds missing and sets out to
+  -- install does not get in the way of what this one is installing.
+  local data = t.path('../on-demand-offline/data')
+  local site = vim.fs.joinpath(data, 'nvim', 'site')
+  vim.fn.mkdir(site, 'p')
+  local plugins = vim.fs.joinpath(vim.fn.stdpath('data'), 'site', 'pack')
+  assert(vim.uv.fs_symlink(plugins, vim.fs.joinpath(site, 'pack')))
   local neovim = vim.system({
     vim.v.progpath,
     '--headless',
@@ -291,7 +299,8 @@ t.check('Neovim starts on a workflow while the network gives no answer', functio
     env = {
       PATH = t.path(offline) .. ':' .. vim.env.PATH,
       CHECK_NETWORK_BACK = back,
-      XDG_STATE_HOME = t.path('../on-demand-state'),
+      XDG_DATA_HOME = data,
+      XDG_STATE_HOME = t.path('../on-demand-offline/state'),
     },
   })
   local result = neovim:wait(30000)
