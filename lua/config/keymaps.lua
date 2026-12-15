@@ -18,9 +18,7 @@ map('n', 'gd', function()
 end, { expr = true, desc = 'Go to definition' })
 -- Formats as saving does: see "Formatting" in plugins.lua.
 map('n', '<leader>cf', function()
-  if not require('config.terraform.project').downloaded(0) then
-    require('conform').format()
-  end
+  require('conform').format()
 end, { desc = 'Format buffer' })
 
 -- Inlay hints (inferred types, argument names) are off until this key turns

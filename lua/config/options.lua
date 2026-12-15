@@ -80,6 +80,11 @@ vim.diagnostic.config({
 
 -- Filetypes
 
+-- Terraform. Neovim reads a `.tf` file to tell Terraform from TinyFugue, and
+-- takes an empty one, or one of `//` comments only, for TinyFugue. This makes
+-- every `.tf` file Terraform (`:help filetype-overrule`).
+vim.g.filetype_tf = 'terraform'
+
 -- Go templates. Neovim knows none of these endings as one: it takes `.tmpl`
 -- for a template of no particular kind, which gets no highlighting.
 vim.filetype.add({

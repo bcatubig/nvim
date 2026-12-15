@@ -77,9 +77,7 @@ do
   -- PATH. `:Mason` lists them.
   require('mason').setup()
   -- Enable Mason servers as they finish installing.
-  require('mason-lspconfig').setup({
-    automatic_enable = { exclude = { 'tflint' } },
-  })
+  require('mason-lspconfig').setup()
 
   -- A condition for an entry of the install list that needs another tool to
   -- install: the entry is skipped where that tool is not on PATH.
@@ -107,8 +105,6 @@ do
       'lua_ls',
       'stylua',
       'terraformls',
-      -- TFLint runs once per module from config.terraform, never as an LSP.
-      'tflint',
       'ruff',
       'clangd',
       { 'gopls', condition = when_on_path('go') },
@@ -176,39 +172,11 @@ do
       toml = { 'taplo' },
       terraform = { 'terraform_fmt' },
       ['terraform-vars'] = { 'terraform_fmt' },
-      hcl = function(buf)
-        local path = vim.api.nvim_buf_get_name(buf)
-        local kind = require('config.terraform.project').kind(path)
-        if
-          kind == 'test'
-          or kind == 'mock'
-          or kind == 'backend'
-          or path:match('%.pkr%.hcl$')
-          or path:match('%.pkrvars%.hcl$')
-        then
-          return { 'terraform_fmt' }
-        end
-        return {}
-      end,
-    },
-    formatters = {
-      terraform_fmt = {
-        cwd = function(_, ctx)
-          local project = require('config.terraform.project')
-          if project.kind(ctx.filename) then
-            return project.root(ctx.filename)
-          end
-        end,
-      },
     },
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
     -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
-    format_on_save = function(buf)
-      if
-        not vim.g.disable_autoformat
-        and not vim.b[buf].disable_autoformat
-        and not require('config.terraform.project').downloaded(buf)
-      then
+    format_on_save = function()
+      if not vim.g.disable_autoformat then
         return {}
       end
     end,
