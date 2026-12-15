@@ -1,6 +1,37 @@
 -- Run before the other checks open their files and start language servers.
 local t = ...
 
+-- What YAML and GitHub Actions need is loaded when a file calls for it, and
+-- the checks for that come first: they say what Neovim has loaded so far,
+-- which is the same for every check that follows in this Neovim.
+
+-- What has been loaded of the parts that only YAML, workflows and actions
+-- need: the catalog of schemas, and what runs yamllint and actionlint.
+local function loaded()
+  return vim.tbl_filter(function(name)
+    return package.loaded[name] ~= nil
+  end, { 'schemastore', 'config.yamllint', 'config.actionlint' })
+end
+
+-- The number of language servers of each of these names that are running,
+-- for one buffer or for all.
+local function servers(buf, ...)
+  local count = {}
+  for _, name in ipairs({ ... }) do
+    count[name] = #vim.lsp.get_clients({ bufnr = buf, name = name })
+  end
+  return count
+end
+
+t.check('Neovim starts without anything that only YAML or GitHub Actions need', function()
+  t.eq('what is loaded', {}, loaded())
+  t.eq(
+    'the language servers that are running',
+    { yamlls = 0, gh_actions_ls = 0, ansiblels = 0 },
+    servers(nil, 'yamlls', 'gh_actions_ls', 'ansiblels')
+  )
+end)
+
 t.files({
   ['tf-nav/main.tf'] = [[
 variable "region_code" {
