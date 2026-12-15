@@ -33,11 +33,8 @@ test -z "$found"
 -- what actionlint found, and Neovim's working directory, which follows the
 -- repository of the file that is opened.
 local function tidy_at_end()
-  local project = vim.fn.getcwd()
+  t.restore_cwd()
   t.cleanup(function()
-    -- The working directory follows a file a moment after it is opened.
-    t.idle()
-    vim.fn.chdir(project)
     for _, item in ipairs(vim.diagnostic.get(nil)) do
       if item.source == 'actionlint' then
         vim.diagnostic.reset(item.namespace, item.bufnr)

@@ -187,19 +187,13 @@ end)
 -- change and what they are from there on, each with its language before it.
 -- With `keep`, only the highlights of the languages that it is true for.
 local function all_highlights(buf, keep)
-  assert(vim.treesitter.get_parser(buf)):parse(true)
   local found = {}
   for row, line in ipairs(t.lines(buf)) do
     local last = ''
     for col = 1, #line do
-      local names = {}
-      for _, capture in ipairs(vim.treesitter.get_captures_at_pos(buf, row - 1, col - 1)) do
-        if capture.capture ~= 'spell' and (not keep or keep(capture.lang)) then
-          names[#names + 1] = capture.lang .. '.' .. capture.capture
-        end
-      end
-      -- Two languages that highlight the same place come in no fixed order.
-      table.sort(names)
+      local names = vim.tbl_filter(function(name)
+        return not keep or keep(name:match('^[^.]+'))
+      end, t.highlights_at(buf, row, col))
       local here = table.concat(names, ' ')
       if here ~= last then
         found[#found + 1] = ('%d:%d %s'):format(row, col, here)
