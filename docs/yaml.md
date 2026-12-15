@@ -152,8 +152,8 @@ these.
 - No yamllint findings. Check that the project has one of the three
   configuration files at or above the file and inside the repository, and
   that `:echo exepath('yamllint')` finds the program. Without `python3`,
-  Mason skips it. A message that starts with `yamllint:` reports a
-  configuration that yamllint couldn't read.
-- A file below `ansible.cfg` gets Ansible tooling. That is intended. Set
+  Mason skips it. A message that starts with `yamllint:` says why a run
+  failed, for example a configuration that yamllint couldn't read.
+- A file below `ansible.cfg` gets Ansible tooling. That is intended. Use
   `:set filetype=yaml` for a single file that isn't Ansible. The choice
   lasts until the file is opened again.
