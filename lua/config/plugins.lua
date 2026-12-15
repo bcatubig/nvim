@@ -119,7 +119,6 @@ do
       -- Offers Emmet expansions in the completion menu, as VS Code does.
       { 'emmet_language_server', condition = when_on_path('npm') },
       { 'tsc', condition = when_on_path('npm') },
-      { 'tailwindcss', condition = when_on_path('npm') },
       { 'eslint', condition = when_on_path('npm') },
       -- Two Mason packages map to stylelint_lsp. Only this one provides
       -- the executable used by nvim-lspconfig.
@@ -290,12 +289,6 @@ do
   require('mini.surround').setup({ respect_selection_type = true, n_lines = 100 })
   -- Brackets and quotes are closed on the command line too.
   require('mini.pairs').setup({ modes = { command = true } })
-  vim.pack.add({ gh('windwp/nvim-ts-autotag') })
-  local tags = { enable_close = true, enable_rename = true, enable_close_on_slash = true }
-  require('nvim-ts-autotag').setup({
-    opts = { enable_close = false, enable_rename = false },
-    per_filetype = { html = tags, javascriptreact = tags, typescriptreact = tags },
-  })
   require('mini.move').setup({})
   require('mini.splitjoin').setup({})
   require('mini.bracketed').setup({})
@@ -387,7 +380,7 @@ do
   hipatterns.setup({
     highlighters = {
       hex_color = hipatterns.gen_highlighter.hex_color({
-        -- HTML and stylesheet servers draw their own inline swatches.
+        -- Neovim highlights the colors that the HTML and stylesheet servers report.
         filter = function(buf)
           return not vim.list_contains({ 'html', 'css', 'scss', 'less' }, vim.bo[buf].filetype)
         end,

@@ -7,7 +7,6 @@ require('config.options')
 require('config.keymaps')
 require('config.autocmds')
 require('config.plugins')
-require('config.web').setup()
 require('config.terraform').setup()
 require('config.git')
 
