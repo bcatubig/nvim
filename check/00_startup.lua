@@ -219,6 +219,45 @@ t.check('Typing in a workflow or an action checks nothing, and decides nothing a
 end)
 
 t.files({
+  [control .. '/.github/workflows/release.yml'] = workflow,
+  [control .. '/.github/actions/tool/action.yml'] = 'name: Tool\ndescription: A tool\n',
+  [control .. '/notes.txt'] = 'To do\n',
+})
+
+-- The files and directories that Neovim is told of when they change.
+local function watched()
+  local paths = {}
+  vim.uv.walk(function(handle)
+    local kind = vim.uv.handle_get_type(handle)
+    if (kind == 'fs_event' or kind == 'fs_poll') and handle:is_active() then
+      paths[#paths + 1] = handle:getpath()
+    end
+  end)
+  return paths
+end
+
+t.check('Nothing watches a repository for changes to its workflows and actions', function()
+  linters()
+  -- Neovim itself watches each file that is opened, of whatever kind, for
+  -- changes that are made to it elsewhere.
+  local opened = {
+    control .. '/notes.txt',
+    control .. '/.github/workflows/ci.yml',
+    control .. '/.github/actions/tool/action.yml',
+  }
+  vim.iter(opened):each(change)
+  save_control()
+  local root = t.path(control)
+  -- What a watch for workflows would be on: the repository, or something
+  -- in its .github other than the two files that are opened.
+  local others = vim.tbl_filter(function(path)
+    local ours = path == root or vim.startswith(path, root .. '/.github')
+    return ours and not vim.list_contains(vim.tbl_map(t.path, opened), path)
+  end, watched())
+  t.eq('what is watched besides the files that are opened', {}, others)
+end)
+
+t.files({
   ['tf-nav/main.tf'] = [[
 variable "region_code" {
   type = string
