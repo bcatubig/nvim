@@ -54,78 +54,11 @@ end
 do
   vim.pack.add({ gh('olimorris/onedarkpro.nvim') })
 
-  local theme = 'onedark'
-  local theme_helpers = require('onedarkpro.helpers')
-  local palette = theme_helpers.get_preloaded_colors(theme)
-
-  -- A color of the theme mixed into its background: a share of 0 is all
-  -- background, 1 all color.
-  local function tint(color, share)
-    return theme_helpers.blend(palette.bg, palette[color], share)
-  end
-
   require('onedarkpro').setup({
     styles = { comments = 'italic', virtual_text = 'italic' },
     options = { cursorline = true },
-    colors = {
-      -- Backgrounds for the parts of a merge conflict: faint for the lines of
-      -- a part, stronger for its marker line.
-      conflict_current = tint('green', 0.12),
-      conflict_current_marker = tint('green', 0.3),
-      conflict_incoming = tint('blue', 0.12),
-      conflict_incoming_marker = tint('blue', 0.3),
-      conflict_ancestor = tint('gray', 0.2),
-      conflict_ancestor_marker = tint('gray', 0.45),
-    },
-    -- '${name}' is a color from the theme's palette.
-    highlights = {
-      -- Floats sit on the editor background and are outlined by their border.
-      NormalFloat = { bg = '${bg}' },
-      FloatBorder = { fg = '${gray}', bg = '${bg}' },
-      FloatTitle = { fg = '${blue}', bg = '${bg}', bold = true },
-      Pmenu = { bg = '${bg}' },
-      PmenuSel = { bg = '${selection}' },
-      PmenuBorder = { link = 'FloatBorder' },
-
-      -- Telescope: its windows look like the other floats, and the selected
-      -- row like the one in the completion menu.
-      TelescopeNormal = { link = 'NormalFloat' },
-      TelescopeBorder = { link = 'FloatBorder' },
-      TelescopeTitle = { link = 'FloatTitle' },
-      TelescopeSelection = { link = 'PmenuSel' },
-      -- The mark on the selected row is part of that row, as Telescope has it.
-      -- The theme colors the mark alone, which leaves a gap in the row.
-      TelescopeSelectionCaret = { link = 'TelescopeSelection' },
-      TelescopeMatching = { fg = '${yellow}', bold = true },
-      TelescopePromptPrefix = { fg = '${blue}' },
-
-      -- Key hints
-      MiniClueSeparator = { link = 'FloatBorder' },
-
-      -- Tabline: the current buffer is raised to the editor background.
-      MiniTablineFill = { bg = '${bg_statusline}' },
-      MiniTablineCurrent = { fg = '${fg}', bg = '${bg}', bold = true },
-      MiniTablineVisible = { fg = '${fg}', bg = '${bg_statusline}' },
-      MiniTablineHidden = { fg = '${comment}', bg = '${bg_statusline}' },
-      MiniTablineModifiedCurrent = { fg = '${yellow}', bg = '${bg}', bold = true },
-      MiniTablineModifiedVisible = { fg = '${yellow}', bg = '${bg_statusline}' },
-      MiniTablineModifiedHidden = { fg = '${git_change}', bg = '${bg_statusline}' },
-      MiniTablineTabpagesection = { fg = '${bg}', bg = '${blue}', bold = true },
-
-      -- Git blame: as dim as a comment.
-      GitBlame = { fg = '${comment}', italic = true },
-
-      -- Merge conflicts: current is green, incoming blue, the ancestor gray.
-      GitConflictCurrent = { bg = '${conflict_current}' },
-      GitConflictCurrentMarker = { bg = '${conflict_current_marker}' },
-      GitConflictIncoming = { bg = '${conflict_incoming}' },
-      GitConflictIncomingMarker = { bg = '${conflict_incoming_marker}' },
-      GitConflictAncestor = { bg = '${conflict_ancestor}' },
-      GitConflictAncestorMarker = { bg = '${conflict_ancestor_marker}' },
-      GitConflictLabel = { fg = '${comment}', italic = true },
-    },
   })
-  vim.cmd.colorscheme(theme)
+  vim.cmd.colorscheme('onedark')
 end
 
 -- ============================================================
@@ -134,7 +67,6 @@ end
 do
   vim.pack.add({
     gh('neovim/nvim-lspconfig'),
-    gh('b0o/SchemaStore.nvim'),
     gh('mason-org/mason.nvim'),
     gh('mason-org/mason-lspconfig.nvim'),
     gh('WhoIsSethDaniel/mason-tool-installer.nvim'),
@@ -144,11 +76,8 @@ do
   -- directory, the same way on every system, and puts them first on Neovim's
   -- PATH. `:Mason` lists them.
   require('mason').setup()
-  -- Enable Mason servers as they finish installing. Older installations may
-  -- still have ts_ls or the tsgo preview. Only TypeScript 7's tsc should attach.
-  require('mason-lspconfig').setup({
-    automatic_enable = { exclude = { 'ts_ls', 'tsgo', 'tflint' } },
-  })
+  -- Enable Mason servers as they finish installing.
+  require('mason-lspconfig').setup()
 
   -- A condition for an entry of the install list that needs another tool to
   -- install: the entry is skipped where that tool is not on PATH.
@@ -166,9 +95,9 @@ do
   --
   -- The system still has to provide:
   -- - Node 24 or newer, with npm, for Ansible, YAML, web development and Prettier;
-  -- - Go, to build gopls;
+  -- - Go, to build gopls and goimports;
   -- - a C compiler, to build the treesitter parsers;
-  -- - `python3`, with its virtual environment module, for ty and yamllint;
+  -- - `python3`, with its virtual environment module, for ty;
   -- - git, curl, tar, gzip and unzip, to fetch and unpack the plugins, the
   --   tools on this list and the parsers.
   require('mason-tool-installer').setup({
@@ -176,8 +105,6 @@ do
       'lua_ls',
       'stylua',
       'terraformls',
-      -- TFLint runs once per module from config.terraform, never as an LSP.
-      'tflint',
       'ruff',
       'clangd',
       { 'gopls', condition = when_on_path('go') },
@@ -188,17 +115,16 @@ do
       -- Offers Emmet expansions in the completion menu, as VS Code does.
       { 'emmet_language_server', condition = when_on_path('npm') },
       { 'tsc', condition = when_on_path('npm') },
-      { 'tailwindcss', condition = when_on_path('npm') },
       { 'eslint', condition = when_on_path('npm') },
       -- Two Mason packages map to stylelint_lsp. Only this one provides
       -- the executable used by nvim-lspconfig.
       { 'stylelint-language-server', condition = when_on_path('npm') },
       { 'ty', condition = when_on_path('python3') },
-      { 'yamllint', condition = when_on_path('python3') },
       -- Builds the treesitter parsers.
       'tree-sitter-cli',
       -- Formatters: see "Formatting" below.
       'clang-format',
+      { 'goimports', condition = when_on_path('go') },
       'shfmt',
       'taplo',
       { 'prettier', condition = when_on_path('npm') },
@@ -215,19 +141,19 @@ do
   -- conform formats a buffer when it is saved and on <leader>cf, which is
   -- mapped in keymaps.lua. A filetype that is listed here is formatted by the
   -- program named for it. Any other filetype is formatted by its language
-  -- server, where it has one that formats: Lua, Python and Go have.
+  -- server, where it has one that formats: Lua has.
   --
-  -- Mason installs clang-format, prettier, shfmt and taplo. A project with
-  -- its own prettier in node_modules gets that one. `terraform` is the system's, so
-  -- that a file is formatted by the version its project is run with. Where a
-  -- program is missing, conform says so once and the file is saved as it is.
+  -- Mason installs clang-format, goimports, prettier, ruff, shfmt and taplo. A
+  -- project with its own prettier in node_modules gets that one. `terraform`
+  -- is the system's, so that a file is formatted by the version its project is
+  -- run with. Where a program is missing, the language server formats if it
+  -- can; otherwise conform says so once and the file is saved as it is.
   require('conform').setup({
     formatters_by_ft = {
-      -- A missing formatter must not let clangd reformat with its own defaults.
-      c = { 'clang-format', lsp_format = 'never' },
-      cpp = { 'clang-format', lsp_format = 'never' },
+      c = { 'clang-format' },
+      cpp = { 'clang-format' },
       -- Ansible files too: their filetype is `yaml.ansible`.
-      yaml = { 'prettier', lsp_format = 'never' },
+      yaml = { 'prettier' },
       markdown = { 'prettier' },
       json = { 'prettier' },
       jsonc = { 'prettier' },
@@ -241,95 +167,17 @@ do
       typescriptreact = { 'prettier' },
       sh = { 'shfmt' },
       bash = { 'shfmt' },
+      -- goimports formats as well as sorting the imports.
+      go = { 'goimports' },
+      python = { 'ruff_organize_imports', 'ruff_format' },
       toml = { 'taplo' },
       terraform = { 'terraform_fmt' },
       ['terraform-vars'] = { 'terraform_fmt' },
-      hcl = function(buf)
-        local path = vim.api.nvim_buf_get_name(buf)
-        local kind = require('config.terraform.project').kind(path)
-        if
-          kind == 'test'
-          or kind == 'mock'
-          or kind == 'backend'
-          or path:match('%.pkr%.hcl$')
-          or path:match('%.pkrvars%.hcl$')
-        then
-          return { 'terraform_fmt' }
-        end
-        return {}
-      end,
-    },
-    formatters = {
-      ['clang-format'] = {
-        prepend_args = function(_, ctx)
-          -- Let clang-format resolve project styles, including inherited ones.
-          if vim.bo[ctx.buf].filetype == 'cpp' then
-            return { '--fallback-style=none' }
-          end
-          if vim.fs.root(ctx.filename, { '.clang-format', '_clang-format' }) then
-            return {}
-          end
-          local style = vim.fs.joinpath(vim.fn.stdpath('config'), 'lua/config/c/clang-format.yaml')
-          return { '--style=file:' .. style }
-        end,
-      },
-      terraform_fmt = {
-        cwd = function(_, ctx)
-          local project = require('config.terraform.project')
-          if project.kind(ctx.filename) then
-            return project.root(ctx.filename)
-          end
-        end,
-      },
-      -- No filetype above names this one: <leader>cf runs it in an Ansible
-      -- buffer (after/ftplugin/ansible.lua). conform's own definition has the
-      -- linter work on a copy of the buffer beside the file and takes the
-      -- exit statuses it ends with after a fix; this changes the rest.
-      ['ansible-lint'] = {
-        -- The linter that the language server has run: the one of the
-        -- project's virtual environment where that has one, otherwise the
-        -- one on PATH (after/lsp/ansiblels.lua).
-        command = function(_, ctx)
-          local ansible = require('config.ansible')
-          local bin = ansible.venv_bin(vim.fs.root(ctx.buf, ansible.root_markers))
-          return ansible.program_path(bin, 'ansible-lint') or 'ansible-lint'
-        end,
-        -- The linter never fetches collections or schemas from the network.
-        -- It takes the copy for a file of the copy's name, which the
-        -- project's ignore file does not list, so it is told to skip the
-        -- rules that file exempts the buffer's file from.
-        args = function(self, ctx)
-          local args = { '--fix', '--offline' }
-          local file = vim.api.nvim_buf_get_name(ctx.buf)
-          local skip = require('config.ansible').ignored_rules(self.cwd(self, ctx), file)
-          if #skip > 0 then
-            table.insert(args, '--skip-list=' .. table.concat(skip, ','))
-          end
-          table.insert(args, '$FILENAME')
-          return args
-        end,
-        -- Where the language server has the file linted: in its project, and
-        -- a file in no project in its own folder.
-        cwd = function(_, ctx)
-          return vim.fs.root(ctx.buf, require('config.ansible').root_markers) or ctx.dirname
-        end,
-      },
-      prettier = {
-        -- Prettier cannot infer a parser from this extensionless YAML file.
-        -- Keep --stdin-filepath so project overrides still apply.
-        prepend_args = function(_, ctx)
-          return vim.fs.basename(ctx.filename) == '.ansible-lint' and { '--parser', 'yaml' } or {}
-        end,
-      },
     },
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 2000 },
     -- Saving formats, unless `\f` has turned that off: see keymaps.lua.
-    format_on_save = function(buf)
-      if
-        not vim.g.disable_autoformat
-        and not vim.b[buf].disable_autoformat
-        and not require('config.terraform.project').downloaded(buf)
-      then
+    format_on_save = function()
+      if not vim.g.disable_autoformat then
         return {}
       end
     end,
@@ -366,48 +214,14 @@ do
     'gowork',
     -- Go templates: see "Filetypes" in options.lua.
     'gotmpl',
-    -- For lua/config/template_host.lua: languages that templates generate and
-    -- that nothing else here needs.
-    'properties',
-    'xml',
-    'ini',
     -- Jinja takes both: `jinja` reads a template, and gets most of its
     -- highlighting rules from `jinja_inline`.
     'jinja',
     'jinja_inline',
   }
 
-  -- Parsers are kept in the `site` folder of Neovim's data directory. On a new
-  -- machine that folder did not exist when Neovim started: installing the
-  -- plugins created it. Neovim searches only the runtime folders it found when
-  -- it last read 'runtimepath', so parsers built in that first session would
-  -- not be used until the next one. Setting the option makes it look again.
-  local site = vim.fs.joinpath(vim.fn.stdpath('data'), 'site')
-  if not vim.list_contains(vim.api.nvim_list_runtime_paths(), site) then
-    vim.o.runtimepath = vim.o.runtimepath
-  end
-
   -- Builds the parsers above that are missing, in the background.
-  local function install_parsers()
-    require('nvim-treesitter').install(parsers)
-  end
-
-  -- The parsers are built with the `tree-sitter` from Mason's install list: a
-  -- copy that the system provides can be too old, as Debian's is. On a new
-  -- machine Mason is still installing it when Neovim starts. Asking for the
-  -- parsers then would fetch the source of each one and fail to build it, so
-  -- they are asked for when the installer has finished.
-  if require('mason-registry').is_installed('tree-sitter-cli') then
-    install_parsers()
-  else
-    vim.api.nvim_create_autocmd('User', {
-      group = vim.api.nvim_create_augroup('config.parsers', { clear = true }),
-      pattern = 'MasonToolsUpdateCompleted',
-      once = true,
-      desc = 'Build the treesitter parsers once Mason has installed what builds them',
-      callback = install_parsers,
-    })
-  end
+  require('nvim-treesitter').install(parsers)
 end
 
 -- ============================================================
@@ -422,17 +236,20 @@ do
       search = true,
     },
   })
-  -- Extra textobjects, used after `a` or `i`: B buffer, D diagnostic, I indent,
-  -- L line, N number.
+  -- mini.basics takes gO for "put empty line above": give it back to Neovim's
+  -- default action.
+  map('n', 'gO', vim.lsp.buf.document_symbol, { desc = 'vim.lsp.buf.document_symbol()' })
+  -- Extra textobjects, used after `a` or `i`: D diagnostic, I indent, N number.
   local extra = require('mini.extra')
   extra.setup({})
   local gen_ai_spec = extra.gen_ai_spec
   require('mini.ai').setup({
+    -- No "last" objects: `al` and `il` stay Neovim's own whole-buffer and
+    -- current-line objects.
+    mappings = { around_last = '', inside_last = '' },
     custom_textobjects = {
-      B = gen_ai_spec.buffer(),
       D = gen_ai_spec.diagnostic(),
       I = gen_ai_spec.indent(),
-      L = gen_ai_spec.line(),
       N = gen_ai_spec.number(),
     },
   })
@@ -440,18 +257,9 @@ do
   require('mini.align').setup({
     mappings = { start = '<leader>a', start_with_preview = '<leader>A' },
   })
-  -- `gr` is the replace operator here, so this removes Neovim's own `gr*` LSP
-  -- keys (grn, gra, grr...). Those actions are under <leader>c in keymaps.lua.
-  require('mini.operators').setup({})
   require('mini.surround').setup({ respect_selection_type = true, n_lines = 100 })
   -- Brackets and quotes are closed on the command line too.
   require('mini.pairs').setup({ modes = { command = true } })
-  vim.pack.add({ gh('windwp/nvim-ts-autotag') })
-  local tags = { enable_close = true, enable_rename = true, enable_close_on_slash = true }
-  require('nvim-ts-autotag').setup({
-    opts = { enable_close = false, enable_rename = false },
-    per_filetype = { html = tags, javascriptreact = tags, typescriptreact = tags },
-  })
   require('mini.move').setup({})
   require('mini.splitjoin').setup({})
   require('mini.bracketed').setup({})
@@ -475,9 +283,12 @@ do
   -- Tells every language server what the completion menu supports.
   vim.lsp.config('*', { capabilities = completion.get_lsp_capabilities() })
 
-  -- Read the collection by its language manifest. Keeping it off the runtime
-  -- path prevents the local snippet loader from also loading it by filename.
-  vim.pack.add({ gh('rafamadriz/friendly-snippets') }, { load = require('config.snippets').setup })
+  -- The collection's snippets for a buffer's language, offered in the
+  -- completion menu by a language server that mini.snippets runs.
+  vim.pack.add({ gh('rafamadriz/friendly-snippets') })
+  local snippets = require('mini.snippets')
+  snippets.setup({ snippets = { snippets.gen_loader.from_lang() } })
+  snippets.start_lsp_server()
 
   local map_multistep = require('mini.keymap').map_multistep
   map_multistep('i', '<Tab>', { 'minisnippets_next', 'pmenu_next' })
@@ -540,7 +351,8 @@ do
   hipatterns.setup({
     highlighters = {
       hex_color = hipatterns.gen_highlighter.hex_color({
-        -- HTML and stylesheet servers draw their own inline swatches.
+        -- Neovim highlights the colors that the HTML and stylesheet servers
+        -- report.
         filter = function(buf)
           return not vim.list_contains({ 'html', 'css', 'scss', 'less' }, vim.bo[buf].filetype)
         end,
@@ -675,41 +487,6 @@ do
 end
 
 -- ============================================================
--- Sessions
--- ============================================================
-do
-  -- Keep snapshots in Neovim's state directory. Only save and restore on
-  -- request, and never pick up a Session.vim supplied by a checkout.
-  local sessions = require('mini.sessions')
-  sessions.setup({
-    directory = vim.fn.stdpath('state') .. '/sessions',
-    file = '',
-    autowrite = false,
-  })
-  local function project_session()
-    -- Distinguish checkouts with the same folder name in the session list.
-    local cwd = vim.fn.getcwd()
-    return vim.fs.basename(cwd) .. '-' .. vim.fn.sha256(cwd):sub(1, 8) .. '.vim'
-  end
-  map('n', '<leader>Sw', function()
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-      if vim.b[vim.api.nvim_win_get_buf(win)].terraform_private then
-        return vim.notify('Close Terraform secrets before saving a session', vim.log.levels.WARN)
-      end
-    end
-    sessions.write(project_session())
-  end, { desc = 'Save project session' })
-  map('n', '<leader>Sr', function()
-    local name = project_session()
-    if vim.fn.filereadable(sessions.config.directory .. '/' .. name) == 0 then
-      return vim.notify('No saved session for this project. Save one with <leader>Sw.')
-    end
-    sessions.read(name)
-  end, { desc = 'Restore project session' })
-  map('n', '<leader>Ss', sessions.select, { desc = 'Select session' })
-end
-
--- ============================================================
 -- Search
 -- ============================================================
 do
@@ -756,18 +533,10 @@ do
   map({ 'n', 'x' }, '<leader>sw', builtin.grep_string, { desc = 'Search word or selection' })
   map('n', '<leader>sh', builtin.help_tags, { desc = 'Search help' })
   map('n', '<leader>sk', builtin.keymaps, { desc = 'Search keymaps' })
-  local snippets = require('config.snippets')
-  map('n', '<leader>si', snippets.pick, { desc = 'Search snippets' })
-  map('i', '<C-g>s', snippets.pick, { desc = 'Search snippets' })
   map('n', '<leader>sc', builtin.commands, { desc = 'Search commands' })
   map('n', '<leader>sd', builtin.diagnostics, { desc = 'Search diagnostics' })
   map('n', '<leader>sr', builtin.resume, { desc = 'Resume last search' })
   map('n', '<leader>s.', builtin.oldfiles, { desc = 'Search recent files' })
-  -- Like the session list, this uses Telescope through vim.ui.select().
-  -- Rank files in this project by both frequency and recency of visits.
-  local visits = require('mini.visits')
-  visits.setup({ store = { path = vim.fn.stdpath('state') .. '/mini-visits-index' } })
-  map('n', '<leader>sv', visits.select_path, { desc = 'Search visited files in project' })
   map('n', '<leader>ss', builtin.builtin, { desc = 'Search Telescope lists' })
   map('n', '<leader>s/', function()
     builtin.live_grep({ grep_open_files = true, prompt_title = 'Live Grep in Open Files' })
@@ -871,11 +640,9 @@ do
     },
     clues = {
       { mode = 'n', keys = '<Leader>b', desc = '+Buffer' },
-      { mode = { 'n', 'x' }, keys = '<Leader>c', desc = '+Code' },
-      { mode = { 'n', 'x' }, keys = '<Leader>g', desc = '+Git' },
-      { mode = 'n', keys = '<Leader>gc', desc = '+Conflict' },
+      { mode = 'n', keys = '<Leader>c', desc = '+Code' },
+      { mode = 'n', keys = '<Leader>g', desc = '+Git' },
       { mode = { 'n', 'x' }, keys = '<Leader>s', desc = '+Search' },
-      { mode = 'n', keys = '<Leader>S', desc = '+Session' },
       clue.gen_clues.square_brackets(),
       clue.gen_clues.builtin_completion(),
       clue.gen_clues.g(),

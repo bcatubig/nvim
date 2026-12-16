@@ -4,6 +4,15 @@ local o = vim.opt
 o.foldlevelstart = 99
 o.swapfile = false
 
+-- Indent is 2 spaces everywhere. A built-in filetype plugin that sets its own
+-- (Python, Go) and a project's editorconfig override this.
+o.shiftwidth = 2
+o.expandtab = true
+
+-- The diagnostic message for the cursor's line appears this many milliseconds
+-- after the cursor stops. Neovim's default is four seconds.
+o.updatetime = 250
+
 -- No Python provider: nothing here uses `:python3` or a Python remote plugin.
 -- Left on, the first Python file waits while Neovim looks for an interpreter
 -- that has `pynvim`.
@@ -71,9 +80,26 @@ vim.diagnostic.config({
 
 -- Filetypes
 
+-- Terraform. Neovim reads a `.tf` file to tell Terraform from TinyFugue, and
+-- takes an empty one, or one of `//` comments only, for TinyFugue. This makes
+-- every `.tf` file Terraform (`:help filetype-overrule`).
+vim.g.filetype_tf = 'terraform'
+
 -- Go templates. Neovim knows none of these endings as one: it takes `.tmpl`
--- for a template of no particular kind, which gets no highlighting. gopls is
--- told of the same endings in lsp/gopls.lua.
+-- for a template of no particular kind, which gets no highlighting.
 vim.filetype.add({
   extension = { tmpl = 'gotmpl', gotmpl = 'gotmpl', gohtml = 'gotmpl' },
+})
+
+-- Ansible. A YAML file is Ansible when a directory above it holds ansible.cfg.
+-- Its filetype is then `yaml.ansible`, which Neovim treats as YAML and which
+-- the Ansible language server attaches to. Ansible's templates are Jinja
+-- files, and Neovim knows only the `.jinja` ending as one.
+vim.filetype.add({
+  pattern = {
+    ['.*%.ya?ml'] = function(path)
+      return vim.fs.root(path, 'ansible.cfg') and 'yaml.ansible' or nil
+    end,
+  },
+  extension = { j2 = 'jinja', jinja2 = 'jinja' },
 })

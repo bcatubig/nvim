@@ -4,34 +4,21 @@ local map = vim.keymap.set
 map('n', '<C-d>', '<C-d>zz', { desc = 'Scroll down half a page and center' })
 map('n', '<C-u>', '<C-u>zz', { desc = 'Scroll up half a page and center' })
 
--- Language server actions. Neovim's own keys for these (gra, grn, grr...) are
--- removed by mini.operators, which uses `gr` for its replace operator, so
--- they are under <leader>c. Where the server may have several answers, the
--- key goes through Telescope, which jumps to a single answer and lists
--- several. The two symbol lists, gO and gW, are mapped in autocmds.lua, for
--- a buffer that has a language server.
-map({ 'n', 'x' }, '<leader>ca', vim.lsp.buf.code_action, { desc = 'Code action' })
-map('n', '<leader>cr', vim.lsp.buf.rename, { desc = 'Rename symbol' })
-map('n', '<leader>ci', '<Cmd>Telescope lsp_implementations<CR>', { desc = 'Go to implementation' })
-map(
-  'n',
-  '<leader>ct',
-  '<Cmd>Telescope lsp_type_definitions<CR>',
-  { desc = 'Go to type definition' }
-)
-map('n', '<leader>cR', '<Cmd>Telescope lsp_references<CR>', { desc = 'List references' })
--- With a language server, gd asks it for the definition, through Telescope
--- like the keys above. Without one it stays Vim's own gd, which looks for a
--- local declaration.
+-- Language server actions are on Neovim's own keys (gra, grn, grr, gri, grt,
+-- grx, gO: see `:help lsp-defaults`). The keys here are for the actions that
+-- have none. The workspace symbol list, gW, is mapped in autocmds.lua, for a
+-- buffer that has a language server.
+--
+-- With a language server, gd asks it for the definition, through Telescope,
+-- which jumps to a single answer and lists several. Without one it stays
+-- Vim's own gd, which looks for a local declaration.
 map('n', 'gd', function()
   local servers = vim.lsp.get_clients({ bufnr = 0, method = 'textDocument/definition' })
   return #servers > 0 and '<Cmd>Telescope lsp_definitions<CR>' or 'gd'
 end, { expr = true, desc = 'Go to definition' })
 -- Formats as saving does: see "Formatting" in plugins.lua.
 map('n', '<leader>cf', function()
-  if not require('config.terraform.project').downloaded(0) then
-    require('conform').format()
-  end
+  require('conform').format()
 end, { desc = 'Format buffer' })
 
 -- Inlay hints (inferred types, argument names) are off until this key turns
