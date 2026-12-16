@@ -35,6 +35,9 @@ o.pumheight = 12
 -- does) otherwise stretches the menu to the edge of the screen, which leaves
 -- the documentation a sliver. A longer row is cut short and ends in `>`.
 o.pummaxwidth = 50
+-- A row of the menu reads as one does in VS Code: the kind, which is shown as
+-- an icon alone (see config.plugins), then the name, then the detail.
+o.completeitemalign = 'kind,abbr,menu'
 -- The completion menu lists what starts with the typed text and keeps the
 -- order mini.completion gives it, snippets last. With `fuzzy` here, Neovim
 -- sorts the menu again by its own score, which puts short snippet names first.
