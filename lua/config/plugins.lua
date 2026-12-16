@@ -311,8 +311,38 @@ do
   icons.setup({})
   -- lualine and Telescope look up their icons through nvim-web-devicons.
   icons.mock_nvim_web_devicons()
-  -- An icon before each kind (function, variable...) in the completion menu.
-  icons.tweak_lsp_kind()
+  -- An icon in place of the name of each kind (function, variable...) in the
+  -- completion menu. mini.completion colors it by kind.
+  icons.tweak_lsp_kind('replace')
+
+  -- The completion menu's colors, as in VS Code: the selected row is a blue
+  -- bar, the letters typed so far are blue and bold, and the detail after a
+  -- name is dim. They are taken from the colorscheme in use, and again when it
+  -- changes: MiniIconsBlue is its blue, whichever colorscheme that is. One that
+  -- leaves the background to the terminal keeps its own menu colors.
+  local function style_completion_menu()
+    local function color(name, attr)
+      return vim.api.nvim_get_hl(0, { name = name, link = false })[attr]
+    end
+    local blue, bg = color('MiniIconsBlue', 'fg'), color('Normal', 'bg')
+    if not (blue and bg) then
+      return
+    end
+    -- The bar: a quarter of the way from the background to the blue.
+    local function channel(shift)
+      local from, to = bit.band(bit.rshift(bg, shift), 255), bit.band(bit.rshift(blue, shift), 255)
+      return bit.lshift(math.floor(from + (to - from) * 0.25 + 0.5), shift)
+    end
+    vim.api.nvim_set_hl(0, 'PmenuSel', { bg = channel(16) + channel(8) + channel(0) })
+    vim.api.nvim_set_hl(0, 'PmenuMatch', { fg = blue, bold = true })
+    vim.api.nvim_set_hl(0, 'PmenuExtra', { fg = color('Comment', 'fg') })
+  end
+  style_completion_menu()
+  vim.api.nvim_create_autocmd('ColorScheme', {
+    group = vim.api.nvim_create_augroup('config.completion_menu', { clear = true }),
+    callback = style_completion_menu,
+  })
+
   require('mini.cursorword').setup({ delay = 150 })
   -- Floating prompts for vim.ui.input(), including rename.
   require('mini.input').setup({})
